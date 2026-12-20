@@ -85,7 +85,8 @@ func _start_round(number: int) -> void:
 
 
 func _end_round(break_override: float = -1.0) -> void:
-	var pause := Config.rounds.break_time(round_number) if break_override < 0.0 else break_override
+	var pause := Config.rounds.break_time(round_number, _rng.randf()) if break_override < 0.0 \
+			else break_override
 	phase = Phase.BREAK
 	phase_time_left = pause
 	remaining = 0

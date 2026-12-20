@@ -181,3 +181,7 @@ Next (rest of P4):
 
 - The Meat Slinger reload now has the left hand (the same `ViewHand` glove as the Acid Spitter) bring each meatball in from the left, hold it just over the hopper, let it drop in, and pull back for the next one. The drop starts lower so the hand stays near the gun.
 - `weapons_check.gd` fires three meatballs before reloading so the hand drops three in one at a time (screenshots 07a–07c), and aims the meatball shot at the zombies' chests (aimed just over their heads, the shot sometimes flew on to the far wall).
+
+## 2026-12-20: Shorter breaks between rounds
+
+- When a round's last zombie dies, the next round now starts after a random 5–8 s break (was 10 s + 0.25 s per round, up to 20 s). `RoundCurves.break_min` / `break_max` set the range; `RoundManager` rolls a new break each round. `docs/DESIGN.md` is updated to match.
