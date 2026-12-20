@@ -48,7 +48,7 @@ func _make_label(size: int, left: float, top: float, bottom: float) -> Label:
 
 func _on_ammo_changed(in_magazine: int, reserve: int, reloading: bool) -> void:
 	_magazine_label.text = str(in_magazine)
-	_reserve_label.text = "/ %d" % reserve
+	_reserve_label.text = "/ ∞" if Config.unlimited_ammo else "/ %d" % reserve
 	var color := NORMAL_COLOR
 	if in_magazine == 0:
 		color = EMPTY_COLOR

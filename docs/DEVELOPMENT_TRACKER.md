@@ -182,6 +182,53 @@ Next (rest of P4):
 - The Meat Slinger reload now has the left hand (the same `ViewHand` glove as the Acid Spitter) bring each meatball in from the left, hold it just over the hopper, let it drop in, and pull back for the next one. The drop starts lower so the hand stays near the gun.
 - `weapons_check.gd` fires three meatballs before reloading so the hand drops three in one at a time (screenshots 07a–07c), and aims the meatball shot at the zombies' chests (aimed just over their heads, the shot sometimes flew on to the far wall).
 
+## 2026-12-20: Acid Spitter tuned to ~10 shots a kill (rounds 1-10)
+
+- **Target:** about 10 Acid Spitter shots kill a zombie up close through round 10. `weapons_check.gd` now measures it: 9 kills at 3 m (rounds 1, 5, 10), average 9.8-11.4 over two runs. Head hits kill sooner, arm hits later, so single kills range about 8-17.
+- **Acid stats:** 8 pellets of 2.3 at round 1 (was 5 x 8), spread 3° + 2° bloom (was 6° + 9°: at full bloom most pellets missed a zombie at 3 m). The drawn cone is 3x the pellet spread (`SPRAY_CONE_SCALE`), so it still looks wide and messy. Impulse 0.
+- **Scaling:** new `WeaponDef.outpace_from_round`. Damage keeps pace with zombie health up to that round (same shots to kill), then pulls ahead by `round_damage_scaling`. Acid Spitter: round 10, so 9.6 a pellet at round 10, 31.6 at 20 and 104.2 at 30. The Meat Slinger keeps the default (1), so it is unchanged.
+- **Acid bypasses zombie hit reactions (`zombie_body.gd` `on_hit`):** a hit with zero impulse now only bleeds. No shove, flinch, buckle or knee drop. Before this, every pellet shoved the zombie a little (`STAGGER_PUSH`, with energy floored at 0.3), so a stream of ~80 hits/s slid it out of the spray. Other weapons are unchanged, and `zombie_ragdoll_check.gd` still passes.
+
+## 2026-12-20: Unlimited ammo (placeholder)
+
+- `Config.unlimited_ammo = true` until the ammo system is designed. Reloads still happen (magazines empty and refill), but they never use up the reserve, and the HUD shows "/ ∞". Set it to false to count reserve ammo again. `weapons_check.gd` checks both ways.
+
+## 2026-12-20: MPL submachine gun (gun 4)
+
+- **New gun on key 4:** `resources/weapons/mpl.tres`, viewmodel `scenes/weapons/mpl_view.tscn` (`scripts/weapons/mpl_view.gd`), model `assets/models/weapons/mpl.glb` built in Blender by `art/weapons/mpl_model.py`. It's a generic MPL-style SMG with iron sights you aim through (no crosshair while aiming).
+- **Stats from the Black Ops zombies MPL**, scaled to our health (their round 1 zombie has 150 HP; our torso has 100, so damage ×2/3):
+  - 67 damage, falling to 40 (60%) between 17.5 m and 25 m. The falloff ranges are their multiplayer figures, since zombies mode lists none.
+  - Head ×4. Our head also has its own 35 HP pool, so a headshot one-shots zombies through round 10+.
+  - 937 RPM (15.6/s), full auto, 24-round magazine, 120 reserve, reload 2.25 s (3.0 s from empty), ADS 0.25 s.
+  - Their Pack-a-Punch MPL-LF, for later: 140→90 damage, head ×5, 40-round magazine, 200 reserve.
+- **Measured** (`weapons_check.gd`, aimed at 5 m): round 1 = 2 body shots, round 10 = 7. The MPL isn't a wonder weapon, so it falls off in later rounds like theirs does.
+- **New `WeaponDef` fields** (all off by default, so other guns are unchanged): `head_multiplier`, `falloff_start` / `falloff_end` / `falloff_min_fraction` (hitscan only), and `empty_reload_time`.
+- **Impulse 0.5:** zombies flinch and get shoved by `ZombieBody` hit reactions, but 15 hits/s at 0.8 kept knocking round 10 zombies down, which wasted most of the magazine.
+
+## 2026-12-20: MPL sights and detail pass
+
+- **Sights:** the rear sight is now one smooth upside-down U (straight legs, round top) between two thinner guard ears with braces. The front post is thinner, with a smaller white dot, ear gussets and a foot.
+- **Detail:** fire selector, sling loops front and rear, grip screws, ejection port frame, and metal bands on the barrel jacket. About 7,500 triangles.
+- **Screen position:** pushed a little further from the camera at the hip and when aiming, so the arch frames the post with more room around it.
+- Removed `art/weapons/__pycache__` (Blender's Python cache, committed by mistake) and ignored it.
+
+## 2026-12-20: AK-74u (gun 5)
+
+- **New gun on key 5:** `resources/weapons/ak74u.tres`, viewmodel `scenes/weapons/ak74u_view.tscn`, model `assets/models/weapons/ak74u.glb` built in Blender by `art/weapons/ak74u_model.py`. Generic AK-74u-style carbine with iron sights you aim through.
+- **Shared view script:** `scripts/weapons/mpl_view.gd` now drives both SMGs. Model name, recoil, magazine path and charging-handle side are `@export`s (defaults = MPL), and `ak74u_view.tscn` sets the AK's values. The MPL is unchanged.
+- **Stats from the Black Ops zombies AK74u**, scaled ×2/3 to our health:
+  - 80 damage, falling to 53 between 18.75 m and 25 m (their 120→80; ranges from their multiplayer figures).
+  - Head ×4, 750 RPM (12.5/s), 20-round magazine, 160 reserve, reload 2.1 s (2.8 s empty), 1200 points.
+  - Their Pack-a-Punch AK74fu2, for later: 190→140 damage, head ×5, 40-round magazine, 280 reserve.
+- **Measured** (`weapons_check.gd`, aimed at 5 m): round 1 = 2 body shots, round 10 = 6. A headshot does 320.
+- The weapons check's MPL round-10 kill failed once in about six runs (a knockdown made the rest of the magazine miss). Watch it if it keeps happening.
+
+## 2026-12-20: AK-74u sights pass
+
+- **Classic AK sight picture:** the front post's rounded tip sits level with the top of the rear leaf (the sight line, model Z 0.6), centred in a rounded U notch. Before, it sat at the bottom of the notch.
+- **Rear leaf** is now one plate with rounded top corners and a real U notch (`_plate` in `ak74u_model.py` extrudes an outline), plus a range slider block behind it.
+- **Front ears** are straight, then hook in over the post.
+- **AK-only test:** `weapons_check.gd -- <screenshot_dir> ak` runs only the AK-74u checks; they're in `_test_ak()`. Without `ak` it runs everything as before.
 ## 2026-12-20: Shorter breaks between rounds
 
 - When a round's last zombie dies, the next round now starts after a random 5–8 s break (was 10 s + 0.25 s per round, up to 20 s). `RoundCurves.break_min` / `break_max` set the range; `RoundManager` rolls a new break each round. `docs/DESIGN.md` is updated to match.
@@ -214,6 +261,32 @@ All in `scripts/zombies/zombie_body.gd` (tunables at the top: `TRIP_*`, `LOOSE_A
 - Surfaces got a subtle concrete grime (`resources/materials/grime_noise.tres`, world-space triplanar) and proper roughness, so light has something to read on.
 - `WorldLighting.quality = LOW` (or launching with the `lighting_low` feature tag) drops SDFGI, volumetric fog and SSIL for weaker GPUs.
 - Cost on an RX 9070 XT at 1600x900: about 2.2 ms GPU per frame (was 0.5). With 24 zombies the whole frame goes from about 6.0 to 7.4 ms.
+
+## 2026-12-20: Tripping is a slim chance
+
+- A zombie whose foot catches a body now trips only 8% of the time (`ZombieBody.TRIP_CHANCE`); otherwise it steps over and keeps walking. It rolls once per catch, then waits out `TRIP_COOLDOWN` before it can roll again. Once it does trip, the stumble-or-fall rules are unchanged. In a test, 8 zombies walking over a row of corpses caught a foot 29 times and tripped once.
+
+## 2026-12-20: Zombies push themselves up with their hands
+
+- Getting up, the arms now do the work instead of staying in the zombie's arms-out pose: on hands and knees they push off the floor under the shoulders; kneeling up, the hands stay on the floor in front of the knees until the trunk is nearly upright, then move to the thighs and press there as it rises onto its feet. Each arm is posed by IK toward where its hand is pushing and held stiff enough to bear weight (`GETUP_ARM_TONE`, `GETUP_HANDS_OFF_FLOOR`, `_getup_hand_goal` in `zombie_body.gd`).
+- Kneeling after its legs gave out, its hands rest on its thighs rather than reaching forward.
+- Once standing, the arms hang at its sides a moment and then come back up in front (`ARM_SETTLE_TIME`).
+
+## 2026-12-20: Blasts throw the whole zombie
+
+- A blast hit (the Meat Slinger's meatball, kind `BLAST`) used to push only the body part nearest the burst, which yanked that limb and dropped the zombie where it stood. Now `ZombieBody.blast()` throws every part at once, out and up from the burst (about 30 degrees), with the nearest part tumbling. It flies limp and has to get up from where it lands. Measured with a real meatball: 5.2 m from 0.4 m away, 3.3 m from 1.2 m, 2.1 m at the edge. Tunables appended to `Config`: `blast_launch_per_impulse`, `blast_launch_threshold`, `blast_spin_per_impulse`, `blast_launch_lift`. No weapon files changed; it works for any future `BLAST` weapon too.
+
+## 2026-12-20: Player health regen
+
+- Once the player has gone 8 s without taking damage, they heal 5 HP a second until full (`Config.player_regen_delay`, `Config.player_regen_per_sec`, appended to the Player section). Any damage restarts the wait. It lives in a new `scripts/combat/player_regen.gd` node instanced in `map.tscn`, which finds the player's `Health` by group, so the player script is unchanged. From one hit (66 HP) back to full takes 8 s + about 7 s.
+
+## 2026-12-20: Slower knife slash
+
+- The quick-knife slash animation now takes 0.88 s (was 0.38; `SWING_TIME` in `player.gd`). The knife can't slash again until the animation has finished (`_melee_cooldown` is at least `SWING_TIME`), so a second press never restarts it mid-swing; that makes knifing one slash per 0.88 s instead of per 0.4 s. The hit still lands at the start of the slash, as before.
+
+## 2026-12-20: Gun hands over to the knife smoothly
+
+- During a knife slash the equipped gun no longer just drops 35 cm (which left the Meat Slinger in view under the knife, and an empty frame before the gun popped back). It now tips nose-down and swings down and out along an arc, gone by the time the fist is on screen, and rises back as the knife sweeps out, easing into place. `_holster_amount()` in `player.gd` drives it; `GunView.holster` with `HOLSTER_OFFSET` / `HOLSTER_ROTATION` places the scene guns, and the pistol uses the same values. Weapon-switch dips are unchanged.
 
 ## 2026-12-20: Dying crawlers drop instead of popping up
 

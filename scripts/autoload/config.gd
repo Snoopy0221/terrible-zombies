@@ -5,6 +5,9 @@ extends Node
 
 # --- Player -------------------------------------------------------------
 var player_max_health := 100.0
+## Placeholder until the ammo system is designed: reloads never use up the
+## reserve, so every gun has unlimited ammo. Set false to count reserve ammo again.
+var unlimited_ammo := true
 var stamina_max := 100.0
 var stamina_regen_per_sec := 20.0
 var sprint_stamina_per_sec := 15.0
@@ -23,6 +26,10 @@ var weapon_switch_time := 0.35
 ## Zombie hits it takes to kill the player. Every zombie hit takes this share
 ## of max health (rounded up, so the last hit always kills).
 var player_hits_to_die := 3
+## Health regen: after this many seconds without taking damage, the player
+## heals player_regen_per_sec HP a second until full.
+var player_regen_delay := 8.0
+var player_regen_per_sec := 5.0
 
 # --- Zombie body model --------------------------------------------------
 ## Per-region HP as a fraction of the archetype's base HP.
@@ -60,6 +67,16 @@ var max_bleeding_wounds := 6       # per zombie; more hits still spray but add n
 var limb_sever_multiplier := 3.0
 ## How hard zombies flinch when shot: the trunk kick and the slack in the part hit.
 var zombie_hit_reaction := 1.0
+## Blasts (meatballs, grenades) throw the whole body, not just the part nearest
+## the burst: every part gets this many m/s per N·s of the hit's impulse.
+## 14 N·s at the centre of a meatball = about 6 m/s.
+var blast_launch_per_impulse := 0.42
+## A blast hit with at least this much impulse sends the zombie flying limp.
+var blast_launch_threshold := 3.0
+## Extra tumble given to the part nearest the burst, in rad/s per N·s.
+var blast_spin_per_impulse := 0.6
+## How steeply blasts throw bodies: upward share for each 1 outward (0.6 = about 30 degrees up).
+var blast_launch_lift := 0.6
 
 # --- Damage model -------------------------------------------------------
 var crush_min_speed := 3.0         # m/s; slower impacts deal no crush damage

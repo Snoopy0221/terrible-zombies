@@ -179,6 +179,7 @@ const TRIP_LURCH := 1.1        ## m/s the trunk is thrown on along the walk
 const TRIP_COOLDOWN := 1.2     ## s before it can trip again
 const TRIP_FALL_FROM := 0.8    ## m/s: slower than this it only stumbles
 const TRIP_FALL_PER_MPS := 0.45 ## chance to go down per m/s above that (wounded legs add more)
+const TRIP_CHANCE := 0.08      ## chance a foot that catches a body actually trips; otherwise it steps over
 const WOUND_HUNCH := 0.08      ## extra stoop per unit of wound energy to the trunk
 const MAX_WOUND_HUNCH := 0.45
 # Getting up: hands and knees, then kneeling, then standing (seconds each).
@@ -188,6 +189,9 @@ const MAX_WOUND_HUNCH := 0.45
 # then kneeling upright, then on its feet). The lift that holds the hips is only
 # as strong as the limbs planted on the floor under them.
 const GETUP_STAGE_TIME := [0.7, 0.7, 0.6]   ## quickest each stage can go, s
+const GETUP_ARM_TONE := 0.7      ## arm strength while it pushes itself up (share of full)
+const GETUP_HANDS_OFF_FLOOR := 0.6   ## how far through kneeling up the hands leave the floor for the thighs
+const ARM_SETTLE_TIME := 1.1     ## s the arms take to come back up in front once it's standing
 const GETUP_LAG := 0.12        ## hips this far (share of stand height) below plan stall the plan
 const GETUP_STRUGGLE := 2.5    ## s stalled before it slumps back and tries the stage again
 # Bleeding (visual only): drops per second per mL/s of bleed; wounds clot over CLOT_TIME.
@@ -256,6 +260,7 @@ var _leg_trauma := {"l": 0.0, "r": 0.0}   ## per leg: recent hits piling up
 var _struggle_t := 0.0
 var _kneel_hold := 0.0
 var _knees_down := false
+var _arm_settle := 0.0          ## 1 -> 0 after getting up: the arms hang, then rise
 var _knee_local := {"l": Vector3.ZERO, "r": Vector3.ZERO}   ## knee joint in shin space
 const KNEE_KP := 500.0          ## knees drawn in under the hips on hands and knees
 const KNEE_KD := 25.0
@@ -452,6 +457,7 @@ func _physics_process(delta: float) -> void:
 	_trip_cd = maxf(0.0, _trip_cd - delta)
 	_tick_loose_arms(delta)
 	_daze = maxf(0.0, _daze - delta)
+	_arm_settle = maxf(0.0, _arm_settle - delta / ARM_SETTLE_TIME)
 	_pain = move_toward(_pain, 0.0, PAIN_DECAY * delta)
 	if not _clutch.is_empty():
 		_clutch.t = float(_clutch.t) - delta
@@ -614,14 +620,23 @@ func _drive_muscles(tone: float, limp := false) -> void:
 				elif _crawling:
 					target = _crawl_arm_target(nm, side)
 					t *= CRAWL_ARM_TONE
-				elif _getup_t >= 0.0 and _getup_stage == 0:
-					t *= 0.15   # the hands are driven by the get-up instead
+				elif _getup_t >= 0.0:
+					# Helping itself up: the arm reaches for where the hand is pushing
+					# (the floor, then its thigh), stiff enough to bear weight.
+					var ik := _arm_ik(side, _getup_hand_goal(side))
+					target = Vector3(-ik.x if nm.begins_with("arm") else (-ik.y if nm.begins_with("forearm") else 0.0), 0.0, 0.0)
+					t *= GETUP_ARM_TONE
 				elif not _clutch.is_empty() and _clutch.side == side:
 					t *= 0.15   # this hand is held to a wound
 				elif _guard > 0.05 and not _clutch.is_empty():
 					t *= lerpf(1.0, 0.3, _guard)   # this one covers it
 				else:
 					target = _arm_target(nm, side, bob)
+					if _arm_settle > 0.0 and not nm.begins_with("hand"):
+						# Just up: the arms hang a moment, then come back up in front.
+						var ik := _arm_ik(side, _hang_goal(side))
+						var hang := Vector3(-ik.x if nm.begins_with("arm") else -ik.y, 0.0, 0.0)
+						target = target.lerp(hang, smoothstep(0.0, 1.0, _arm_settle))
 				t *= 1.0 - (1.0 - HIT_SLACK) * _slack_share("arm_" + side)
 			"leg", "foot":
 				if broken_legs.has(side):
@@ -895,9 +910,11 @@ func _drive_gait(delta: float, cons: float, be: float) -> void:
 		if swinging and _trip_cd <= 0.0 and (Engine.get_physics_frames() + get_instance_id()) % 2 == 0:
 			var snag = _snagged_on(side)
 			if snag != null:
-				_trip(side, snag, speed, dir)
-				_was_swinging[side] = false
-				continue
+				_trip_cd = TRIP_COOLDOWN   # one roll per catch, not one every frame
+				if randf() < TRIP_CHANCE:
+					_trip(side, snag, speed, dir)
+					_was_swinging[side] = false
+					continue
 		if swinging:
 			var t := local_ph / 0.5
 			var base: Vector3 = _plant[leg]
@@ -1172,6 +1189,7 @@ func _advance_getup(delta: float) -> void:
 		return
 	if _getup_stage == 2:
 		_getup_t = -1.0   # on its feet
+		_arm_settle = 1.0
 		_getup_support = 1.0
 	else:
 		_getup_stage += 1
@@ -1180,16 +1198,15 @@ func _advance_getup(delta: float) -> void:
 
 ## On hands and knees: the hands press to the floor under the shoulders.
 func _tick_getup(tone: float) -> void:
-	if _getup_stage != 0:
-		return
 	var g = _ground_under((bodies["torso"] as Node3D).global_position)
 	var ground_y: float = (g as Vector3).y if g != null else 0.0
 	var fwd := -Basis(Vector3.UP, heading).z
 	for side: String in ["l", "r"]:
 		if severed.has("hand_" + side) or broken_arms.has(side):
 			continue
-		var shoulder: Vector3 = (bodies["arm_" + side] as Node3D).global_position
-		_drive_hand(bodies["hand_" + side], Vector3(shoulder.x, ground_y + 0.05, shoulder.z) + fwd * 0.1, tone)
+		_drive_hand(bodies["hand_" + side], _getup_hand_goal(side), tone)
+	if _getup_stage != 0:
+		return
 	# ...and the knees are drawn in under the hips, so it's on its knees rather than its toes.
 	for side: String in ["l", "r"]:
 		if not _leg_ok(side):
@@ -1201,6 +1218,39 @@ func _tick_getup(tone: float) -> void:
 		var vel := shin.linear_velocity + shin.angular_velocity.cross(knee - shin.global_position)
 		var f := (goal - knee) * KNEE_KP - vel * KNEE_KD
 		shin.apply_force(f.limit_length(KNEE_FORCE_MAX) * tone, knee - shin.global_position)
+
+
+## Where a hand pushes while getting up. On hands and knees: the floor under
+## the shoulder. Kneeling up: it stays on the floor in front of the knees until
+## the trunk is nearly upright, then goes to the thigh above the knee and
+## presses there as it rises off its knees onto its feet.
+func _getup_hand_goal(side: String) -> Vector3:
+	var shoulder: Vector3 = (bodies["arm_" + side] as Node3D).global_position
+	var g = _ground_under(shoulder)
+	var ground_y: float = (g as Vector3).y if g != null else 0.0
+	var fwd := -Basis(Vector3.UP, heading).z
+	var on_floor := _getup_stage == 0 or (_getup_stage == 1 and _getup_k < GETUP_HANDS_OFF_FLOOR and _kneel_hold <= 0.0)
+	if on_floor:
+		return Vector3(shoulder.x, ground_y + 0.04, shoulder.z) + fwd * (0.1 if _getup_stage == 0 else 0.04)
+	return _thigh_point(side) + fwd * 0.05 + Vector3.DOWN * 0.03   # a little into it: pressing
+
+
+## On top of the thigh, a third of the way from the knee to the hip. A broken
+## or missing leg: where that thigh would be, beside the other.
+func _thigh_point(side: String) -> Vector3:
+	var leg := side if _leg_ok(side) else ("r" if side == "l" else "l")
+	var knee := _knee_point(leg)
+	var hip := (bodies["thigh_" + leg] as Node3D).global_position * 2.0 - knee
+	var p := knee.lerp(hip, 0.3)
+	if leg != side:
+		p += (bodies["pelvis"] as Node3D).global_basis.x * (HIP_SPREAD * 2.0 * (-1.0 if side == "l" else 1.0))
+	return p
+
+
+## Arms hanging at its sides, a little forward.
+func _hang_goal(side: String) -> Vector3:
+	var fwd := -Basis(Vector3.UP, heading).z
+	return _shoulder_pos(side) + Vector3.DOWN * (float(_arm_len[0]) + float(_arm_len[1])) * 0.9 + fwd * 0.1
 
 
 ## A hand held to a fresh wound (pressed a little off the skin).
@@ -1316,11 +1366,42 @@ func push(part: RigidBody3D, impulse: Vector3, point: Vector3) -> void:
 	part.apply_impulse(impulse, point - part.global_position)
 
 
+## Caught in a blast: every part is thrown the same way at once, so the whole
+## body flies (a push on one part would only yank that limb), the part nearest
+## the burst a bit harder and tumbling. Muscles let go so it flies limp.
+func blast(near: RigidBody3D, hit: Hit) -> void:
+	var dir := hit.direction.normalized() if hit.direction.length() > 0.01 else Vector3.UP
+	# Out and up: a burst at chest height would otherwise only slide it along the floor.
+	var flat := Vector3(dir.x, 0.0, dir.z)
+	if flat.length() > 0.01:
+		dir = (flat.normalized() + Vector3.UP * Config.blast_launch_lift).normalized()
+	var speed := hit.impulse * Config.blast_launch_per_impulse
+	for nm in bodies:
+		if severed.has(nm):
+			continue
+		var b: RigidBody3D = bodies[nm]
+		var jitter := Vector3(randf_range(-0.15, 0.15), randf_range(0.0, 0.15), randf_range(-0.15, 0.15))
+		b.apply_central_impulse((dir + jitter) * speed * b.mass * (1.3 if b == near else 1.0))
+	var spin_axis := dir.cross(Vector3.UP)
+	if spin_axis.length() < 0.01:
+		spin_axis = Vector3.RIGHT
+	near.angular_velocity += spin_axis.normalized() * hit.impulse * Config.blast_spin_per_impulse
+	for chain in _slack.keys():
+		_slack[chain] = HIT_SLACK_TIME
+	_reel = Vector3.ZERO
+
+
 ## A hit's visible reaction: the chain it hit goes slack for a moment, the trunk
 ## is kicked away from the shot (the anchors then pull it back), and it bleeds.
 ## No gameplay effect: Zombie owns the damage.
 func on_hit(part: RigidBody3D, hit: Hit) -> void:
 	var energy := clampf(hit.damage / Config.blood_damage_per_energy, 0.3, 3.0) * Config.zombie_hit_reaction
+	if hit.impulse <= 0.0:
+		# No-impulse hits (the Acid Spitter's spray) bypass the hit reactions:
+		# no shove, flinch, buckle or knee drop, so a stream of them doesn't move
+		# the zombie. They still bleed.
+		_bleed(part, hit, energy)
+		return
 	var nm := _body_name(part)
 	var chain := "trunk"
 	for c in CHAINS:

@@ -69,3 +69,30 @@ Static meshes (children of `AcidSpitter`, at the origin): `Body`, `Trim`, `Metal
 - Acid Spitter `glass`: alpha 0.22, alpha mode BLEND (see-through tank).
 - Acid Spitter `acid` and `bubble`: emissive, with `KHR_materials_emissive_strength` (about 1.5 and 2.2), so
   the acid glows green.
+
+## Node reference for Godot: MPL
+
+`mpl_model.py` builds a generic MPL-style 9 mm SMG (Parkerized): long stamped receiver with a tall rear end plate,
+arch aperture rear sight with guard ears, post-and-dot front sight, vented barrel jacket, magazine through the
+grip, wire stock folded on the right. Root `MPL`, scale 0.17 (about 0.5 m). Static meshes: `Body`, `Detail`,
+`Metal`, `Grip`, `SightDot`. The sight line (aperture centre and post tip) is at model Z 0.64, which is Godot Y
+0.109 in the root.
+
+| Node | Parent | How it moves |
+|---|---|---|
+| `Magazine` | `MPL` | Origin where it seats in the grip. Drop it along -Y for a reload. |
+| `Bolt` | `MPL` | Cocking handle on the left. Pull it back along +Z (0.35 model units). |
+| `Muzzle` | `MPL` | Empty at the barrel tip. |
+
+## Node reference for Godot: AK-74u
+
+`ak74u_model.py` builds a generic AK-74u-style short carbine (Field Issue: grey steel, dark wood handguards,
+plum grip): ribbed dust cover, wide flat-topped rear sight leaf with a U notch, front post between two
+in-curving ears, bell muzzle booster, curved magazine, charging handle on the right, no stock. Root `AK74u`,
+scale 0.17. Static meshes: `Body`, `Detail`, `Metal`, `Wood`, `Grip`. Sight line at model Z 0.6 (Godot Y 0.102).
+
+| Node | Parent | How it moves |
+|---|---|---|
+| `Magazine` | `AK74u` | Origin where it seats. Its bottom is at (0, -0.749, -0.265) in its own space (curves forward). |
+| `Bolt` | `AK74u` | Charging handle on the right. Pull it back along +Z (0.4 model units). |
+| `Muzzle` | `AK74u` | Empty at the muzzle. |
