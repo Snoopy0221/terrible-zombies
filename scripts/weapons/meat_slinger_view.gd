@@ -90,8 +90,8 @@ const RELOAD_OVERSHOOT := [   # [fraction of the tilt-out, position, rotation]
 ]
 ## One ball's drop, as [fraction of the drop, position offset, scale].
 const DROP := [
-	[0.0, Vector3(0.0, 1.3, 0.0), Vector3.ZERO],
-	[1.0 / 11.0, Vector3(0.0, 1.25, 0.0), Vector3(0.9, 1.1, 0.9)],
+	[0.0, Vector3(0.0, 0.6, 0.0), Vector3.ONE],                          # in the hand, above the hopper
+	[1.0 / 11.0, Vector3(0.0, 0.56, 0.0), Vector3(0.9, 1.1, 0.9)],
 	[5.0 / 11.0, Vector3(0.0, 0.12, 0.0), Vector3(0.85, 1.3, 0.85)],   # falling, stretched
 	[6.0 / 11.0, Vector3(0.0, -0.04, 0.0), Vector3(1.3, 0.65, 1.3)],   # impact squash
 	[8.0 / 11.0, Vector3(0.0, 0.09, 0.0), Vector3(0.94, 1.1, 0.94)],   # bounce
@@ -99,6 +99,17 @@ const DROP := [
 	[1.0, Vector3.ZERO, Vector3.ONE],
 ]
 const DROP_LAND := 6.0 / 11.0
+## Left hand: brings each meatball in, lets go over the hopper, pulls back out.
+## Times are fractions of one drop (negative = before the drop starts).
+const HAND_LEAD := 0.35            ## hand reaches in with the ball over this much of a drop
+const HAND_RELEASE := 1.0 / 11.0    ## lets go (the DROP key where the fall starts)
+const HAND_EXIT_END := 0.42        ## back out of view (before the next ball comes in)
+## Camera-space (metres): where the hand picks the ball up from, off the left edge.
+const HAND_FROM := Vector3(-0.36, -0.04, -0.38)
+const HAND_ABOVE := 0.045          ## metres the fist sits above the ball it holds
+## Camera-space (metres): elbow off the left edge of the view; where the hand goes after.
+const HAND_ELBOW := Vector3(-0.42, -0.3, -0.2)
+const HAND_OUT := Vector3(-0.36, -0.12, -0.3)
 const DROP_CRANK_START := 2.0 / 11.0     # crank: +40 deg here, full turn done at DROP_CRANK_END
 const DROP_CRANK_END := 9.0 / 11.0
 const DROP_CRANK_LEAD := -40.0
@@ -147,6 +158,7 @@ var _drops: Array = []        # [ball index, start time, drop length]
 var _reload_drops_end := 0.0
 
 var _idle_t := 0.0
+var _hand: ViewHand
 var _sauce: CPUParticles3D
 var _ring: MeshInstance3D
 var _ring_mat: StandardMaterial3D
@@ -169,6 +181,10 @@ func _ready() -> void:
 	else:
 		_shown = _balls.size()
 	_build_sauce()
+	_hand = ViewHand.new()
+	_hand.name = "LeftHand"
+	_hand.visible = false
+	add_child(_hand)
 
 
 func _part(part_name: String) -> Node3D:
@@ -412,6 +428,18 @@ func _pose_ball(i: int) -> void:
 			if int(drop[0]) != i:
 				continue
 			var u := (_reload_t - float(drop[1])) / maxf(float(drop[2]), 0.001)
+			if u >= -HAND_LEAD and u < 0.0:
+				var k := smoothstep(-HAND_LEAD, 0.0, u)
+				var rest: Array = _rest[ball]
+				var over: Vector3 = rest[0] + _sample(DROP, 0.0, 1)
+				var cam := get_parent() as Node3D
+				var from := over
+				if cam != null:
+					from = ball.get_parent().to_local(cam.global_transform * HAND_FROM)
+				ball.position = from.lerp(over, k)
+				ball.scale = rest[2]
+				ball.visible = true
+				return
 			if u >= 0.0:
 				var k := minf(u, 1.0)
 				_pose_part(ball, _sample(DROP, k, 1), _sample(DROP, k, 2))
@@ -456,3 +484,44 @@ static func _sample(keys: Array, t: float, field: int) -> Variant:
 			return lerp(a[field], b[field], smoothstep(0.0, 1.0, w))
 	var last: Array = keys[keys.size() - 1]
 	return last[field]
+
+
+func _process(delta: float) -> void:
+	super(delta)
+	_update_hand()
+
+
+# ---------------------------------------------------------------- left hand
+## During a reload the left hand carries each meatball in from the upper left,
+## lets go over the hopper so it drops in, and pulls back out for the next one.
+func _update_hand() -> void:
+	if _hand == null:
+		return
+	var cam := get_parent() as Node3D
+	var active: Array = []
+	var u := 0.0
+	if _reloading and cam != null:
+		for drop in _drops:
+			u = (_reload_t - float(drop[1])) / maxf(float(drop[2]), 0.001)
+			if u >= -HAND_LEAD and u < HAND_EXIT_END:
+				active = drop
+				break
+	if active.is_empty():
+		_hand.visible = false
+		return
+	var ball := _balls[int(active[0])]
+	var cam_t := cam.global_transform
+	var up := cam_t.basis.y
+	var grip: Vector3
+	var hand: Vector3
+	if u < HAND_RELEASE:
+		grip = ball.global_position
+		hand = grip + up * HAND_ABOVE
+	else:
+		var rest: Vector3 = _rest[ball][0]
+		var release_offset: Vector3 = _sample(DROP, HAND_RELEASE, 1)
+		grip = ball.get_parent().to_global(rest + release_offset)
+		var held := cam_t.affine_inverse() * (grip + up * HAND_ABOVE)
+		hand = cam_t * held.lerp(HAND_OUT, smoothstep(HAND_RELEASE, HAND_EXIT_END, u))
+	_hand.visible = true
+	_hand.place(hand, grip, cam_t * HAND_ELBOW)

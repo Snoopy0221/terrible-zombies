@@ -35,3 +35,12 @@ enum Type { MELEE, GUN, THROWABLE }
 @export var blast_edge_fraction := 0.3
 ## Viewmodel for guns with their own scene (a GunView); null = built into player.tscn (pistol).
 @export var viewmodel: PackedScene
+## Bloom (automatic guns): extra spread added while the trigger is held,
+## reaching full after bloom_time seconds and easing off on release.
+@export var bloom_spread_degrees := 0.0
+@export var bloom_time := 0.5
+## Wonder weapons: damage = damage * (zombie health multiplier ^ this).
+## 0 = fixed damage; 1 = keeps pace with zombie health; above 1 = pulls further
+## ahead every round (1.25: relative to zombie health, 1.4x at round 10,
+## 1.8x at round 20, 2.3x at round 30).
+@export var round_damage_scaling := 0.0

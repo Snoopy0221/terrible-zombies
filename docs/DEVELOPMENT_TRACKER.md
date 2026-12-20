@@ -163,3 +163,21 @@ Next (rest of P4):
   - The plugin's own `_buckle` dict clashed with ZombieBody's, which is now `_sag`.
 - **Smoother motion:** body parts are drawn interpolated between physics steps (`ZombieRig.capture`, using `Engine.get_physics_interpolation_fraction()`), and joint targets ease toward their new value (`TARGET_EASE`) so the muscles don't snap.
 - All checks pass; 24 zombies about 4.0 ms per physics frame.
+
+## 2026-12-20: Wonder weapons, acid cone spray, left-hand reload
+
+- **Wonder weapons scale with rounds:** new `WeaponDef.round_damage_scaling`. At 1.0 the damage follows the zombies' health multiplier (`Combat.weapon_damage()`), so the Meat Slinger and Acid Spitter stay as strong at round 30 as at round 1. Meatball centre: 150 at round 1, 627 at round 10, 1626 at round 20. Acid pellet: 8, 33, 87. The pistol stays fixed at 40.
+- **Acid Spitter cone spray:** 5 pellets a shot in a 6° cone that blooms to 15° over 0.6 s of holding the trigger (`bloom_spread_degrees`, `bloom_time`), range 10 m. That makes it a messy close-range shredder. Visuals: a fan of acid droplets sized to the current cone, plus puddles scattered across it.
+- **Left-hand reload:** after the empty canister is thrown off to the right, a gloved left hand (`scripts/weapons/view_hand.gd`, same graybox glove as the knife) brings the full canister up from the lower left and holds it until it locks on.
+- **Meatballs land on the crosshair:** the launch aims above the target by the drop over the flight time.
+- `weapons_check.gd` now also checks bloom, the R reloads and the round scaling. All checks pass.
+
+## 2026-12-20: Acid spray cone visuals, stronger wonder-weapon scaling
+
+- **Acid spray looks like a cone:** a main jet plus 6 thinner jets that fan out to the edge of the current spread, swirl, flicker in and out and break off at different lengths, inside a faint glowing mist cone. It widens on screen as the bloom builds.
+- **Wonder weapons outpace zombie health:** `round_damage_scaling` is now an exponent on the zombie health multiplier: damage × mult^1.25 for both wonder weapons. Meatball centre 150 / 897 / 2951 / 9714 and acid pellet 8 / 48 / 157 / 518 at rounds 1 / 10 / 20 / 30. Relative to zombie health that's 1.4× stronger at round 10, 1.8× at 20 and 2.3× at 30.
+
+## 2026-12-20: Meat Slinger reload by hand
+
+- The Meat Slinger reload now has the left hand (the same `ViewHand` glove as the Acid Spitter) bring each meatball in from the left, hold it just over the hopper, let it drop in, and pull back for the next one. The drop starts lower so the hand stays near the gun.
+- `weapons_check.gd` fires three meatballs before reloading so the hand drops three in one at a time (screenshots 07a–07c), and aims the meatball shot at the zombies' chests (aimed just over their heads, the shot sometimes flew on to the far wall).

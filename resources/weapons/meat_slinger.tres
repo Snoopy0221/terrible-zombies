@@ -29,3 +29,4 @@ projectile_gravity = 9.8
 blast_radius = 2.5
 blast_edge_fraction = 0.3
 viewmodel = ExtResource("2_view")
+round_damage_scaling = 1.25

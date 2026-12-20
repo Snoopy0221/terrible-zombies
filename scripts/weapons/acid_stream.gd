@@ -61,10 +61,31 @@ const DRIP_LIFETIME := 0.7
 const DRIP_SIZE := 0.007
 const DRIP_TIME := 0.35            ## nozzle drips this long after release
 const GRAVITY := 9.8
+## Cone spray: a messy fan of droplets around the main jet, as wide as the gun's current spread.
+const SPRAY_AMOUNT := 140
+const SPRAY_LIFETIME := 0.55
+const SPRAY_SIZE := 0.015
+const SPRAY_SPEED := Vector2(9.0, 15.0)
+const SPRAY_EMIT_RADIUS := 0.03
+const SPRAY_MIN_CONE := 4.0          ## degrees, even with no spread
+const SPRAY_CONE_SCALE := 1.15       ## visual cone / gameplay spread
+## Fan of jets around the main stream (the visible cone).
+const JET_COUNT := 6
+const JET_RADIUS_SCALE := 0.6       ## outer jets are thinner than the main one
+const JET_SWIRL := 1.3             ## rad/s the fan slowly turns
+const JET_FLICKER := 9.0           ## how fast jets wander in and out of the cone edge
+const JET_MIN_REACH := 0.45        ## jets land between this fraction and the full cone radius
+const JET_MIN_LENGTH := 0.55       ## shortest broken-off jet, fraction of the stream
+const MIST_ALPHA := 0.11
+const MIST_FAR_ALPHA := 0.15       ## mist fades to this (fraction) at the spray's far edge
+const MIST_SIDES := 16
+const MIST_NOZZLE_RADIUS := 0.012
+## Puddles land scattered across the cone, not just at the aim point.
+const PUDDLE_SCATTER := 0.8          ## fraction of the cone radius at the target
 
 # ---------------------------------------------------------------- puddles
-const PUDDLE_INTERVAL := 0.25
-const PUDDLE_MAX := 12
+const PUDDLE_INTERVAL := 0.12
+const PUDDLE_MAX := 20
 const PUDDLE_LIFETIME := 4.0
 const PUDDLE_RADIUS := Vector2(0.12, 0.22)
 const PUDDLE_ALPHA := 0.85
@@ -78,10 +99,13 @@ var _mesh: ImmediateMesh
 var _mesh_instance: MeshInstance3D
 var _core_mat: StandardMaterial3D
 var _sheath_mat: StandardMaterial3D
+var _mist_mat: StandardMaterial3D
 var _light: OmniLight3D
 var _splash: CPUParticles3D
 var _vapor: CPUParticles3D
 var _drips: CPUParticles3D
+var _spray: CPUParticles3D
+var _cone := 0.0           # current spread, degrees
 
 var _held := false
 var _live := false         # stream exists (firing or fading after release)
@@ -130,6 +154,14 @@ func _ready() -> void:
 	_sheath_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_sheath_mat.albedo_color = Color(ACID_COLOR.r, ACID_COLOR.g, ACID_COLOR.b, SHEATH_ALPHA)
 	_sheath_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mist_mat = StandardMaterial3D.new()
+	_mist_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_mist_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_mist_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_mist_mat.albedo_color = Color(ACID_COLOR.r, ACID_COLOR.g, ACID_COLOR.b, MIST_ALPHA)
+	_mist_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mist_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	_mist_mat.vertex_color_use_as_albedo = true
 
 	_mesh = ImmediateMesh.new()
 	_mesh_instance = MeshInstance3D.new()
@@ -200,6 +232,20 @@ func _ready() -> void:
 	_drips.initial_velocity_max = 0.3
 	_drips.gravity = Vector3(0.0, -GRAVITY, 0.0)
 
+	_spray = _make_particles("Spray", SPRAY_AMOUNT, SPRAY_LIFETIME,
+			_drop_mesh(SPRAY_SIZE, SPRAY_SIZE * 3.0, ACID_COLOR))
+	_spray.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	_spray.emission_sphere_radius = SPRAY_EMIT_RADIUS
+	_spray.direction = Vector3.FORWARD
+	_spray.spread = SPRAY_MIN_CONE
+	_spray.initial_velocity_min = SPRAY_SPEED.x
+	_spray.initial_velocity_max = SPRAY_SPEED.y
+	_spray.gravity = Vector3(0.0, -GRAVITY, 0.0)
+	_spray.scale_amount_min = 0.6
+	_spray.scale_amount_max = 1.6
+	_spray.particle_flag_align_y = true
+	_spray.color_ramp = _fade_ramp(Color(ACID_COLOR.r, ACID_COLOR.g, ACID_COLOR.b, 1.0))
+
 
 func setup(muzzle: Node3D) -> void:
 	_muzzle = muzzle
@@ -207,6 +253,11 @@ func setup(muzzle: Node3D) -> void:
 
 func set_trigger(held: bool) -> void:
 	_held = held
+
+
+## The gun's current spread in degrees (widens as the bloom builds).
+func set_cone(degrees: float) -> void:
+	_cone = degrees
 
 
 ## One shot arrived (physics frame): find the surface for the splash and puddles.
@@ -247,6 +298,9 @@ func shot(target_point: Vector3, rate: float) -> void:
 		_target = impact
 	if has_puddle and _puddle_cooldown <= 0.0:
 		_puddle_cooldown = PUDDLE_INTERVAL
+		var radius := span.length() * tan(deg_to_rad(_cone)) * PUDDLE_SCATTER
+		var flat := Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0)).limit_length(1.0)
+		puddle_at += flat * radius
 		_spawn_puddle(puddle_at, puddle_normal)
 
 
@@ -277,6 +331,11 @@ func update(delta: float, gun_forward: Vector3) -> void:
 		_vapor.global_position = _target
 	var muzzle_pos := _muzzle_position()
 	_drips.global_position = muzzle_pos
+	_set_emitting(_spray, firing)
+	if firing:
+		var aim_dir := (_target - muzzle_pos).normalized() if (_target - muzzle_pos).length_squared() > 0.01 else gun_forward
+		_spray.global_transform = Transform3D(Basis.looking_at(aim_dir, Vector3.UP if absf(aim_dir.y) < 0.99 else Vector3.FORWARD), muzzle_pos)
+		_spray.spread = maxf(_cone * SPRAY_CONE_SCALE, SPRAY_MIN_CONE)
 	_set_emitting(_drips, _drip_left > 0.0)
 
 	_light.visible = _live
@@ -295,6 +354,7 @@ func stop_now() -> void:
 	_drip_left = 0.0
 	_set_emitting(_splash, false)
 	_set_emitting(_vapor, false)
+	_set_emitting(_spray, false)
 	_set_emitting(_drips, false)
 	_light.visible = false
 	if _mesh.get_surface_count() > 0:
@@ -319,6 +379,29 @@ func _rebuild(p0: Vector3, forward: Vector3) -> void:
 	var thin := 1.0 - fade * STREAM_RELEASE_THIN
 	var dir := span / length
 	var fwd := forward.normalized() if forward.length_squared() > 0.0001 else dir
+	var cone_basis := Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.FORWARD)
+	var side := cone_basis.x
+	var up := cone_basis.y
+	# How wide the spray is where it lands: follows the gun's spread, so it blooms.
+	var spread := length * tan(deg_to_rad(maxf(_cone * SPRAY_CONE_SCALE, SPRAY_MIN_CONE)))
+	# Main jet down the middle, then a messy fan of thinner jets around it that
+	# swirl, flicker in and out and break off at different lengths.
+	_build_jet(p0, fwd, _target, length, u0, u1, thin, fade, 1.0, 0.0)
+	for j in JET_COUNT:
+		var fj := float(j)
+		var a := TAU * fj / float(JET_COUNT) + _clock * JET_SWIRL + sin(_clock * 3.1 + fj * 1.7) * 0.5
+		var reach := lerpf(JET_MIN_REACH, 1.0, 0.5 + 0.5 * sin(_clock * JET_FLICKER + fj * 2.3))
+		var end := _target + (side * cos(a) + up * sin(a)) * spread * reach
+		var ju1 := minf(u1, lerpf(JET_MIN_LENGTH, 1.0, 0.5 + 0.5 * sin(_clock * 5.3 + fj * 1.1)))
+		if ju1 - u0 > 0.02:
+			_build_jet(p0, fwd, end, length, u0, ju1, thin, fade, JET_RADIUS_SCALE, fj * 1.9)
+	_add_mist_cone(p0, dir, side, up, length * u1, spread * u1, thin)
+
+
+## One acid jet: a tube along a sagging curve from the nozzle to `end`.
+func _build_jet(p0: Vector3, fwd: Vector3, end: Vector3, length: float, u0: float, u1: float,
+		thin: float, fade: float, radius_scale: float, phase: float) -> void:
+	var dir := (end - p0).normalized()
 	var p1 := p0 + fwd * (length * STREAM_LEAD) + Vector3.DOWN * (length * STREAM_SAG)
 	var lateral := dir.cross(Vector3.UP)
 	lateral = lateral.normalized() if lateral.length_squared() > 0.0001 else Vector3.RIGHT
@@ -326,23 +409,49 @@ func _rebuild(p0: Vector3, forward: Vector3) -> void:
 	for i in STREAM_RINGS + 1:
 		var u := lerpf(u0, u1, float(i) / float(STREAM_RINGS))
 		var bell := sin(PI * u)
-		var wob := (sin(_clock * STREAM_WOBBLE_SPEED - u * 5.0)
-				+ 0.6 * sin(_clock * STREAM_WOBBLE_SPEED * 2.3 + u * 3.0)) * STREAM_WOBBLE * length * bell
-		_ring_center[i] = _bezier(p0, p1, _target, u) + lateral * wob
-		var tangent := _bezier_tangent(p0, p1, _target, u)
-		var side := tangent.cross(Vector3.UP)
-		side = side.normalized() if side.length_squared() > 0.000001 else Vector3.RIGHT
-		_ring_side[i] = side
-		_ring_up[i] = side.cross(tangent).normalized()
-		var r := (STREAM_RADIUS + STREAM_SWELL * sin(u * PI * 0.8)) * thin
-		r *= 1.0 + STREAM_PULSE * sin(TAU * _rate * (_age - u * travel))
+		var wob := (sin(_clock * STREAM_WOBBLE_SPEED - u * 5.0 + phase)
+				+ 0.6 * sin(_clock * STREAM_WOBBLE_SPEED * 2.3 + u * 3.0 + phase)) * STREAM_WOBBLE * length * bell
+		_ring_center[i] = _bezier(p0, p1, end, u) + lateral * wob
+		var tangent := _bezier_tangent(p0, p1, end, u)
+		var s := tangent.cross(Vector3.UP)
+		s = s.normalized() if s.length_squared() > 0.000001 else Vector3.RIGHT
+		_ring_side[i] = s
+		_ring_up[i] = s.cross(tangent).normalized()
+		var r := (STREAM_RADIUS + STREAM_SWELL * sin(u * PI * 0.8)) * thin * radius_scale
+		r *= 1.0 + STREAM_PULSE * sin(TAU * _rate * (_age - u * travel) + phase)
 		if fade > 0.0:
 			r *= lerpf(0.2, 1.0, smoothstep(0.0, STREAM_TAPER, u - u0))
-		if u1 < 1.0:
-			r *= lerpf(0.2, 1.0, smoothstep(0.0, STREAM_TAPER, u1 - u))
+		r *= lerpf(0.15, 1.0, smoothstep(0.0, STREAM_TAPER, u1 - u))  # broken-off tip
 		_ring_radius[i] = r
 	_add_tube(_core_mat, 1.0)
 	_add_tube(_sheath_mat, SHEATH_SCALE)
+
+
+## A faint glowing cone of acid mist from the nozzle out to the spray's edge.
+func _add_mist_cone(p0: Vector3, dir: Vector3, side: Vector3, up: Vector3, reach: float,
+		radius: float, thin: float) -> void:
+	if reach < STREAM_MIN_LENGTH or radius <= 0.0:
+		return
+	_mist_mat.albedo_color.a = MIST_ALPHA * thin
+	var tip := p0 + dir * reach
+	_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _mist_mat)
+	for s in MIST_SIDES:
+		var a0 := TAU * float(s) / float(MIST_SIDES)
+		var a1 := TAU * float(s + 1) / float(MIST_SIDES)
+		var e0 := side * cos(a0) + up * sin(a0)
+		var e1 := side * cos(a1) + up * sin(a1)
+		var n0 := p0 + e0 * MIST_NOZZLE_RADIUS
+		var n1 := p0 + e1 * MIST_NOZZLE_RADIUS
+		var f0 := tip + e0 * radius
+		var f1 := tip + e1 * radius
+		var near := Color(1.0, 1.0, 1.0, 1.0)
+		var far := Color(1.0, 1.0, 1.0, MIST_FAR_ALPHA)
+		var verts := [n0, f0, f1, n0, f1, n1]
+		var cols := [near, far, far, near, far, near]
+		for k in 6:
+			_mesh.surface_set_color(cols[k])
+			_mesh.surface_add_vertex(verts[k])
+	_mesh.surface_end()
 
 
 func _add_tube(material: Material, radius_scale: float) -> void:

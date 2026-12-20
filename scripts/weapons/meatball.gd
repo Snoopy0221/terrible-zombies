@@ -224,7 +224,7 @@ func _apply_blast(center: Vector3) -> void:
 		if Config.blast_line_of_sight and not _clear_line(space, center, point):
 			continue
 		var scaled := lerpf(_weapon.blast_edge_fraction, 1.0, Hit.blast_falloff(dist, radius))
-		var hit := Hit.new(_attacker, _weapon.hit_kind, _weapon.damage * scaled,
+		var hit := Hit.new(_attacker, _weapon.hit_kind, Combat.weapon_damage(_weapon) * scaled,
 				_weapon.impulse * scaled, point, _blast_direction(center, point), entry[2])
 		Combat.apply_hit(target, hit)
 
