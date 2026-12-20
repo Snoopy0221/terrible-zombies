@@ -363,3 +363,17 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 ## 2026-12-20: Map script fix
 
 - `scripts/map.gd` failed to load after the navmesh fix was merged: `_hand_navmesh_to_server()` used `nav_mesh`, a variable local to `_ready()`, so the map script (and with it the start of the rounds) didn't run. It now reads the mesh from the region itself. `crawl_snag_check` passes.
+
+## 2026-12-20: Night, mist and a flashlight
+
+- The map is now a foggy night (`resources/environment/world_environment.tres`, `scenes/world_lighting.tscn`, `scripts/world/world_lighting.gd`):
+  - **Moon:** a cold, low moon (shadows, shafts through the fog) and a near-black sky.
+  - **Fog:** volumetric fog, plus a drifting low **ground mist** (`FogVolume` with a noise texture, `resources/environment/ground_mist.tres`) and distance and height fog.
+  - **Dust:** dust motes floating in the air around the camera, catching the lights.
+  - **Light and shading:** stronger SSAO that also darkens direct light in corners, SSIL, SDFGI, and **screen-space reflections**. The ground has a wet sheen in patches (`resources/materials/wet_roughness.tres` as its roughness), so lamps and the flashlight glint off it.
+  - **Lamps:** 11 in all. Sodium lamps on the outer walls and over the building's doors, and cold tubes inside. Some hum and stutter, two are dying and keep cutting out, and a red alarm light pulses in the back room. Each lamp's fixture dims with its light.
+  - **Flashlight:** the active camera always has a warm, shadow-casting **flashlight** that lags the view a touch and lights up the fog. The lighting scene adds it at runtime, so no player files changed. Turn it off with `WorldLighting.flashlight_enabled`.
+  - **Grade:** teal shadows, washed-out color, more contrast (an `adjustment_color_correction` ramp).
+  - **Post-processing** (`shaders/post_process.gdshader`): a heavier vignette that also drains color at the edges, stronger grain in the dark, more chromatic aberration, slight lens distortion, and a barely-there exposure "breathing".
+- Quality LOW now also drops the mist, dust and reflections.
+- Cost: with 24 zombies the windowed frame goes from about 6.8 ms to 8.2 ms on an RX 9070 XT.

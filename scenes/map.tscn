@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/damage_overlay.tscn" id="4_damage_overlay"]
 [ext_resource type="PackedScene" path="res://scenes/world_lighting.tscn" id="5_lighting"]
 [ext_resource type="Texture2D" path="res://resources/materials/grime_noise.tres" id="6_grime"]
+[ext_resource type="Texture2D" path="res://resources/materials/wet_roughness.tres" id="7_wet"]
 [ext_resource type="Script" path="res://scripts/combat/player_regen.gd" id="7_regen"]
 [ext_resource type="Script" path="res://scripts/combat/points.gd" id="8_points"]
 [ext_resource type="PackedScene" path="res://scenes/ui/points_hud.tscn" id="9_points_hud"]
@@ -21,7 +22,9 @@ agent_max_climb = 0.3
 [sub_resource type="StandardMaterial3D" id="Mat_ground"]
 albedo_color = Color(0.32, 0.36, 0.3, 1)
 albedo_texture = ExtResource("6_grime")
-roughness = 0.92
+roughness = 1.0
+roughness_texture = ExtResource("7_wet")
+metallic_specular = 0.6
 uv1_scale = Vector3(0.18, 0.18, 0.18)
 uv1_triplanar = true
 uv1_world_triplanar = true
