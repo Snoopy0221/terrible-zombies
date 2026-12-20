@@ -190,3 +190,7 @@ Next (rest of P4):
 
 - New `DamageOverlay` (`scenes/ui/damage_overlay.tscn`, `scripts/ui/damage_overlay.gd`, `scripts/ui/damage_overlay.gdshader`), instanced in the map. When a zombie hits the player, a cloudy dark-red stain floods in from the screen edges, blurring and draining the colour under it, then fades over about a second. Bigger hits cover more of the screen. Below half health a fainter stain stays at the edges and throbs like a heartbeat.
 - It listens to `Events.hit_applied` and `Events.player_health_changed`, so the player script is unchanged. Strength, fade speed and the low-health threshold are exports on the overlay script; colour, blotch size and blur are shader uniforms.
+
+## 2026-12-20: Three zombie hits kill the player
+
+- Every zombie hit now takes a third of the player's max health (34 of 100, rounded up so the third hit always kills), whatever the zombie and however many arms it has left. `Config.player_hits_to_die` (3) sets it; `ZombieDef.attack_damage` is no longer used. The screen-blood overlay's low-health stain shows after the second hit.

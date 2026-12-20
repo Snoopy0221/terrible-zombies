@@ -317,8 +317,8 @@ func _update_attack() -> void:
 		_attack_done = true
 		_lunge(to.normalized())
 		if to.length() <= def.attack_range + 0.5:
-			var arms_left := 2 - _broken_arms.size()
-			var damage := def.attack_damage * maxf(arms_left / 2.0, 0.3)
+			# Every hit is one of Config.player_hits_to_die, whatever the zombie.
+			var damage := ceilf(Config.player_max_health / maxf(Config.player_hits_to_die, 1))
 			Combat.apply_hit(player, Hit.new(self, Hit.Kind.BLUNT, damage, 2.0,
 					player.global_position + Vector3.UP, to.normalized()))
 	if _timer >= def.attack_cooldown:

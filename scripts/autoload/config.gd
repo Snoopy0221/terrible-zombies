@@ -20,6 +20,9 @@ var ads_move_multiplier := 0.6
 var refill_ammo_each_round := true
 ## Weapon switching (1/2/3 or mouse wheel): seconds before the new gun can fire.
 var weapon_switch_time := 0.35
+## Zombie hits it takes to kill the player. Every zombie hit takes this share
+## of max health (rounded up, so the last hit always kills).
+var player_hits_to_die := 3
 
 # --- Zombie body model --------------------------------------------------
 ## Per-region HP as a fraction of the archetype's base HP.
