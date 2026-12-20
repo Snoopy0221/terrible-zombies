@@ -6,6 +6,7 @@ Run headless from the repo root (PowerShell):
 Writes (paths relative to the repo root):
     assets/models/weapons/meat_slinger.glb   (Butcher Classic palette)
     assets/models/weapons/acid_spitter.glb   (Hazmat Classic palette)
+    assets/models/weapons/mpl.glb            (Parkerized)
 
 Each gun is built alone in a fresh scene at the origin by its model module (same folder as this script).
 Every mesh's object rotation is baked into its vertices, so all nodes rest at rotation 0.
@@ -21,6 +22,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import meat_slinger_model as msm
 import acid_spitter_model as asm
+import mpl_model as mpl
 
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 OUT_DIR = os.path.join(REPO, "assets", "models", "weapons")
@@ -29,6 +31,7 @@ OUT_DIR = os.path.join(REPO, "assets", "models", "weapons")
 GUNS = (
     ("meat_slinger.glb", msm, msm.CLASSIC, 0.2),
     ("acid_spitter.glb", asm, asm.CLASSIC, 0.18),
+    ("mpl.glb", mpl, mpl.CLASSIC, 0.17),
 )
 
 

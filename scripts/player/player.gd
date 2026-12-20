@@ -18,6 +18,7 @@ extends CharacterBody3D
 	preload("res://resources/weapons/pistol.tres"),
 	preload("res://resources/weapons/meat_slinger.tres"),
 	preload("res://resources/weapons/acid_spitter.tres"),
+	preload("res://resources/weapons/mpl.tres"),
 ]
 @export var melee_weapon: WeaponDef = preload("res://resources/weapons/knife.tres")
 
@@ -497,10 +498,13 @@ func start_reload() -> void:
 	if primary_weapon == null or is_reloading() or ammo_reserve <= 0 \
 			or ammo_in_magazine >= primary_weapon.magazine_size:
 		return
-	_reload_left = primary_weapon.reload_time
+	var duration := primary_weapon.reload_time
+	if ammo_in_magazine == 0 and primary_weapon.empty_reload_time > 0.0:
+		duration = primary_weapon.empty_reload_time
+	_reload_left = duration
 	var view := _current_view()
 	if view != null:
-		view.on_reload_started(primary_weapon.reload_time)
+		view.on_reload_started(duration)
 	_emit_ammo()
 
 

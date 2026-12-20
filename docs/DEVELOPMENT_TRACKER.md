@@ -192,3 +192,15 @@ Next (rest of P4):
 ## 2026-12-20: Unlimited ammo (placeholder)
 
 - `Config.unlimited_ammo = true` until the ammo system is designed. Reloads still happen (magazines empty and refill), but they never use up the reserve, and the HUD shows "/ ∞". Set it to false to count reserve ammo again. `weapons_check.gd` checks both ways.
+
+## 2026-12-20: MPL submachine gun (gun 4)
+
+- **New gun on key 4:** `resources/weapons/mpl.tres`, viewmodel `scenes/weapons/mpl_view.tscn` (`scripts/weapons/mpl_view.gd`), model `assets/models/weapons/mpl.glb` built in Blender by `art/weapons/mpl_model.py`. It's a generic MPL-style SMG with iron sights you aim through (no crosshair while aiming).
+- **Stats from the Black Ops zombies MPL**, scaled to our health (their round 1 zombie has 150 HP; our torso has 100, so damage ×2/3):
+  - 67 damage, falling to 40 (60%) between 17.5 m and 25 m. The falloff ranges are their multiplayer figures, since zombies mode lists none.
+  - Head ×4. Our head also has its own 35 HP pool, so a headshot one-shots zombies through round 10+.
+  - 937 RPM (15.6/s), full auto, 24-round magazine, 120 reserve, reload 2.25 s (3.0 s from empty), ADS 0.25 s.
+  - Their Pack-a-Punch MPL-LF, for later: 140→90 damage, head ×5, 40-round magazine, 200 reserve.
+- **Measured** (`weapons_check.gd`, aimed at 5 m): round 1 = 2 body shots, round 10 = 7. The MPL isn't a wonder weapon, so it falls off in later rounds like theirs does.
+- **New `WeaponDef` fields** (all off by default, so other guns are unchanged): `head_multiplier`, `falloff_start` / `falloff_end` / `falloff_min_fraction` (hitscan only), and `empty_reload_time`.
+- **Impulse 0.5:** zombies flinch and get shoved by `ZombieBody` hit reactions, but 15 hits/s at 0.8 kept knocking round 10 zombies down, which wasted most of the magazine.

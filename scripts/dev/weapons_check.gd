@@ -12,6 +12,7 @@ const MAP := "res://scenes/map.tscn"
 var _failures := PackedStringArray()
 var _hits := 0
 var _blast_hits := 0
+var _hit_log: Array = []   # [region, damage] of each hit on a zombie
 var _shots_dir := ""
 var _player: Node
 # Autoloads, looked up at runtime (a --script main loop can't name them at compile time).
@@ -197,6 +198,84 @@ func _run() -> void:
 	_check(_player.primary_weapon.display_name == "Pistol", "1 goes back to the pistol")
 	_check(_player.ammo_in_magazine == 8, "pistol kept its own ammo (got %d)" % _player.ammo_in_magazine)
 
+	# --- MPL (gun 4) ---------------------------------------------------
+	await _key(KEY_4)
+	await _seconds(_config.weapon_switch_time + 0.2)
+	_check(_player.primary_weapon.display_name == "MPL", "4 selects the MPL")
+	_check(_player.ammo_in_magazine == 24, "MPL has 24 rounds (got %d)" % _player.ammo_in_magazine)
+	await _shot("16_mpl_hip")
+	Input.action_press("aim")
+	await _seconds(0.4)
+	await _shot("17_mpl_aimed")
+	Input.action_release("aim")
+	await _seconds(0.3)
+	var mpl_kills: Array[String] = []
+	for r in [1, 1, 10, 10]:
+		_rounds.round_number = r
+		var mz: Array[Node3D] = _line_up_zombies(1, 5.0, 0.0)
+		await _frames(10)
+		_player.head.rotation.x = deg_to_rad(-4.0)
+		_player.cancel_reload()
+		Input.action_press("aim")
+		await _seconds(0.35)
+		_player.ammo_in_magazine = 24
+		_hit_log.clear()
+		var before_mpl: int = _player.ammo_in_magazine
+		Input.action_press("fire")
+		var tt := 0.0
+		while mz[0].is_alive() and tt < 3.0 and _player.ammo_in_magazine > 0:
+			_aim_at(_chest(mz[0]))   # follow the chest (pitch only) like a player would
+			await physics_frame
+			tt += 1.0 / 60.0
+		Input.action_release("fire")
+		Input.action_release("aim")
+		mpl_kills.append("r%d: %d shots, %d hits, state %d, %.1f m" % [r, before_mpl - _player.ammo_in_magazine, _hit_log.size(), int(mz[0].get("state")), mz[0].global_position.distance_to(_player.global_position)])
+		_check(not mz[0].is_alive(), "MPL killed the round %d zombie" % r)
+		_player.head.rotation.x = 0.0
+		await _seconds(0.3)
+		_free_all(mz)
+	_rounds.round_number = 0
+	print("  info  MPL shots to kill at 5 m: %s" % ", ".join(mpl_kills))
+	# Headshot: aim at the head and check the 4x multiplier.
+	var hz: Array[Node3D] = _line_up_zombies(1, 5.0, 0.0)
+	await _frames(10)
+	_player.ammo_in_magazine = 24
+	_hit_log.clear()
+	var head_seen := false
+	_player.cancel_reload()
+	Input.action_press("aim")
+	await _seconds(0.35)
+	for attempt in 4:
+		if not hz[0].is_alive():
+			break
+		_aim_at(_head(hz[0]))
+		await _frames(2)
+		if attempt == 0:
+			await _shot("20_mpl_head_aim")
+		await _press("fire")
+		await _seconds(0.15)
+	Input.action_release("aim")
+	for e in _hit_log:
+		if int(e[0]) == 0:   # Hit.Region.HEAD
+			head_seen = true
+			_check(is_equal_approx(float(e[1]), 67.0 * 4.0), "MPL headshot does 4x (%.0f)" % float(e[1]))
+			break
+	print("  info  MPL headshot test hits: %s" % str(_hit_log))
+	_check(head_seen, "MPL headshot test hit the head")
+	_player.head.rotation.x = 0.0
+	_free_all(hz)
+	var combat_f := root.get_node("/root/Combat")
+	var mpl_def: Resource = load("res://resources/weapons/mpl.tres")
+	_check(is_equal_approx(combat_f.falloff(mpl_def, 10.0), 1.0) and is_equal_approx(combat_f.falloff(mpl_def, 30.0), 0.6), "MPL damage falls from 67 to 40 between 17.5 and 25 m")
+	_player.ammo_in_magazine = 0
+	await _key(KEY_R)
+	await _seconds(1.0)
+	await _shot("18_mpl_reload_new_mag")
+	await _seconds(1.2)
+	await _shot("19_mpl_reload_bolt")
+	await _seconds(1.2)
+	_check(_player.ammo_in_magazine == 24, "MPL empty reload refilled to 24 (got %d)" % _player.ammo_in_magazine)
+
 	# --- Wonder weapons keep pace with zombie health ------------------------
 	var combat := root.get_node("/root/Combat")
 	var acid: Resource = load("res://resources/weapons/acid_spitter.tres")
@@ -239,6 +318,7 @@ const KIND_BLAST := 3   # Hit.Kind.BLAST
 func _on_hit(target: Node, hit: Object) -> void:
 	if target != null and target.is_in_group("zombies"):
 		_hits += 1
+		_hit_log.append([int(hit.get("region")), float(hit.get("damage"))])
 		if int(hit.get("kind")) == KIND_BLAST:
 			_blast_hits += 1
 
@@ -314,3 +394,31 @@ func _key(code: Key) -> void:
 		ev.pressed = down
 		Input.parse_input_event(ev)
 		await physics_frame
+
+
+## Tilts the player's head (pitch only) to look at a world point.
+func _aim_at(point: Vector3) -> void:
+	var cam: Camera3D = _player.camera
+	var to := point - cam.global_position
+	_player.head.rotation.x = atan2(to.y, Vector2(to.x, to.z).length())
+
+
+## A zombie's chest in world space (its ragdoll's upper body, even when knocked down).
+func _chest(zombie: Node3D) -> Vector3:
+	var body = zombie.get("body")
+	if body != null:
+		var parts: Dictionary = body.get("bodies")
+		for key in ["spine_2", "chest", "torso", "spine"]:
+			if parts.has(key):
+				return (parts[key] as Node3D).global_position
+	return zombie.global_position + Vector3.UP * 1.15
+
+
+## A zombie's head in world space (its ragdoll head).
+func _head(zombie: Node3D) -> Vector3:
+	var body = zombie.get("body")
+	if body != null:
+		var parts: Dictionary = body.get("bodies")
+		if parts.has("head"):
+			return (parts["head"] as Node3D).global_position
+	return zombie.global_position + Vector3.UP * 1.6

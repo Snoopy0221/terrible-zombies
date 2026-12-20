@@ -69,3 +69,17 @@ Static meshes (children of `AcidSpitter`, at the origin): `Body`, `Trim`, `Metal
 - Acid Spitter `glass`: alpha 0.22, alpha mode BLEND (see-through tank).
 - Acid Spitter `acid` and `bubble`: emissive, with `KHR_materials_emissive_strength` (about 1.5 and 2.2), so
   the acid glows green.
+
+## Node reference for Godot: MPL
+
+`mpl_model.py` builds a generic MPL-style 9 mm SMG (Parkerized): long stamped receiver with a tall rear end plate,
+arch aperture rear sight with guard ears, post-and-dot front sight, vented barrel jacket, magazine through the
+grip, wire stock folded on the right. Root `MPL`, scale 0.17 (about 0.5 m). Static meshes: `Body`, `Detail`,
+`Metal`, `Grip`, `SightDot`. The sight line (aperture centre and post tip) is at model Z 0.64, which is Godot Y
+0.109 in the root.
+
+| Node | Parent | How it moves |
+|---|---|---|
+| `Magazine` | `MPL` | Origin where it seats in the grip. Drop it along -Y for a reload. |
+| `Bolt` | `MPL` | Cocking handle on the left. Pull it back along +Z (0.35 model units). |
+| `Muzzle` | `MPL` | Empty at the barrel tip. |

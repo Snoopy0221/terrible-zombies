@@ -21,6 +21,8 @@ enum Type { MELEE, GUN, THROWABLE }
 @export var magazine_size := 12          ## rounds per magazine
 @export var reserve_ammo := 60           ## spare rounds carried (not counting the loaded magazine)
 @export var reload_time := 1.4
+## > 0: a reload from an empty magazine takes this long instead (chambering a round).
+@export var empty_reload_time := 0.0
 @export var stamina_cost := 0.0        ## melee swings and throws
 @export var noise_radius := 30.0
 @export var price := 0                 ## for the between-round shop
@@ -48,3 +50,12 @@ enum Type { MELEE, GUN, THROWABLE }
 ## (same shots to kill), and pulls ahead by round_damage_scaling after it.
 ## 1 = pulls ahead from the start.
 @export var outpace_from_round := 1
+## Damage multiplier for hits on the head region (1 = none). Zombies' heads also
+## have their own, smaller HP pool (Config.region_hp_fraction).
+@export var head_multiplier := 1.0
+## Damage falloff with distance (hitscan): full damage up to falloff_start metres,
+## then down linearly to falloff_min_fraction of it at falloff_end and beyond.
+## falloff_end <= 0 = no falloff.
+@export var falloff_start := 0.0
+@export var falloff_end := 0.0
+@export var falloff_min_fraction := 1.0
