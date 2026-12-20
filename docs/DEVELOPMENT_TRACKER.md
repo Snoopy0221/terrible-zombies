@@ -395,3 +395,27 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - Now it squirms (`_squirm`, `SQUIRM_*` consts in `zombie_body.gd`): heaves alternate between the hips and the chest, and the spine pikes the hips up and arches on the chest heave. The heaving half takes its weight off the floor while the whole body is shoved along, each part by its own mass. It writhes side to side and swings its body round to face where it's going. The upright springs ease off while it squirms so the spine can bend.
 - About 0.45 m/s, roughly half a hand crawl. New check in `zombie_ragdoll_check.gd`: "with no arms it squirms at the player" (closed 1.87 m in 4 s).
 - Armless zombies with working legs were already fine: they get back up without hands and walk.
+
+## 2026-12-20: Abandoned casino: PBR materials and props
+
+- **Materials** (`resources/materials/*.tres`) on one shader, `shaders/grimy_pbr.gdshader`:
+  - World-space triplanar albedo, normal and ORM maps, so CSG boxes of any size get the texture at real scale with no stretching.
+  - World-space grime on top that never repeats, heavier low on the walls.
+  - Optional wet puddles on upward faces.
+- **Surfaces:**
+  - Parking lot: wet asphalt.
+  - Outer walls: concrete block.
+  - Building walls and pillars: cracked painted plaster.
+  - Cover: dark weathered planks.
+  - Building floor: a loud 90s casino carpet (burgundy, gold lattice, teal and violet), generated tileable by `tools/make_casino_carpet.py`.
+  - The four photo sets are CC0 from Poly Haven, 2K, stored through Git LFS (`assets/textures/`, credits in `assets/textures/CREDITS.md`).
+- **Props**, modelled in Blender (`assets/models/casino/`, scenes in `scenes/props/` with box collision on the world layer). All sit under `NavigationRegion3D/Props`, so the runtime navmesh bake goes around them:
+  - Slot machine: red lacquer cabinet, chrome trim, lit sign box, grimy reel window showing 7s, BARs and cherries, lever.
+  - Blackjack table: felt with betting circles, padded rail, chip tray, scattered chips.
+  - Bar stool.
+  - Neon CASINO sign with a dead S, and a pink light that sputters (`flicker_lamp`).
+- **Placed:**
+  - Back room: a row of five slots, two more opposite, and one toppled on its back.
+  - Start room: the blackjack table and stools, one knocked over.
+  - Outside: the sign on the building's north wall.
+- **Checks:** chase test still 10/10 in both rooms; `zombie_ragdoll_check` and `crawl_snag_check` pass; the windowed frame with 24 zombies is about 8.7 ms.
