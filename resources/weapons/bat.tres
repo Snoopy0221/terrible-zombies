@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/weapon_def.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+display_name = "Bat"
+type = 0
+hit_kind = 1
+damage = 20.0
+impulse = 12.0
+fire_rate = 1.5
+max_range = 2.2
+pellets = 1
+spread_degrees = 0.0
+magazine_size = 0
+reserve_ammo = 0
+reload_time = 0.0
+stamina_cost = 15.0
+noise_radius = 4.0
+price = 0

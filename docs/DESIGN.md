@@ -72,7 +72,7 @@ docs/
 | Phase | Goal | Done when |
 |---|---|---|
 | P0 Graybox ✅ | CSG map, first-person player (move, sprint, jump) | Walk around the building |
-| P1 One zombie | Chase via navmesh, attack, region HP, ragdoll on knockdown, get-up | Knock a zombie down, it gets back up; a head hit kills it |
+| P1 One zombie ✅ | Chase via navmesh, attack, region HP, ragdoll on knockdown, get-up | Knock a zombie down, it gets back up; a head hit kills it |
 | P2 Hit model | `Combat`, pistol + bat + shotgun from WeaponDefs, ammo | Each weapon feels different in impulse |
 | P3 Physics verbs | Stamina, shove, grab/throw props, crush damage, kickable hinged doors | Kill a zombie with a thrown crate and with a door |
 | P4 Rounds | RoundManager, pooling, LOD, separation, noise | 40 zombies at a stable 60 FPS, piling at doors |

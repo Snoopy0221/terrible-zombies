@@ -1,0 +1,17 @@
+extends Node3D
+## Map root. If the navmesh hasn't been baked in the editor, bake it at
+## startup so zombies can still find their way around. Baking in the editor
+## (select NavigationRegion3D > Bake NavigationMesh) is better: it's instant
+## at runtime and you can see it.
+
+@onready var _nav_region: NavigationRegion3D = $NavigationRegion3D
+
+
+func _ready() -> void:
+	var nav_mesh := _nav_region.navigation_mesh
+	if nav_mesh and nav_mesh.get_polygon_count() == 0:
+		push_warning("Navmesh not baked; baking at runtime. Bake it in the editor to skip this.")
+		# CSG builds its mesh late, so wait a couple of frames before baking.
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		_nav_region.bake_navigation_mesh(false)

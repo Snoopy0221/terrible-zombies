@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/weapon_def.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+display_name = "Pistol"
+type = 1
+hit_kind = 0
+damage = 40.0
+impulse = 3.0
+fire_rate = 4.0
+max_range = 60.0
+pellets = 1
+spread_degrees = 0.0
+magazine_size = 12
+reserve_ammo = 60
+reload_time = 1.4
+stamina_cost = 0.0
+noise_radius = 30.0
+price = 0

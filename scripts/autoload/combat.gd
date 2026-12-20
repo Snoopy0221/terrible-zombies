@@ -1,0 +1,115 @@
+extends Node
+## The one hit pipeline (autoload: Combat). Every source of damage, whether
+## guns, melee, explosions, props or zombie attacks, goes through apply_hit().
+
+# Physics layers (names are set in Project Settings > Layer Names > 3D Physics).
+const LAYER_WORLD := 1
+const LAYER_PLAYER := 2
+const LAYER_ZOMBIE := 4      # zombie movement capsule
+const LAYER_HITBOX := 8      # per-region Area3D hitboxes
+const LAYER_RAGDOLL := 16    # ragdoll parts and limb debris
+const LAYER_PROPS := 32
+
+## What bullets and melee can hit. Not LAYER_ZOMBIE: shots pass through the
+## movement capsule and land on the region hitboxes inside it.
+const MASK_ATTACK := LAYER_WORLD | LAYER_HITBOX | LAYER_RAGDOLL | LAYER_PROPS
+
+
+func apply_hit(target: Node, hit: Hit) -> void:
+	if target == null or not is_instance_valid(target):
+		return
+	if target.has_method("take_hit"):
+		target.take_hit(hit)
+	Events.hit_applied.emit(target, hit)
+
+
+## Works out who owns a collider and which body region it is.
+## Returns [target: Node or null, region: Hit.Region].
+func resolve(collider: Object) -> Array:
+	if collider == null:
+		return [null, Hit.Region.TORSO]
+	if collider.has_meta("zombie"):
+		return [collider.get_meta("zombie"), collider.get_meta("region")]
+	if collider.has_method("take_hit"):
+		return [collider, Hit.Region.TORSO]
+	return [null, Hit.Region.TORSO]
+
+
+## Hitscan shot (pistol, shotgun pellets, rifles).
+func fire_ray(attacker: Node3D, origin: Vector3, forward: Vector3, weapon: WeaponDef,
+		exclude: Array[RID] = []) -> void:
+	var space := attacker.get_world_3d().direct_space_state
+	for i in maxi(weapon.pellets, 1):
+		var dir := _spread(forward, weapon.spread_degrees)
+		var query := PhysicsRayQueryParameters3D.create(
+				origin, origin + dir * weapon.max_range, MASK_ATTACK, exclude)
+		query.collide_with_areas = true
+		var result := space.intersect_ray(query)
+		if result.is_empty():
+			continue
+		_hit_collider(attacker, result.collider, result.position, dir, weapon)
+	Events.noise_emitted.emit(origin, weapon.noise_radius, attacker)
+
+
+## Melee swing: a sphere in front of the attacker, picking the region closest
+## to the aim line, with a wall check so you can't hit through walls.
+func melee(attacker: Node3D, origin: Vector3, forward: Vector3, weapon: WeaponDef,
+		exclude: Array[RID] = []) -> bool:
+	var space := attacker.get_world_3d().direct_space_state
+	var sphere := SphereShape3D.new()
+	sphere.radius = 0.6
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = sphere
+	query.transform = Transform3D(Basis.IDENTITY, origin + forward * maxf(weapon.max_range - sphere.radius, 0.5))
+	query.collision_mask = LAYER_HITBOX | LAYER_RAGDOLL | LAYER_PROPS
+	query.collide_with_areas = true
+	query.exclude = exclude
+	var best: Node3D = null
+	var best_score := INF
+	for result in space.intersect_shape(query, 16):
+		var collider = result.collider
+		if not collider is Node3D:
+			continue
+		var pos: Vector3 = collider.global_position
+		var to := pos - origin
+		var along := to.dot(forward)
+		if along < 0.0:
+			continue
+		var off_line := (to - forward * along).length()
+		if off_line < best_score and _clear_line(space, origin, pos, exclude):
+			best_score = off_line
+			best = collider
+	Events.noise_emitted.emit(origin, weapon.noise_radius, attacker)
+	if best == null:
+		return false
+	var dir := (best.global_position - origin).normalized()
+	_hit_collider(attacker, best, best.global_position, dir, weapon)
+	return true
+
+
+func _hit_collider(attacker: Node, collider: Object, point: Vector3, dir: Vector3,
+		weapon: WeaponDef) -> void:
+	var resolved := resolve(collider)
+	var target: Node = resolved[0]
+	if target != null:
+		apply_hit(target, Hit.new(attacker, weapon.hit_kind, weapon.damage, weapon.impulse,
+				point, dir, resolved[1]))
+	elif collider is RigidBody3D:
+		# Loose props just get shoved.
+		var body := collider as RigidBody3D
+		body.apply_impulse(dir * weapon.impulse, point - body.global_position)
+
+
+func _clear_line(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3,
+		exclude: Array[RID]) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(from, to, LAYER_WORLD, exclude)
+	return space.intersect_ray(query).is_empty()
+
+
+func _spread(forward: Vector3, degrees: float) -> Vector3:
+	if degrees <= 0.0:
+		return forward.normalized()
+	var a := deg_to_rad(degrees)
+	var up := Vector3.UP if absf(forward.normalized().dot(Vector3.UP)) < 0.99 else Vector3.FORWARD
+	var basis := Basis.looking_at(forward, up)
+	return (basis * Vector3(randf_range(-a, a), randf_range(-a, a), -1.0)).normalized()

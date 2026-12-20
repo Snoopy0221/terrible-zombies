@@ -31,6 +31,10 @@ var knockdown_threshold := 10.0
 var stagger_threshold := 4.0
 var ragdoll_min_time := 1.2        # seconds down before get-up can start
 var getup_time := 1.4
+## Hit impulses are multiplied by this when pushing ragdoll parts, so hits
+## visibly throw bodies around. Raise it for goofier physics.
+var ragdoll_impulse_scale := 6.0
+var corpse_time := 10.0            # seconds a dead body stays before despawning
 
 # --- Damage model -------------------------------------------------------
 var crush_min_speed := 3.0         # m/s; slower impacts deal no crush damage

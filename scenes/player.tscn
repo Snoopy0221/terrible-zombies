@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/player/player.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/combat/health.gd" id="2_health"]
 
 [sub_resource type="CapsuleShape3D" id="Shape_1"]
 radius = 0.4
@@ -11,6 +12,8 @@ radius = 0.4
 height = 1.8
 
 [node name="Player" type="CharacterBody3D"]
+collision_layer = 2
+collision_mask = 37
 script = ExtResource("1_script")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
@@ -27,3 +30,21 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0)
 [node name="Camera3D" type="Camera3D" parent="Head"]
 current = true
 fov = 80.0
+
+[node name="Health" type="Node" parent="."]
+script = ExtResource("2_health")
+
+[node name="Crosshair" type="CanvasLayer" parent="."]
+
+[node name="Dot" type="ColorRect" parent="Crosshair"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -2.0
+offset_top = -2.0
+offset_right = 2.0
+offset_bottom = 2.0
+mouse_filter = 2
+color = Color(1, 1, 1, 0.85)
