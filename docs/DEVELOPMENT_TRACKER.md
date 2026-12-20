@@ -48,3 +48,11 @@ Next (rest of P4):
 ## 2026-12-19: Zombie speed −28%
 
 - Shambler `move_speed` 2.2 → 1.59 m/s after playtesting (two 15% cuts), so every tier is slower: walk 1.59, jog 2.54, run 3.74 m/s. Runners no longer outpace a walking player.
+
+## 2026-12-20: Aim down the sights
+
+- Hold right click to aim the pistol. It slides onto the screen centre over 0.18 s so the front dot sits between the two rear dots (a three-dot sight picture). The camera zooms from 80° to 65° FOV, the crosshair fades out, and mouse sensitivity scales with the zoom so turning feels the same on screen.
+- While aiming: walk at 60% speed (`Config.ads_move_multiplier`), no sprint, lighter visual recoil. A bat swing drops the aim until it finishes.
+- **The bat moved to V only**, since right click is now aim (new `aim` input action).
+- Hip fire now has a little spread: the pistol has 1° of spread from the hip and 0.2° aimed (`spread_degrees`, `ads_spread_multiplier`), so aiming pays off at range. `WeaponDef` gained `ads_fov`, `ads_time` and `ads_spread_multiplier`, and `Combat.fire_ray()` takes a spread scale.
+- Verified in Godot: with the aim pose held, the front dot projects exactly to screen centre and the rear dots sit evenly either side.

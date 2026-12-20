@@ -13,7 +13,11 @@ enum Type { MELEE, GUN, THROWABLE }
 @export var fire_rate := 4.0           ## shots or swings per second
 @export var max_range := 60.0             ## metres (melee: reach)
 @export var pellets := 1               ## shotguns > 1
-@export var spread_degrees := 0.0
+@export var spread_degrees := 0.0        ## hip-fire spread
+## Aiming down the sights (guns only).
+@export var ads_fov := 65.0             ## camera FOV when fully aimed (hip FOV is the camera's own)
+@export var ads_time := 0.18           ## seconds to go from hip to fully aimed
+@export var ads_spread_multiplier := 0.2  ## spread when aimed = spread_degrees * this
 @export var magazine_size := 12
 @export var reserve_ammo := 60
 @export var reload_time := 1.4

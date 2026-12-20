@@ -35,12 +35,13 @@ func resolve(collider: Object) -> Array:
 	return [null, Hit.Region.TORSO]
 
 
-## Hitscan shot (pistol, shotgun pellets, rifles).
+## Hitscan shot (pistol, shotgun pellets, rifles). spread_scale shrinks the
+## spread, e.g. weapon.ads_spread_multiplier while aiming down the sights.
 func fire_ray(attacker: Node3D, origin: Vector3, forward: Vector3, weapon: WeaponDef,
-		exclude: Array[RID] = []) -> void:
+		exclude: Array[RID] = [], spread_scale: float = 1.0) -> void:
 	var space := attacker.get_world_3d().direct_space_state
 	for i in maxi(weapon.pellets, 1):
-		var dir := _spread(forward, weapon.spread_degrees)
+		var dir := _spread(forward, weapon.spread_degrees * spread_scale)
 		var query := PhysicsRayQueryParameters3D.create(
 				origin, origin + dir * weapon.max_range, MASK_ATTACK, exclude)
 		query.collide_with_areas = true

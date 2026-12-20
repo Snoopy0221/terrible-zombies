@@ -38,7 +38,8 @@ Day-by-day progress is in [DEVELOPMENT_TRACKER.md](DEVELOPMENT_TRACKER.md), and 
 | Shift | Sprint |
 | Space | Jump |
 | Left click | Pistol |
-| Right click or V | Bat (one swing knocks a zombie down) |
+| Right click (hold) | Aim down the sights: zoom in, tighter shots, slower walk, no sprint |
+| V | Bat (one swing knocks a zombie down) |
 | Esc | Free the mouse (click the window to capture it again) |
 
 ### Dev hotkeys (overlay in the top-left)

@@ -13,6 +13,8 @@ var shove_cooldown := 0.8
 var shove_impulse := 9.0
 var grab_max_mass := 40.0          # kg; heavier props can't be picked up
 var throw_max_speed := 14.0        # m/s at full charge
+## Aiming down the sights: walk speed multiplier (no sprinting while aimed).
+var ads_move_multiplier := 0.6
 
 # --- Zombie body model --------------------------------------------------
 ## Per-region HP as a fraction of the archetype's base HP.
