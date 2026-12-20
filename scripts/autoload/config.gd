@@ -5,6 +5,9 @@ extends Node
 
 # --- Player -------------------------------------------------------------
 var player_max_health := 100.0
+## Placeholder until the ammo system is designed: reloads never use up the
+## reserve, so every gun has unlimited ammo. Set false to count reserve ammo again.
+var unlimited_ammo := true
 var stamina_max := 100.0
 var stamina_regen_per_sec := 20.0
 var sprint_stamina_per_sec := 15.0

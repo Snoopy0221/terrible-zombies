@@ -1,0 +1,34 @@
+[gd_resource type="Resource" script_class="WeaponDef" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/weapon_def.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/weapons/ak74u_view.tscn" id="2_view"]
+
+[resource]
+script = ExtResource("1_script")
+display_name = "AK-74u"
+type = 1
+hit_kind = 0
+damage = 80.0
+impulse = 0.6
+fire_rate = 12.5
+max_range = 60.0
+pellets = 1
+spread_degrees = 2.2
+ads_fov = 60.0
+ads_time = 0.25
+ads_spread_multiplier = 0.25
+magazine_size = 20
+reserve_ammo = 160
+reload_time = 2.1
+empty_reload_time = 2.8
+stamina_cost = 0.0
+noise_radius = 38.0
+price = 1200
+automatic = true
+viewmodel = ExtResource("2_view")
+bloom_spread_degrees = 1.8
+bloom_time = 0.4
+head_multiplier = 4.0
+falloff_start = 18.75
+falloff_end = 25.0
+falloff_min_fraction = 0.667

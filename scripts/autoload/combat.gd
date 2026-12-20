@@ -48,7 +48,7 @@ func fire_ray(attacker: Node3D, origin: Vector3, forward: Vector3, weapon: Weapo
 		var result := space.intersect_ray(query)
 		if result.is_empty():
 			continue
-		_hit_collider(attacker, result.collider, result.position, dir, weapon)
+		_hit_collider(attacker, result.collider, result.position, dir, weapon, origin)
 	Events.noise_emitted.emit(origin, weapon.noise_radius, attacker)
 
 
@@ -93,16 +93,32 @@ func melee(attacker: Node3D, origin: Vector3, forward: Vector3, weapon: WeaponDe
 func weapon_damage(weapon: WeaponDef) -> float:
 	if weapon.round_damage_scaling <= 0.0:
 		return weapon.damage
-	var mult := Config.rounds.health_multiplier(maxi(RoundManager.round_number, 1))
-	return weapon.damage * pow(mult, weapon.round_damage_scaling)
+	var r := maxi(RoundManager.round_number, 1)
+	var mult := Config.rounds.health_multiplier(r)
+	# Keeps pace until outpace_from_round, then pulls ahead.
+	var pace := Config.rounds.health_multiplier(mini(r, maxi(weapon.outpace_from_round, 1)))
+	return weapon.damage * mult * pow(mult / pace, weapon.round_damage_scaling - 1.0)
+
+
+## Fraction of full damage a hitscan shot keeps at this distance.
+func falloff(weapon: WeaponDef, distance: float) -> float:
+	if weapon.falloff_end <= 0.0 or distance <= weapon.falloff_start:
+		return 1.0
+	var t := clampf((distance - weapon.falloff_start) / maxf(weapon.falloff_end - weapon.falloff_start, 0.001), 0.0, 1.0)
+	return lerpf(1.0, weapon.falloff_min_fraction, t)
 
 
 func _hit_collider(attacker: Node, collider: Object, point: Vector3, dir: Vector3,
-		weapon: WeaponDef) -> void:
+		weapon: WeaponDef, origin: Vector3 = Vector3.INF) -> void:
 	var resolved := resolve(collider)
 	var target: Node = resolved[0]
 	if target != null:
-		apply_hit(target, Hit.new(attacker, weapon.hit_kind, weapon_damage(weapon), weapon.impulse,
+		var damage := weapon_damage(weapon)
+		if origin != Vector3.INF:
+			damage *= falloff(weapon, origin.distance_to(point))
+		if resolved[1] == Hit.Region.HEAD:
+			damage *= weapon.head_multiplier
+		apply_hit(target, Hit.new(attacker, weapon.hit_kind, damage, weapon.impulse,
 				point, dir, resolved[1]))
 	elif collider is RigidBody3D:
 		# Loose props just get shoved.
