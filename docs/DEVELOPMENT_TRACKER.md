@@ -316,3 +316,9 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - The mesh is baked at 10 cm cells with a 0.35 m agent margin (was 25 cm / 0.4 m): at the old size the 1.4 m doorways closed up and neither room was reachable. The map's cell size is set to match before the mesh is assigned.
 - Steering (`zombie.gd`): zombies aim at a point 1.2 m ahead along their path, so they round corners and doorways instead of zig-zagging; they ease apart from zombies closer than 0.9 m, so a crowd files through a door; and one that makes under 0.35 m of progress in 1.2 s backs off to one side for 0.7 s and repaths.
 - Test (10 zombies from all around the map, 40 s, player standing still): reached the player before → after: start room 1 → 10, back room 0 → 10, behind the yard wall 3 → 10.
+
+## 2026-12-20: Fast zombies actually run
+
+- Joggers and runners used the walk at a higher speed: the same stride with the feet sliding to keep up. Now the gait blends from a walk into a run between 2.0 and 3.2 m/s (`RUN_*` consts in `zombie_body.gd`): a quicker, longer stride where each foot is down only about a third of the time, so both feet leave the ground for a moment; heels kick up behind and the knee drives through; more forward lean and hip bounce; and the arms drop out of the reaching pose to pump with the legs, elbows bent.
+- The swing foot is now damped against its goal's motion instead of the ground (`_drive_swing_foot`). At running speed the old damping held it back, so the feet trailed the hips and the hip's backward limit pitched the torso back.
+- Measured, runner (3.74 m/s): both feet off the ground 20% of the time, feet land up to 0.44 m ahead of the hips (was 0.03), highest foot 0.40 m. Walkers are unchanged.
