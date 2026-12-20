@@ -14,6 +14,8 @@ signal player_stamina_changed(current: float, maximum: float)
 ## Gun ammo changed (shot, reload started/finished, refill).
 signal ammo_changed(in_magazine: int, reserve: int, reloading: bool)
 signal player_died
+## The player switched guns (also emitted once at the start). For the HUD.
+signal weapon_changed(weapon: WeaponDef)
 
 # Rounds
 signal round_started(round_number: int, zombie_count: int)

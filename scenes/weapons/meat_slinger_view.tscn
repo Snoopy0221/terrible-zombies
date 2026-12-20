@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/meat_slinger_view.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/models/weapons/meat_slinger.glb" id="2_model"]
+
+[node name="MeatSlingerView" type="Node3D"]
+script = ExtResource("1_script")
+hip_position = Vector3(0.22, -0.3, -0.5)
+ads_position = Vector3(0, -0.3, -0.45)
+hip_rotation = Vector3(0, 0.06, 0)
+keep_crosshair_when_aiming = true
+
+[node name="Model" parent="." instance=ExtResource("2_model")]

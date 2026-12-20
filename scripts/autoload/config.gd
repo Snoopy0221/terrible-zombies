@@ -18,6 +18,8 @@ var ads_move_multiplier := 0.6
 ## Ammo: refill the gun (magazine and reserve) at the start of every round.
 ## Stands in for ammo pickups and the shop until P6; set false to make ammo scarce.
 var refill_ammo_each_round := true
+## Weapon switching (1/2/3 or mouse wheel): seconds before the new gun can fire.
+var weapon_switch_time := 0.35
 
 # --- Zombie body model --------------------------------------------------
 ## Per-region HP as a fraction of the archetype's base HP.

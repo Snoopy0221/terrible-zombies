@@ -57,7 +57,8 @@ Everything is graybox: capsules, boxes and CSG, with no art yet.
 | WASD, mouse | Move, look |
 | Shift | Sprint |
 | Space | Jump |
-| Left click | Fire the pistol |
+| 1 / 2 / 3, mouse wheel | Pistol / Meat Slinger / Acid Spitter |
+| Left click | Fire (hold for the Acid Spitter) |
 | Right click (hold) | Aim down the sights: zoom in, tighter shots, slower walk, no sprint |
 | R | Reload (also automatic when the magazine runs dry) |
 | V | Combat knife |

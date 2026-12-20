@@ -1,7 +1,9 @@
 extends CharacterBody3D
 ## First-person player: WASD to move, mouse to look, Shift to sprint, Space to jump.
-## Left click fires the pistol, right click aims down the sights, R reloads,
-## V slashes with the knife.
+## Guns: 1 = pistol, 2 = Meat Slinger, 3 = Acid Spitter; the mouse wheel cycles
+## through them. Left click fires (hold it for automatic guns like the Acid
+## Spitter), right click aims down the sights, R reloads, V slashes with the knife.
+## Each gun keeps its own magazine and spare ammo.
 ## Esc frees the mouse; click the game window to capture it again.
 
 @export var walk_speed := 5.0
@@ -10,17 +12,35 @@ extends CharacterBody3D
 @export var mouse_sensitivity := 0.002
 ## How quickly the player reaches target speed (higher = snappier).
 @export var acceleration := 12.0
-@export var primary_weapon: WeaponDef = preload("res://resources/weapons/pistol.tres")
+## Guns carried, in key order (1, 2, 3...). A gun with a viewmodel scene gets it
+## instanced under the camera; one without uses the pistol built into player.tscn.
+@export var weapons: Array[WeaponDef] = [
+	preload("res://resources/weapons/pistol.tres"),
+	preload("res://resources/weapons/meat_slinger.tres"),
+	preload("res://resources/weapons/acid_spitter.tres"),
+]
 @export var melee_weapon: WeaponDef = preload("res://resources/weapons/knife.tres")
+
+## The current gun (one of `weapons`).
+var primary_weapon: WeaponDef
 
 var _fire_cooldown := 0.0
 var _melee_cooldown := 0.0
 var _exclude: Array[RID] = []   # don't let our own shots hit us
 
-## Gun ammo: rounds in the loaded magazine and spare rounds carried.
+## Current gun's ammo: rounds in the loaded magazine and spare rounds carried.
+## The other guns' ammo is kept in _magazines / _reserves while they're away.
 var ammo_in_magazine := 0
 var ammo_reserve := 0
 var _reload_left := -1.0   # seconds until the reload finishes; < 0 = not reloading
+
+## Weapon switching.
+var _current := 0                    # index into weapons
+var _magazines: Array[int] = []      # per gun, stored while it's not current
+var _reserves: Array[int] = []
+var _views: Array[GunView] = []      # per gun; null = the built-in pistol
+var _switch_left := 0.0              # seconds until the new gun can fire; 0 = not switching
+var _switch_from := 0                # gun shown while the old one dips out
 
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera3D
@@ -40,6 +60,12 @@ const PISTOL_ADS := Vector3(0.0, -0.0235, -0.24)
 const SWING_TIME := 0.38    # knife slash, seconds
 const SLIDE_TRAVEL := 0.022
 const MAG_DROP := 0.12      # how far the magazine falls out during a reload
+## Weapon switch: how far the old gun dips out and the new one rises from (metres).
+const SWITCH_DIP := 0.3
+## Projectiles start this far along the aim line if the gun has no muzzle node.
+const PROJECTILE_FALLBACK_OFFSET := 0.5
+## Keys for the weapon_1..weapon_N actions, registered at runtime if missing.
+const SWITCH_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9]
 var _recoil := 0.0
 var _flash_time := 0.0
 var _swing := -1.0   # 0..1 while the knife is slashing, -1 when idle
@@ -59,8 +85,53 @@ func _ready() -> void:
 		Events.player_health_changed.emit(current, maximum))
 	health.died.connect(_on_died)
 	health.reset()
+	_register_switch_actions()
+	_magazines.resize(weapons.size())
+	_reserves.resize(weapons.size())
+	_build_views()
+	_current = 0
+	for i in weapons.size():
+		if weapons[i] != null:
+			_current = i
+			break
+	primary_weapon = weapons[_current] if _current < weapons.size() else null
+	_switch_from = _current
 	refill_ammo()
+	var view := _current_view()
+	if view != null:
+		view.on_equipped()
+	_emit_weapon_changed.call_deferred()  # deferred so HUDs that load after the player hear it
 	Events.round_started.connect(_on_round_started)
+
+
+## Adds weapon_1..weapon_N (keys 1..N) to the InputMap unless project.godot has them.
+func _register_switch_actions() -> void:
+	for i in mini(weapons.size(), SWITCH_KEYS.size()):
+		var action := "weapon_%d" % (i + 1)
+		if InputMap.has_action(action):
+			continue
+		InputMap.add_action(action)
+		var key := InputEventKey.new()
+		key.physical_keycode = SWITCH_KEYS[i]
+		InputMap.action_add_event(action, key)
+
+
+## Instances each gun's viewmodel once under the camera, hidden until it's current.
+func _build_views() -> void:
+	_views.clear()
+	for weapon in weapons:
+		var view: GunView = null
+		if weapon != null and weapon.viewmodel != null:
+			var node := weapon.viewmodel.instantiate()
+			view = node as GunView
+			if view == null:
+				push_warning("%s: viewmodel is not a GunView" % weapon.display_name)
+				node.free()
+			else:
+				view.weapon = weapon
+				view.visible = false
+				camera.add_child(view)
+		_views.append(view)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -72,10 +143,32 @@ func _unhandled_input(event: InputEvent) -> void:
 		head.rotation.x = clampf(head.rotation.x, deg_to_rad(-89.0), deg_to_rad(89.0))
 	elif event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and _handle_switch_input(event):
+		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed \
 			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		get_viewport().set_input_as_handled()
+
+
+## Number keys pick a gun, the mouse wheel cycles. Returns true if it used the event.
+func _handle_switch_input(event: InputEvent) -> bool:
+	if event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		if not button.pressed:
+			return false
+		if button.button_index == MOUSE_BUTTON_WHEEL_UP:
+			cycle_weapon(-1)
+			return true
+		if button.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			cycle_weapon(1)
+			return true
+		return false
+	for i in mini(weapons.size(), SWITCH_KEYS.size()):
+		if event.is_action_pressed("weapon_%d" % (i + 1)):
+			switch_weapon(i)
+			return true
+	return false
 
 
 func _physics_process(delta: float) -> void:
@@ -104,30 +197,37 @@ func _physics_process(delta: float) -> void:
 func _update_weapons(delta: float) -> void:
 	_fire_cooldown -= delta
 	_melee_cooldown -= delta
+	_switch_left = maxf(_switch_left - delta, 0.0)
 	if _reload_left >= 0.0:
 		_reload_left -= delta
 		if _reload_left <= 0.0:
 			_finish_reload()
+	var view := _current_view()
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		if view != null:
+			view.on_trigger(false)
 		return
 	var origin := camera.global_position
 	var forward := -camera.global_basis.z
 	if Input.is_action_just_pressed("reload"):
 		start_reload()
-	if primary_weapon and _fire_cooldown <= 0.0 and Input.is_action_just_pressed("fire") \
-			and not is_reloading():
-		_fire_cooldown = 1.0 / primary_weapon.fire_rate
-		if ammo_in_magazine > 0:
-			ammo_in_magazine -= 1
-			Combat.fire_ray(self, origin, forward, primary_weapon, _exclude,
-					lerpf(1.0, primary_weapon.ads_spread_multiplier, _ads))
-			_recoil = 1.0
-			_flash_time = 0.05
-			_emit_ammo()
-			if ammo_in_magazine == 0:
-				start_reload()  # last round: reload straight away if there's spare ammo
-		else:
-			start_reload()  # dry fire
+	var weapon := primary_weapon
+	if weapon != null and _fire_cooldown <= 0.0 and not is_reloading() and not is_switching():
+		var pulled := Input.is_action_pressed("fire") if weapon.automatic \
+				else Input.is_action_just_pressed("fire")
+		if pulled:
+			_fire_cooldown = 1.0 / weapon.fire_rate
+			if ammo_in_magazine > 0:
+				ammo_in_magazine -= 1
+				_shoot(weapon, origin, forward)
+				_emit_ammo()
+				if ammo_in_magazine == 0:
+					start_reload()  # last round: reload straight away if there's spare ammo
+			else:
+				start_reload()  # dry fire
+	if view != null:
+		view.on_trigger(Input.is_action_pressed("fire") and ammo_in_magazine > 0
+				and not is_reloading() and not is_switching())
 	if melee_weapon and _melee_cooldown <= 0.0 and Input.is_action_just_pressed("melee"):
 		_melee_cooldown = 1.0 / melee_weapon.fire_rate
 		cancel_reload()  # the slash interrupts a reload; press R again after
@@ -135,22 +235,99 @@ func _update_weapons(delta: float) -> void:
 		_swing = 0.0
 
 
+## One shot of the current gun: a hitscan ray, or a projectile from the muzzle.
+## Call after taking the round from the magazine and before _emit_ammo().
+func _shoot(weapon: WeaponDef, origin: Vector3, forward: Vector3) -> void:
+	var spread_scale := lerpf(1.0, weapon.ads_spread_multiplier, _ads)
+	var target_point := _aim_point(origin, forward, weapon.max_range)
+	var view := _current_view()
+	if weapon.projectile_speed > 0.0:
+		_launch_projectile(weapon, origin, forward, target_point, spread_scale, view)
+	else:
+		Combat.fire_ray(self, origin, forward, weapon, _exclude, spread_scale)
+	if view != null:
+		view.on_fire(target_point)
+	else:
+		_recoil = 1.0
+		_flash_time = 0.05
+
+
+## Where the camera's aim line lands (no spread), or max range if it hits nothing.
+func _aim_point(origin: Vector3, forward: Vector3, max_range: float) -> Vector3:
+	var to := origin + forward * max_range
+	var query := PhysicsRayQueryParameters3D.create(origin, to, Combat.MASK_ATTACK, _exclude)
+	query.collide_with_areas = true
+	var result := get_world_3d().direct_space_state.intersect_ray(query)
+	if result.is_empty():
+		return to
+	var point: Vector3 = result.position
+	return point
+
+
+func _launch_projectile(weapon: WeaponDef, origin: Vector3, forward: Vector3,
+		target_point: Vector3, spread_scale: float, view: GunView) -> void:
+	var from := origin + forward * PROJECTILE_FALLBACK_OFFSET
+	if view != null:
+		from = view.get_muzzle().global_position
+	# Gun poking into a wall: start at the camera so the ball hits the wall
+	# instead of spawning on its far side.
+	var wall_query := PhysicsRayQueryParameters3D.create(origin, from, Combat.LAYER_WORLD, _exclude)
+	if not get_world_3d().direct_space_state.intersect_ray(wall_query).is_empty():
+		from = origin
+	var dir := target_point - from
+	dir = dir.normalized() if dir.length_squared() > 0.0001 else forward
+	dir = _spread(dir, weapon.spread_degrees * spread_scale)
+	var parent: Node = get_tree().current_scene
+	if parent == null:
+		parent = get_parent()
+	Meatball.launch(parent, from, dir * weapon.projectile_speed, weapon, self, _exclude)
+	Events.noise_emitted.emit(origin, weapon.noise_radius, self)
+
+
+## A random direction within `degrees` of forward (same cone as Combat's hitscan spread).
+func _spread(forward: Vector3, degrees: float) -> Vector3:
+	if degrees <= 0.0:
+		return forward.normalized()
+	var a := deg_to_rad(degrees)
+	var up := Vector3.UP if absf(forward.normalized().dot(Vector3.UP)) < 0.99 else Vector3.FORWARD
+	var cone := Basis.looking_at(forward, up)
+	return (cone * Vector3(randf_range(-a, a), randf_range(-a, a), -1.0)).normalized()
+
+
 func _process(delta: float) -> void:
-	# Aim down the sights: slide the pistol onto the centre line and zoom in.
+	# Aim down the sights: slide the gun onto the centre line and zoom in.
 	var ads_time := primary_weapon.ads_time if primary_weapon else 0.18
 	_ads = move_toward(_ads, 1.0 if is_aiming() else 0.0, delta / maxf(ads_time, 0.01))
 	var aim := smoothstep(0.0, 1.0, _ads)
 	var ads_fov := primary_weapon.ads_fov if primary_weapon else _base_fov
 	camera.fov = lerpf(_base_fov, ads_fov, aim)
-	_crosshair.modulate.a = 1.0 - aim
+	# The pistol aims with its iron sights, so the dot goes; guns without usable
+	# sights keep it.
+	var current_view := _current_view()
+	var keep_crosshair := current_view != null and current_view.keep_crosshair_when_aiming
+	_crosshair.modulate.a = 1.0 if keep_crosshair else 1.0 - aim
 
 	# Pistol kicks back and up, then settles (less when aimed, so the sights
-	# stay readable). It drops out of view while the knife slashes.
+	# stay readable). Guns drop out of view while the knife slashes, and dip
+	# out / rise in when switching.
 	_recoil = move_toward(_recoil, 0.0, delta * 6.0)
 	var dip := 0.0
 	if _swing >= 0.0:
 		var k := minf(_swing, 1.0)
 		dip = smoothstep(0.0, 0.2, k) * (1.0 - smoothstep(0.75, 1.0, k)) * 0.35
+	dip += _switch_dip()
+
+	# Show only the gun in hand (the old one until it has dipped out).
+	var shown := _shown_weapon_index()
+	_pistol.visible = shown < _views.size() and _views[shown] == null
+	for i in _views.size():
+		var view := _views[i]
+		if view == null:
+			continue
+		view.visible = i == shown
+		view.aim = _ads
+		view.dip = dip
+
 	var kick := lerpf(1.0, 0.4, aim)
 	# Reload: tilt the gun in and down, drop the magazine, seat a new one, raise it.
 	var reload := _reload_progress()
@@ -201,15 +378,100 @@ func take_hit(hit: Hit) -> void:
 
 
 ## True while the aim button is held and nothing stops it (knife slash, reload,
-## mouse free, dead). Sprinting is off while aiming.
+## weapon switch, mouse free, dead). Sprinting is off while aiming.
 func is_aiming() -> bool:
 	return primary_weapon != null and Input.is_action_pressed("aim") and _swing < 0.0 \
-			and not is_reloading() \
+			and not is_reloading() and not is_switching() \
 			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not health.is_dead
 
 
 func is_alive() -> bool:
 	return not health.is_dead
+
+
+# --- Weapon switching ----------------------------------------------------
+
+func is_switching() -> bool:
+	return _switch_left > 0.0
+
+
+## Makes weapons[index] the current gun: cancels a reload, drops the aim, keeps
+## the old gun's ammo for later, and blocks firing for Config.weapon_switch_time
+## while the old gun dips out and the new one rises in.
+func switch_weapon(index: int) -> void:
+	if index < 0 or index >= weapons.size() or weapons[index] == null or index == _current \
+			or health.is_dead:
+		return
+	cancel_reload()
+	var old_view := _current_view()
+	if old_view != null:
+		old_view.on_trigger(false)
+		old_view.on_holstered()
+	_switch_from = _shown_weapon_index()
+	_store_ammo()
+	_current = index
+	primary_weapon = weapons[index]
+	ammo_in_magazine = _magazines[index]
+	ammo_reserve = _reserves[index]
+	_switch_left = Config.weapon_switch_time
+	_recoil = 0.0
+	_flash_time = 0.0
+	var view := _current_view()
+	if view != null:
+		view.on_equipped()
+	_emit_ammo()
+	_emit_weapon_changed()
+
+
+## Next (step = 1) or previous (step = -1) gun, wrapping around.
+func cycle_weapon(step: int) -> void:
+	var count := weapons.size()
+	if count < 2:
+		return
+	var index := _current
+	for _i in count:
+		index = posmod(index + step, count)
+		if weapons[index] != null:
+			break
+	switch_weapon(index)
+
+
+func _current_view() -> GunView:
+	if _current < 0 or _current >= _views.size():
+		return null
+	return _views[_current]
+
+
+## 0..1 through the current switch; 1 when not switching.
+func _switch_progress() -> float:
+	if not is_switching():
+		return 1.0
+	return clampf(1.0 - _switch_left / maxf(Config.weapon_switch_time, 0.001), 0.0, 1.0)
+
+
+## Which gun is on screen: the old one for the first half of a switch.
+func _shown_weapon_index() -> int:
+	return _switch_from if _switch_progress() < 0.5 else _current
+
+
+## How far the gun on screen is lowered by a switch: down, swap, back up.
+func _switch_dip() -> float:
+	var p := _switch_progress()
+	if p >= 1.0:
+		return 0.0
+	if p < 0.5:
+		return smoothstep(0.0, 0.5, p) * SWITCH_DIP
+	return (1.0 - smoothstep(0.5, 1.0, p)) * SWITCH_DIP
+
+
+func _store_ammo() -> void:
+	if _current >= 0 and _current < _magazines.size():
+		_magazines[_current] = ammo_in_magazine
+		_reserves[_current] = ammo_reserve
+
+
+func _emit_weapon_changed() -> void:
+	Events.weapon_changed.emit(primary_weapon)
 
 
 # --- Ammo ----------------------------------------------------------------
@@ -224,12 +486,18 @@ func start_reload() -> void:
 			or ammo_in_magazine >= primary_weapon.magazine_size:
 		return
 	_reload_left = primary_weapon.reload_time
+	var view := _current_view()
+	if view != null:
+		view.on_reload_started(primary_weapon.reload_time)
 	_emit_ammo()
 
 
 func cancel_reload() -> void:
 	if is_reloading():
 		_reload_left = -1.0
+		var view := _current_view()
+		if view != null:
+			view.on_reload_cancelled()
 		_emit_ammo()
 
 
@@ -239,16 +507,32 @@ func _finish_reload() -> void:
 	var take := mini(primary_weapon.magazine_size - ammo_in_magazine, ammo_reserve)
 	ammo_in_magazine += take
 	ammo_reserve -= take
+	var view := _current_view()
+	if view != null:
+		view.on_reload_finished()
 	_emit_ammo()
 
 
-## Full magazine and full reserve (game start, and each round if Config says so).
+## Every gun gets a full magazine and full reserve (game start, and each round
+## if Config says so).
 func refill_ammo() -> void:
+	if is_reloading():
+		_reload_left = -1.0
+		var view := _current_view()
+		if view != null:
+			view.on_reload_cancelled()
+	for i in weapons.size():
+		var weapon := weapons[i]
+		if weapon == null:
+			continue
+		_magazines[i] = weapon.magazine_size
+		_reserves[i] = weapon.reserve_ammo
+		if i < _views.size() and _views[i] != null:
+			_views[i].on_ammo(weapon.magazine_size, weapon.magazine_size)
 	if primary_weapon == null:
 		return
-	_reload_left = -1.0
-	ammo_in_magazine = primary_weapon.magazine_size
-	ammo_reserve = primary_weapon.reserve_ammo
+	ammo_in_magazine = _magazines[_current]
+	ammo_reserve = _reserves[_current]
 	_emit_ammo.call_deferred()  # deferred so HUDs that load after the player hear it
 
 
@@ -260,6 +544,9 @@ func _reload_progress() -> float:
 
 
 func _emit_ammo() -> void:
+	var view := _current_view()
+	if view != null and primary_weapon != null:
+		view.on_ammo(ammo_in_magazine, primary_weapon.magazine_size)
 	Events.ammo_changed.emit(ammo_in_magazine, ammo_reserve, is_reloading())
 
 
@@ -274,6 +561,9 @@ func _zoom_ratio() -> float:
 
 
 func _on_died() -> void:
+	var view := _current_view()
+	if view != null:
+		view.on_trigger(false)
 	Events.player_died.emit()
 	set_physics_process(false)
 	set_process_unhandled_input(false)
