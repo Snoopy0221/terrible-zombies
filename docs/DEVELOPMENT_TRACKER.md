@@ -185,3 +185,8 @@ Next (rest of P4):
 ## 2026-12-20: Shorter breaks between rounds
 
 - When a round's last zombie dies, the next round now starts after a random 5–8 s break (was 10 s + 0.25 s per round, up to 20 s). `RoundCurves.break_min` / `break_max` set the range; `RoundManager` rolls a new break each round. `docs/DESIGN.md` is updated to match.
+
+## 2026-12-20: Blood on the screen when zombies hurt you
+
+- New `DamageOverlay` (`scenes/ui/damage_overlay.tscn`, `scripts/ui/damage_overlay.gd`, `scripts/ui/damage_overlay.gdshader`), instanced in the map. When a zombie hits the player, a cloudy dark-red stain floods in from the screen edges, blurring and draining the colour under it, then fades over about a second. Bigger hits cover more of the screen. Below half health a fainter stain stays at the edges and throbs like a heartbeat.
+- It listens to `Events.hit_applied` and `Events.player_health_changed`, so the player script is unchanged. Strength, fade speed and the low-health threshold are exports on the overlay script; colour, blotch size and blur are shader uniforms.

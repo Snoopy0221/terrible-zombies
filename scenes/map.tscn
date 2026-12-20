@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="1_player"]
 [ext_resource type="PackedScene" path="res://scenes/ui/round_hud.tscn" id="2_round_hud"]
 [ext_resource type="PackedScene" path="res://scenes/ui/ammo_hud.tscn" id="3_ammo_hud"]
+[ext_resource type="PackedScene" path="res://scenes/ui/damage_overlay.tscn" id="4_damage_overlay"]
 
 [sub_resource type="NavigationMesh" id="NavMesh_1"]
 agent_height = 1.8
@@ -279,3 +280,5 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, 0)
 [node name="RoundHud" parent="." instance=ExtResource("2_round_hud")]
 
 [node name="AmmoHud" parent="." instance=ExtResource("3_ammo_hud")]
+
+[node name="DamageOverlay" parent="." instance=ExtResource("4_damage_overlay")]
