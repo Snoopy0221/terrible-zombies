@@ -116,3 +116,10 @@ var points_per_hit := 10            ## any hit that doesn't kill a living zombie
 var points_kill := 50               ## body kill (guns, blasts)
 var points_headshot_kill := 100     ## killing hit to the head
 var points_melee_kill := 130        ## killing hit with the knife or another melee weapon
+
+# --- Mystery box (the roulette table) -----------------------------------
+var mystery_box_cost := 950
+var mystery_box_spin_time := 4.5    ## seconds the guns cycle above the table before one lands
+var mystery_box_take_time := 12.0   ## seconds to take it before it sinks back into the table
+var gun_slots := 2                  ## guns carried at once (the knife is extra)
+var player_carries_all_guns := false  ## true: start with every gun, as before the mystery box (testing)
