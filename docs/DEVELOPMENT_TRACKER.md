@@ -194,3 +194,11 @@ Next (rest of P4):
 ## 2026-12-20: Three zombie hits kill the player
 
 - Every zombie hit now takes a third of the player's max health (34 of 100, rounded up so the third hit always kills), whatever the zombie and however many arms it has left. `Config.player_hits_to_die` (3) sets it; `ZombieDef.attack_damage` is no longer used. The screen-blood overlay's low-health stain shows after the second hit.
+
+## 2026-12-20: Zombies trip over bodies, severed arms clench, head hits daze
+
+All in `scripts/zombies/zombie_body.gd` (tunables at the top: `TRIP_*`, `LOOSE_ARM_*`, `DAZE_*`); nothing outside the zombie lane.
+- **Tripping:** a walking zombie whose swinging foot catches a body on the floor (a corpse, a crawler, a downed zombie, a severed arm) snags it there: that leg buckles, the trunk lurches on and it catches itself with the other leg. At a walk it stumbles and keeps going; running (or on hurt legs) it usually goes down over the body and gets up through hands and knees. Corpses and crawlers in a doorway now slow the horde behind them. One small sphere query per swinging foot, every other physics frame.
+- **Severed arms clench:** an arm that comes off keeps clenching at the elbow and wrist and jerks now and then, fading out over 4 seconds.
+- **Head-shot daze:** a head or neck hit that doesn't kill rings its bell for up to 3 seconds: the neck goes weak and the head lolls, it reels off its line, slows, and its knees sag on alternate sides as it staggers. Pistol head shots usually kill outright early on; this shows in later rounds as head health grows, and with weaker hits.
+- New check: the cut-off arm keeps clenching. All checks pass; 24 zombies about 4.2 ms per physics frame.

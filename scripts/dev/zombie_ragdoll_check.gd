@@ -160,6 +160,7 @@ func _run() -> void:
 	await _seconds(0.3)
 	await _shot("04_arm_off")
 	_check(z.body.severed.has("arm_l"), "the left arm comes off")
+	_check(z.body._loose_arm.has("l"), "and the cut-off arm keeps clenching for a few seconds")
 	var arm: RigidBody3D = z.body.bodies["arm_l"]
 	await _seconds(1.0)
 	_check(arm.global_position.distance_to(z.body.bodies["torso"].global_position) > 0.5,
