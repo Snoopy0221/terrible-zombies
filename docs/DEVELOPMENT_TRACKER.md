@@ -222,3 +222,10 @@ Next (rest of P4):
   - Their Pack-a-Punch AK74fu2, for later: 190→140 damage, head ×5, 40-round magazine, 280 reserve.
 - **Measured** (`weapons_check.gd`, aimed at 5 m): round 1 = 2 body shots, round 10 = 6. A headshot does 320.
 - The weapons check's MPL round-10 kill failed once in about six runs (a knockdown made the rest of the magazine miss). Watch it if it keeps happening.
+
+## 2026-12-20: AK-74u sights pass
+
+- **Classic AK sight picture:** the front post's rounded tip sits level with the top of the rear leaf (the sight line, model Z 0.6), centred in a rounded U notch. Before, it sat at the bottom of the notch.
+- **Rear leaf** is now one plate with rounded top corners and a real U notch (`_plate` in `ak74u_model.py` extrudes an outline), plus a range slider block behind it.
+- **Front ears** are straight, then hook in over the post.
+- **AK-only test:** `weapons_check.gd -- <screenshot_dir> ak` runs only the AK-74u checks; they're in `_test_ak()`. Without `ak` it runs everything as before.

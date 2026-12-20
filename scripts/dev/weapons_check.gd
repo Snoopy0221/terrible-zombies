@@ -3,7 +3,8 @@ extends SceneTree
 ## per-gun ammo, the Meat Slinger's meatball blast, the Acid Spitter's
 ## continuous fire and both reloads. Needs a window (the player only fires
 ## with the mouse captured), so run it without --headless:
-##   godot --path . --script res://scripts/dev/weapons_check.gd -- [screenshot_dir]
+##   godot --path . --script res://scripts/dev/weapons_check.gd -- [screenshot_dir] [ak]
+## Add "ak" after the folder to test only the AK-74u.
 ## With a screenshot folder it also saves PNGs of each gun at key moments.
 ## Exits with code 1 if a check fails.
 
@@ -14,6 +15,7 @@ var _hits := 0
 var _blast_hits := 0
 var _hit_log: Array = []   # [region, damage] of each hit on a zombie
 var _shots_dir := ""
+var _only := ""            # second argument "ak": test only the AK-74u
 var _player: Node
 # Autoloads, looked up at runtime (a --script main loop can't name them at compile time).
 var _config: Node
@@ -26,6 +28,8 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
 		_shots_dir = args[0]
+	if args.size() > 1:
+		_only = args[1]
 	_run()
 
 
@@ -49,6 +53,10 @@ func _run() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	await _frames(20)
 	_check(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "mouse captured (needed to fire)")
+	if _only == "ak":
+		await _test_ak()
+		_finish()
+		return
 
 	# --- Pistol (gun 1) still works --------------------------------------
 	_check(_player.primary_weapon.display_name == "Pistol", "starts on the pistol")
@@ -276,76 +284,7 @@ func _run() -> void:
 	await _seconds(1.2)
 	_check(_player.ammo_in_magazine == 24, "MPL empty reload refilled to 24 (got %d)" % _player.ammo_in_magazine)
 
-	# --- AK-74u (gun 5) ------------------------------------------------
-	await _key(KEY_5)
-	await _seconds(_config.weapon_switch_time + 0.2)
-	_check(_player.primary_weapon.display_name == "AK-74u", "5 selects the AK-74u")
-	_check(_player.ammo_in_magazine == 20, "AK-74u has 20 rounds (got %d)" % _player.ammo_in_magazine)
-	await _shot("21_ak_hip")
-	Input.action_press("aim")
-	await _seconds(0.4)
-	await _shot("22_ak_aimed")
-	Input.action_release("aim")
-	await _seconds(0.3)
-	var ak_kills: Array[String] = []
-	for r in [1, 1, 10, 10]:
-		_rounds.round_number = r
-		var az: Array[Node3D] = _line_up_zombies(1, 5.0, 0.0)
-		await _frames(10)
-		_player.cancel_reload()
-		Input.action_press("aim")
-		await _seconds(0.35)
-		_player.ammo_in_magazine = 20
-		_hit_log.clear()
-		Input.action_press("fire")
-		var at := 0.0
-		while az[0].is_alive() and at < 3.0 and _player.ammo_in_magazine > 0:
-			_aim_at(_chest(az[0]))
-			await physics_frame
-			at += 1.0 / 60.0
-		Input.action_release("fire")
-		Input.action_release("aim")
-		ak_kills.append("r%d: %d shots, %d hits" % [r, 20 - _player.ammo_in_magazine, _hit_log.size()])
-		_check(not az[0].is_alive(), "AK-74u killed the round %d zombie" % r)
-		_player.head.rotation.x = 0.0
-		await _seconds(0.3)
-		_free_all(az)
-	_rounds.round_number = 0
-	print("  info  AK-74u shots to kill at 5 m: %s" % ", ".join(ak_kills))
-	var akh: Array[Node3D] = _line_up_zombies(1, 5.0, 0.0)
-	await _frames(10)
-	_player.ammo_in_magazine = 20
-	_hit_log.clear()
-	_player.cancel_reload()
-	Input.action_press("aim")
-	await _seconds(0.35)
-	for attempt in 4:
-		if not akh[0].is_alive():
-			break
-		_aim_at(_head(akh[0]))
-		await _frames(2)
-		await _press("fire")
-		await _seconds(0.15)
-	Input.action_release("aim")
-	var ak_head := false
-	for e in _hit_log:
-		if int(e[0]) == 0:
-			ak_head = true
-			_check(is_equal_approx(float(e[1]), 80.0 * 4.0), "AK-74u headshot does 4x (%.0f)" % float(e[1]))
-			break
-	_check(ak_head, "AK-74u headshot test hit the head")
-	_player.head.rotation.x = 0.0
-	_free_all(akh)
-	var ak_def: Resource = load("res://resources/weapons/ak74u.tres")
-	_check(is_equal_approx(combat_f.falloff(ak_def, 10.0), 1.0) and absf(combat_f.falloff(ak_def, 30.0) - 0.667) < 0.001, "AK-74u damage falls from 80 to 53 between 18.75 and 25 m")
-	_player.ammo_in_magazine = 0
-	await _key(KEY_R)
-	await _seconds(0.9)
-	await _shot("23_ak_reload_new_mag")
-	await _seconds(1.2)
-	await _shot("24_ak_reload_bolt")
-	await _seconds(1.0)
-	_check(_player.ammo_in_magazine == 20, "AK-74u empty reload refilled to 20 (got %d)" % _player.ammo_in_magazine)
+	await _test_ak()
 
 	# --- Wonder weapons keep pace with zombie health ------------------------
 	var combat := root.get_node("/root/Combat")
@@ -493,3 +432,79 @@ func _head(zombie: Node3D) -> Vector3:
 		if parts.has("head"):
 			return (parts["head"] as Node3D).global_position
 	return zombie.global_position + Vector3.UP * 1.6
+
+
+## AK-74u (gun 5): switching, shots to kill, headshot, falloff, empty reload.
+func _test_ak() -> void:
+	var combat_f := root.get_node("/root/Combat")
+	# --- AK-74u (gun 5) ------------------------------------------------
+	await _key(KEY_5)
+	await _seconds(_config.weapon_switch_time + 0.2)
+	_check(_player.primary_weapon.display_name == "AK-74u", "5 selects the AK-74u")
+	_check(_player.ammo_in_magazine == 20, "AK-74u has 20 rounds (got %d)" % _player.ammo_in_magazine)
+	await _shot("21_ak_hip")
+	Input.action_press("aim")
+	await _seconds(0.4)
+	await _shot("22_ak_aimed")
+	Input.action_release("aim")
+	await _seconds(0.3)
+	var ak_kills: Array[String] = []
+	for r in [1, 1, 10, 10]:
+		_rounds.round_number = r
+		var az: Array[Node3D] = _line_up_zombies(1, 5.0, 0.0)
+		await _frames(10)
+		_player.cancel_reload()
+		Input.action_press("aim")
+		await _seconds(0.35)
+		_player.ammo_in_magazine = 20
+		_hit_log.clear()
+		Input.action_press("fire")
+		var at := 0.0
+		while az[0].is_alive() and at < 3.0 and _player.ammo_in_magazine > 0:
+			_aim_at(_chest(az[0]))
+			await physics_frame
+			at += 1.0 / 60.0
+		Input.action_release("fire")
+		Input.action_release("aim")
+		ak_kills.append("r%d: %d shots, %d hits" % [r, 20 - _player.ammo_in_magazine, _hit_log.size()])
+		_check(not az[0].is_alive(), "AK-74u killed the round %d zombie" % r)
+		_player.head.rotation.x = 0.0
+		await _seconds(0.3)
+		_free_all(az)
+	_rounds.round_number = 0
+	print("  info  AK-74u shots to kill at 5 m: %s" % ", ".join(ak_kills))
+	var akh: Array[Node3D] = _line_up_zombies(1, 5.0, 0.0)
+	await _frames(10)
+	_player.ammo_in_magazine = 20
+	_hit_log.clear()
+	_player.cancel_reload()
+	Input.action_press("aim")
+	await _seconds(0.35)
+	for attempt in 4:
+		if not akh[0].is_alive():
+			break
+		_aim_at(_head(akh[0]))
+		await _frames(2)
+		await _press("fire")
+		await _seconds(0.15)
+	Input.action_release("aim")
+	var ak_head := false
+	for e in _hit_log:
+		if int(e[0]) == 0:
+			ak_head = true
+			_check(is_equal_approx(float(e[1]), 80.0 * 4.0), "AK-74u headshot does 4x (%.0f)" % float(e[1]))
+			break
+	_check(ak_head, "AK-74u headshot test hit the head")
+	_player.head.rotation.x = 0.0
+	_free_all(akh)
+	var ak_def: Resource = load("res://resources/weapons/ak74u.tres")
+	_check(is_equal_approx(combat_f.falloff(ak_def, 10.0), 1.0) and absf(combat_f.falloff(ak_def, 30.0) - 0.667) < 0.001, "AK-74u damage falls from 80 to 53 between 18.75 and 25 m")
+	_player.ammo_in_magazine = 0
+	await _key(KEY_R)
+	await _seconds(0.9)
+	await _shot("23_ak_reload_new_mag")
+	await _seconds(1.2)
+	await _shot("24_ak_reload_bolt")
+	await _seconds(1.0)
+	_check(_player.ammo_in_magazine == 20, "AK-74u empty reload refilled to 20 (got %d)" % _player.ammo_in_magazine)
+

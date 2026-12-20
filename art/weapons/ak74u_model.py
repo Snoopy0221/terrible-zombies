@@ -56,6 +56,15 @@ def mag_base_local():
     return p
 
 
+def _plate(B, name, outline, y, thick, mat):
+    """A flat plate: the (x, z) outline (counter-clockwise seen from behind) extruded 'thick' along Y."""
+    n = len(outline)
+    verts = [(x, y - thick / 2, z) for x, z in outline] + [(x, y + thick / 2, z) for x, z in outline]
+    faces = [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))]
+    faces += [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+    return B._mesh(name, verts, faces, mat)
+
+
 def build_gun(palette=CLASSIC, prefix="", location=(0, 0, 0), seed=5):
     mats = make_materials(palette, prefix)
     B = asm._Builder(mats, seed)
@@ -84,21 +93,29 @@ def build_gun(palette=CLASSIC, prefix="", location=(0, 0, 0), seed=5):
     # front trunnion block (carries the rear sight)
     B.box((0, 0.24, 0.24), (0.25, 0.22, 0.38), "body", bevel=0.02)
 
-    # --- rear sight: wide flat-topped leaf, a bit wider than the dust cover, small U notch in the
-    # middle of the top edge (sight line SIGHT_Z = notch bottom); sits on a hinge block on the cover.
+    # --- rear sight: wide flat-topped leaf, a bit wider than the dust cover, with a rounded U notch.
+    # Classic AK sight picture: the front post tip sits level with the top of the leaf (SIGHT_Z),
+    # centred in the notch, so the notch bottom is below the sight line.
     ry = 0.26
     B.box((0, ry, 0.45), (0.2, 0.12, 0.05), "body", bevel=0.01)                # hinge block
     B.cyl((0, ry - 0.04, 0.47), 0.022, 0.22, "metal", axis="X", v=12)          # hinge pin
-    leaf_w, leaf_t, leaf_top = 0.27, 0.022, SIGHT_Z + 0.03
-    notch_w = 0.044
-    side_w = (leaf_w - notch_w) / 2
-    for s in (-1, 1):                                                           # leaf either side of the notch
-        x = s * (notch_w / 2 + side_w / 2)
-        B.box((x, ry, (0.47 + leaf_top) / 2), (side_w, leaf_t, leaf_top - 0.47), "body", bevel=0.005)
-    B.box((0, ry, (0.47 + SIGHT_Z) / 2), (notch_w + 0.004, leaf_t, SIGHT_Z - 0.47), "body", bevel=0.0)
-    B.box((0, ry - 0.012, 0.52), (leaf_w - 0.04, 0.004, 0.03), "metal", bevel=0.0)   # worn face band
-    for s in (-1, 1):                                                           # rolled outer edges
-        B.cyl((s * leaf_w / 2, ry, (0.47 + leaf_top) / 2), 0.012, leaf_top - 0.47, "body", axis="Z", v=10)
+    B.box((0, ry - 0.05, 0.49), (0.07, 0.04, 0.03), "metal", bevel=0.006)      # range slider
+    B.box((0, ry - 0.05, 0.505), (0.012, 0.042, 0.004), "dark", bevel=0.0)     # slider index line
+    half_w, corner, notch_r, notch_d = 0.135, 0.016, 0.02, 0.036
+    outline = [(-half_w, 0.47), (half_w, 0.47)]                                 # (x, z), counter-clockwise
+    for i in range(5):                                                          # rounded top-right corner
+        a = i * (math.pi / 2) / 4
+        outline.append((half_w - corner + math.cos(a) * corner, SIGHT_Z - corner + math.sin(a) * corner))
+    outline.append((notch_r, SIGHT_Z))                                          # right shoulder of the notch
+    for i in range(9):                                                          # U: down, round bottom, up
+        a = i * math.pi / 8
+        outline.append((math.cos(a) * notch_r, SIGHT_Z - notch_d + notch_r - math.sin(a) * notch_r))
+    outline.append((-notch_r, SIGHT_Z))
+    for i in range(5):                                                          # rounded top-left corner
+        a = math.pi / 2 + i * (math.pi / 2) / 4
+        outline.append((-half_w + corner + math.cos(a) * corner, SIGHT_Z - corner + math.sin(a) * corner))
+    _plate(B, "RearLeaf", outline, ry, 0.022, "body")
+    B.box((0, ry - 0.012, 0.515), (0.23, 0.003, 0.026), "metal", bevel=0.0)    # worn face band
 
     # --- handguards (wood) around the barrel and gas tube
     B.box((0, 0.68, 0.16), (0.235, 0.66, 0.24), "wood", bevel=0.05)            # lower handguard
@@ -117,14 +134,12 @@ def build_gun(palette=CLASSIC, prefix="", location=(0, 0, 0), seed=5):
     B.box((0, 1.16, 0.3), (0.13, 0.15, 0.24), "body", bevel=0.02)              # gas block
     fy = 1.2
     B.box((0, fy, 0.45), (0.12, 0.08, 0.08), "body", bevel=0.01)               # front sight base
-    B.box((0, fy, (0.48 + SIGHT_Z) / 2), (0.022, 0.024, SIGHT_Z - 0.48), "body", bevel=0.004)  # post
-    B.box((0, fy, SIGHT_Z - 0.006), (0.03, 0.024, 0.014), "body", bevel=0.004)  # post tip
-    for s in (-1, 1):                                                           # ears curving in at the top
-        B.box((s * 0.05, fy, 0.535), (0.018, 0.06, 0.13), "body", bevel=0.005)
-        B.box((s * 0.04, fy, 0.61), (0.018, 0.06, 0.05), "body", bevel=0.005,
-              rot=(0, math.radians(s * 28), 0))
-        B.box((s * 0.03, fy, 0.638), (0.018, 0.06, 0.025), "body", bevel=0.004,
-              rot=(0, math.radians(s * 55), 0))
+    B.box((0, fy, (0.48 + SIGHT_Z - 0.01) / 2), (0.02, 0.022, SIGHT_Z - 0.01 - 0.48), "body", bevel=0.003)  # post
+    B.cyl((0, fy, SIGHT_Z - 0.01), 0.01, 0.022, "body", axis="Y", v=14)        # rounded post tip
+    for s in (-1, 1):                                                           # ears: straight, then hook in
+        B.box((s * 0.05, fy, 0.53), (0.016, 0.05, 0.12), "body", bevel=0.004)
+        B.hose([(s * 0.05, fy, 0.585), (s * 0.05, fy, 0.615), (s * 0.038, fy, 0.638),
+                (s * 0.024, fy, 0.636)], 0.008, "body")
     B.cyl((0, 1.45, BARREL_Z), 0.07, 0.2, "body", axis="Y", v=20)              # booster body
     B.cyl((0, 1.62, BARREL_Z), 0.07, 0.14, "body", axis="Y", v=20, r2=0.095)   # flared bell
     B.cyl((0, 1.692, BARREL_Z), 0.045, 0.006, "dark", axis="Y", v=18)          # bore opening
