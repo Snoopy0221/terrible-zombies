@@ -204,3 +204,10 @@ Next (rest of P4):
 - **Measured** (`weapons_check.gd`, aimed at 5 m): round 1 = 2 body shots, round 10 = 7. The MPL isn't a wonder weapon, so it falls off in later rounds like theirs does.
 - **New `WeaponDef` fields** (all off by default, so other guns are unchanged): `head_multiplier`, `falloff_start` / `falloff_end` / `falloff_min_fraction` (hitscan only), and `empty_reload_time`.
 - **Impulse 0.5:** zombies flinch and get shoved by `ZombieBody` hit reactions, but 15 hits/s at 0.8 kept knocking round 10 zombies down, which wasted most of the magazine.
+
+## 2026-12-20: MPL sights and detail pass
+
+- **Sights:** the rear sight is now one smooth upside-down U (straight legs, round top) between two thinner guard ears with braces. The front post is thinner, with a smaller white dot, ear gussets and a foot.
+- **Detail:** fire selector, sling loops front and rear, grip screws, ejection port frame, and metal bands on the barrel jacket. About 7,500 triangles.
+- **Screen position:** pushed a little further from the camera at the hip and when aiming, so the arch frames the post with more room around it.
+- Removed `art/weapons/__pycache__` (Blender's Python cache, committed by mistake) and ignored it.

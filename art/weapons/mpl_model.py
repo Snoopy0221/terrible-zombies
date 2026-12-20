@@ -81,17 +81,25 @@ def build_gun(palette=CLASSIC, prefix="", location=(0, 0, 0), seed=3):
     # flip tab on the left ear.
     fy, ry = 1.3, -0.93
     B.box((0, fy, 0.475), (0.12, 0.09, 0.05), "body", bevel=0.01)             # front base on the jacket
-    B.box((0, fy, (0.5 + SIGHT_Z) / 2), (0.018, 0.025, SIGHT_Z - 0.5), "body", bevel=0.004)  # post
-    B.ico((0, fy - 0.014, SIGHT_Z - 0.012), 0.009, "dot", sub=1)                # white dot
-    for x in (-0.05, 0.05):
-        B.box((x, fy, 0.585), (0.018, 0.07, 0.17), "body", bevel=0.005)        # front guard ears
+    B.box((0, fy, 0.51), (0.04, 0.05, 0.03), "body", bevel=0.006)              # post foot
+    B.box((0, fy, (0.52 + SIGHT_Z) / 2), (0.012, 0.02, SIGHT_Z - 0.52), "body", bevel=0.003)  # thin post
+    B.ico((0, fy - 0.012, SIGHT_Z - 0.008), 0.0065, "dot", sub=1)               # white dot
+    for x in (-0.045, 0.045):
+        B.box((x, fy, 0.585), (0.012, 0.06, 0.17), "body", bevel=0.004)        # front guard ears
+        B.box((x * 1.15, fy, 0.505), (0.022, 0.06, 0.03), "body", bevel=0.004)  # ear gussets
     B.box((0, ry, 0.575), (0.22, 0.1, 0.03), "body", bevel=0.008)             # rear base on the end plate
-    arch_r, arch_t = 0.045, 0.014
-    B.torus((0, ry, SIGHT_Z), arch_r, arch_t / 2 + 0.002, "body", axis="Y", seg=20)  # aperture ring
-    for x in (-arch_r, arch_r):                                               # arch legs
-        B.box((x, ry, (0.56 + SIGHT_Z) / 2), (arch_t, 0.025, SIGHT_Z - 0.56), "body", bevel=0.0)
-    for x in (-0.1, 0.1):                                                     # rear guard ears
-        B.box((x, ry, 0.64), (0.022, 0.07, 0.2), "body", bevel=0.006)
+    # rear arch (hood): straight legs, round top, open underneath, like an upside-down U
+    arch_r, arch_t, arch_top = 0.04, 0.0075, SIGHT_Z + 0.012
+    pts = [(-arch_r, ry, 0.585), (-arch_r, ry, 0.62), (-arch_r, ry, arch_top)]
+    for i in range(1, 6):
+        a = math.pi - i * math.pi / 6
+        pts.append((math.cos(a) * arch_r, ry, arch_top + math.sin(a) * arch_r))
+    pts += [(arch_r, ry, arch_top), (arch_r, ry, 0.62), (arch_r, ry, 0.585)]
+    B.hose(pts, arch_t, "body")                                               # one smooth bent rod
+    B.box((0, ry, 0.59), (arch_r * 2 + 0.03, 0.03, 0.012), "body", bevel=0.003)  # arch foot
+    for x in (-0.095, 0.095):                                                 # rear guard ears
+        B.box((x, ry, 0.655), (0.016, 0.065, 0.17), "body", bevel=0.005)
+        B.box((x, ry + 0.02, 0.6), (0.03, 0.03, 0.05), "body", bevel=0.004)   # ear braces
     tab = [(-0.111, ry - 0.03, 0.7), (-0.111, ry + 0.03, 0.7), (-0.111, ry, 0.62),
            (-0.16, ry, 0.68)]                                                  # triangular flip tab
     B._mesh("Tab", [tab[0], tab[1], tab[2], tab[3]], [(0, 1, 2), (0, 3, 1), (1, 3, 2), (2, 3, 0)], "body")
@@ -115,6 +123,19 @@ def build_gun(palette=CLASSIC, prefix="", location=(0, 0, 0), seed=3):
     B.cyl((0.175, -0.97, 0.25), 0.03, 0.3, "body", axis="Z", v=12)              # hinge
     B.box((0.19, 0.88, 0.25), (0.05, 0.06, 0.34), "metal", bevel=0.012)        # butt plate
     B.box((0.19, 0.88, 0.25), (0.06, 0.03, 0.28), "grip", bevel=0.01)
+
+    # --- small parts
+    B.cyl((-0.15, -0.3, 0.1), 0.028, 0.03, "metal", axis="X", v=12)           # fire selector pivot
+    B.box((-0.16, -0.24, 0.07), (0.018, 0.12, 0.035), "metal", bevel=0.006,
+          rot=(math.radians(-25), 0, 0))                                        # selector lever
+    B.torus((-0.155, 0.82, 0.18), 0.035, 0.008, "metal", axis="X", seg=14)     # front sling loop
+    B.torus((-0.18, -0.97, 0.05), 0.035, 0.008, "metal", axis="X", seg=14)     # rear sling loop
+    for x in (-0.128, 0.128):                                                   # grip screws
+        B.cyl((x, -0.13, -0.3), 0.02, 0.012, "metal", axis="X", v=10)
+    for dz in (-0.07, 0.07):                                                    # ejection port frame
+        B.box((0.146, 0.42, 0.33 + dz), (0.01, 0.46, 0.012), "metal", bevel=0.0)
+    B.box((0, 0.94, BARREL_Z), (0.236, 0.03, 0.276), "metal", bevel=0.008)     # jacket rear band
+    B.box((0, 1.43, BARREL_Z), (0.236, 0.03, 0.276), "metal", bevel=0.008)     # jacket front cap
 
     # --- separate parts
     mag = [

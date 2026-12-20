@@ -14,3 +14,7 @@ desktop.ini
 /Builds/*
 !/Builds/.gdignore
 !/Builds/README.md
+
+# Blender/Python caches from art/ scripts
+__pycache__/
+*.pyc
