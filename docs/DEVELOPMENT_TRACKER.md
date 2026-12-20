@@ -99,6 +99,71 @@ Next (rest of P4):
 - **Check:** `godot --path . --script res://scripts/dev/weapons_check.gd -- <screenshot folder>` plays all three guns against frozen zombies. It needs a window and captures the mouse, so don't touch the mouse while it runs.
 - Verified in Godot 4.8: no script errors; the meatball knocked down three zombies and killed one; the acid stream hit and killed a zombie; both reloads refill. The damage numbers are first guesses, and the viewmodel positions haven't been fine-tuned yet.
 
+## 2026-12-20: Active-ragdoll zombies
+
+- Zombies are now full active ragdolls, built on the Active Ragdoll toolkit in `addons/active_ragdoll/` (the `Subject` class). Each zombie is 16 rigid bodies (pelvis, torso, neck, head, upper arms, forearms, hands, thighs, shins, feet) that balance, step, flinch, stumble, fall and stand back up under their own muscle power. Nothing is animated: the physics moves the body.
+- They still wear the MakeHuman models. `scripts/zombies/zombie_rig.gd` (replaces `zombie_model.gd`) sizes the 16 parts from each model's bones in its idle stance, then every frame places each bone on its part. A severed arm hides on the zombie and a second copy of the model, showing only that arm, follows the flying parts.
+- The game's rules are unchanged: six hit regions with their own HP, scaled by round, decide death. Head or torso at 0 kills it, an arm at 0 comes off, one leg at 0 makes it limp, both legs at 0 and it drags itself along the floor. Knockdowns still come from impulse summed over `Config.knockdown_window`. The plugin's blood-loss model only drives the bleeding visuals; it can never kill a zombie.
+- Hits push the part they land on (`Config.standing_hit_impulse_scale` standing, `ragdoll_impulse_scale` once down). Blood sprays, wound marks and dripping wounds come from the plugin's `BloodSystem`; the first zombie adds one to the scene.
+- Standing zombies block the player and shove each other. Downed zombies and corpses don't block the player. `Config.max_simultaneous_ragdolls` now caps corpses (the oldest goes first).
+- `scenes/zombie.tscn` root is now a `Node3D` handle: every physics frame it moves to the floor under the pelvis, so `global_position`, the nav agent and distance checks work as before. Moving it by hand (dev tools, tests) carries the body along.
+- Changes to the plugin's behaviour, in `zombie_body.gd`: the posture faces the zombie's heading (the plugin always faced world -Z); the neck, head and arms are held by joint springs (the plugin's torques made those light parts wobble 40-60 degrees and the head dangle); the pelvis muscle is turned down (it vibrated +-5 degrees every frame); a foot plants on the frame its swing ends and slides along if it falls out of reach (the plugin could pin a foot behind and stall the body); the pelvis is damped toward the travel speed, not toward standing still (runners stalled). Walkers, joggers and runners now reach their set speeds.
+- New `Config` tunables at the end of the zombie section: `standing_hit_impulse_scale`, `zombie_strength`, `zombie_turn_rate`, `blood_damage_per_energy`, `max_bleeding_wounds`.
+- **Check:** `godot --headless --fixed-fps 60 --path . --script res://scripts/dev/zombie_ragdoll_check.gd` (add `-- <folder>` without `--headless` for screenshots). It checks that every look stands and walks at the player, knockdown and get-up, losing an arm, crawling on two broken legs, death and corpses, and 24 zombies at once.
+- Verified in Godot 4.8: all checks pass, and 24 zombies cost about 2 ms per physics frame (4 ms windowed with rendering). The round-curve check passes. `weapons_check.gd` hits zombies with the meatball and acid as before; its two acid-reload checks fail on `main` too (see KNOWN_ISSUES).
+
+## 2026-12-20: Active-ragdoll zombies, second pass (after the first playtest)
+
+- **Shaking fixed at the root.** The plugin's posture muscles were torques worked out once per physics frame and sized by mass; on this body every part spun back and forth at 200-550 degrees a second (head shake, hip buzz, stiff jittery arms). They're gone. Every joint is now a spring toward its pose, solved inside the physics step (`MUSCLES` in `zombie_body.gd`), and two invisible kinematic anchors hold the pelvis and torso upright and facing the right way, also with springs (`UPRIGHT`). Part spin while walking dropped to 2-8 degrees a second for the trunk.
+- **Head shake:** the neck was a 1.5 kg sliver between the torso and head, and the solver let it twist +-5 degrees four times a second. It's 5 kg now (`ZombieRig.MASS`); the head stays within about 1 degree.
+- **Arms move:** they bob with the steps (left and right opposite), drift on their own, and come up for the swipe before an attack. Elbows flex a little.
+- **Hit reactions:** a shot kicks the trunk away from it (about 12 degrees for a pistol hit to the chest) and the part it hit goes slack for a moment before the muscles pull it back. `Config.zombie_hit_reaction` scales it.
+- **Arms don't blow off in one shot.** An arm at 0 HP breaks and hangs limp (weaker attacks); it comes off once it has taken `Config.limb_sever_multiplier` (3) times its HP in all, so three pistol shots on a round-1 zombie.
+- **Real crawl:** with both legs broken it lies face down, head up, and the hands take turns reaching ahead, planting and hauling the body up to them (about 0.6 m/s). With no working arm it wriggles slowly.
+- New checks in `zombie_ragdoll_check.gd`: head steady while walking, arms move, a shot rocks it and it recovers, one and two shots don't take an arm off but three do, crawling is face down with a hand reaching ahead. All pass; 24 zombies about 2.5 ms per physics frame.
+
+## 2026-12-20: Zombie hit reactions and blood
+
+- **Reactions:** a shot shoves the zombie along the bullet and it staggers to catch itself, its knees buckle and it sags (much more for a leg hit), and the nearer free hand goes to the wound for a couple of seconds while it slows. Trunk wounds leave it more stooped; leg wounds leave it limping. Tunables at the top of `zombie_body.gd` (`BUCKLE_*`, `STAGGER_PUSH`, `CLUTCH_TIME`, `WOUND_HUNCH`).
+- **Getting up:** after a knockdown it goes hands and knees, then kneels up, then stands (`GETUP_*`), instead of springing straight up.
+- **New blood system, `scripts/zombies/gore.gd` (`Gore`, one per scene):** replaces the plugin's BloodSystem for zombies.
+  - Bullet holes painted on the body where the shot actually landed, with blood running down the skin from them.
+  - **Repeat hits within ~7 cm of an existing hole widen that wound instead of adding a new one; from the third it turns into a ragged raw crater** (`WOUND_MERGE_DIST`, `WOUND_GROWTH`, `MAX_WOUND_SIZE`).
+  - A puff back toward the shooter and a spray out the back, as real droplets that fly and land as irregular splats on floors, walls and props (stretched by the angle they hit at).
+  - Open wounds drip while it walks (a trail), a downed body smears blood as it drags, and one lying still grows a pool. Severed arms spray from the stump.
+  - Everything is pooled and capped (500 droplets, 900 splats, 14 marks per body part). Textures are drawn in code on a worker thread, no image files.
+  - Zombie meshes are on render layer 2 (`Gore.BODY_LAYER`) so floor blood doesn't paint them and body blood only paints them. Anything new that should get floor blood must stay on layer 1.
+- New checks: a shot leaves a hole, three more in the same spot widen it (0.06 -> 0.15 m) without adding holes, spatter lands. All checks pass; 24 zombies about 3.1 ms per physics frame.
+
+## 2026-12-20: Zombie walk and impact jolt (third playtest)
+
+- **Real walking legs.** Measured before: feet lifted 3 cm, knees bent 2-5 degrees, hips dead level, about four tiny strides a second, and the planted foot slid forward under the body, so they glided. Now each leg's hip and knee follow its foot target through two-bone IK (`_leg_ik` in `zombie_body.gd`), a full stride takes about a second at a shamble (`STRIDE_TIME_*`), each foot lands a quarter-stride ahead and stays planted while the body passes over it, and the hips dip at double support (`HIP_BOB`). Walking now: swing knee up to ~55 degrees, stance knee near straight, feet clear 11 cm, hips move 1 cm. Self-balancing is unchanged (root anchor force plus catch steps).
+- Fixed a sign error in leg targets: on the legs a positive spring target flexes the hip forward and a negative one bends the knee. The get-up pose and the knee buckle were bending the wrong way before.
+- **Arms toned down:** the step bob is 0.05 rad (was 0.2) and swings each arm with the opposite leg; drift and elbow flex are smaller and slower.
+- **Impact jolt:** a hit gives the torso (at the hit point), pelvis, head and any limb hit an instant shove along the shot (`JOLT_*`). A pistol chest hit snaps the torso about 9 degrees in 50 ms and the head back 10-20 cm, then the muscles pull it upright within about half a second.
+
+## 2026-12-20: Knee buckle on hits, natural crawl, no folding corpses (fourth playtest)
+
+- **Hits buckle the legs through the IK.** Each leg has its own buckle (`_leg_buckle`). A leg hit buckles that leg hard (and the other a little), a body hit buckles both. The hips sink toward the buckled side and that knee folds forward, then it holds briefly and recovers (`BUCKLE_*`). The leg IK now solves for where the hips are meant to be rather than where they are, so the legs lead the drop instead of propping the body up. Measured: a pistol thigh hit drops the hips 15 cm with the knees at 70-80 degrees by a quarter second, back up within a second; a chest hit sags 8 cm.
+- **Crawl:** the arms are now posed by the crawl cycle: one swings out ahead past the head (elbow straightening), plants and hauls back under the shoulder (elbow bending) while the other reaches (`CRAWL_FLEX_*`, `CRAWL_ELBOW_*`, `_crawl_arm_target`). The shoulder limit was too small for an arm to reach past the head when lying face down, which is why the arms ended up under the body and at its sides. Broken legs drag limp (`CRAWL_LEG_TONE`). About 0.5 m/s in the open.
+- **Anatomical joint limits** (`JOINT_RANGE`): knees and elbows bend one way only, hips barely extend backward, and spine, neck and twists are tighter. Before, every axis had the same limit both ways, so limp and dead bodies could fold in half backwards.
+- Blood pools only start once a body is lying on the floor, so they form under it.
+
+## 2026-12-20: Legs bend the right way, legs give out, plugin injury reactions (fifth playtest)
+
+- **The legs were mirrored.** Locking each leg joint at a fixed angle and photographing it showed that a negative thigh target swings the knee forward and a positive shin target bends the knee the natural way. The fourth-playtest "sign fix" had them backwards: the knees bent backward when they bent at all, and the joint limits only allowed a backward knee and a 20-degree forward hip. That was the squat-like hip hinge on hits. Now `HIP_FLEX_SIGN` and `KNEE_SIGN` in `zombie_body.gd` hold the measured directions, and the walk IK, buckle, get-up and crawl all use them; `JOINT_RANGE` lets hips flex 115 degrees and knees bend 140 degrees, forward only. Walking knees now sit 8-25 cm ahead of the hip-ankle line (they were up to 17 cm behind). New check: the knees never bend backward while walking.
+- **Repeated leg shots take its legs out.** Each leg keeps trauma from hits (`LEG_TRAUMA_*`); past `LEG_GIVE_OUT` its legs give way: they go slack for a moment, it pitches forward, and the bracing hands catch it on the floor. Then it gets up physically, onto hands and knees, kneels up and stays there a beat (`KNEEL_HOLD`), then stands. Each get-up stage moves on only when the body has really got there (hands, knees or feet on the floor, hips high enough, trunk upright), and it slumps back and tries again if it stalls. One more shot to the same leg breaks it, and with one broken leg it goes down, struggles on its arms, then crawls.
+- **Crawl:** the hands alternate. One reaches out ahead, lifted clear of the floor, and plants; the body is pulled up to it while the other reaches. The good leg pushes a little; a broken one drags limp.
+- **The Active Ragdoll plugin update is in** (`addons/active_ragdoll`, from the Desktop copy): Subject now has injury reactions (pain, reaching for the wound, guard, brace, twitch, writhe, recoil, staged recovery, impaled) and wounds remember which body part they're on. ZombieBody runs its own loop, so it drives these through its own muscles:
+  - **Pain** (the plugin's pain per wound kind x energy, `PAIN_PER_HIT`) rises on each hit and fades; the hand on the wound lets go when it fades instead of after a fixed time.
+  - **Guard:** while one hand holds a wound, the other comes across in front of it.
+  - **Brace:** when it's going over, the free hands reach ahead along the fall for the floor and push back up (capped at the plugin's `BRACE_FORCE_MAX`).
+  - **Reel:** every hit adds a push on the chest and head along the shot that fades over a few frames, on top of the instant jolt.
+  - **Writhe** while knocked down and in pain; **twitch:** a head-shot body spasms for a couple of seconds after it dies.
+  - The plugin's own `_buckle` dict clashed with ZombieBody's, which is now `_sag`.
+- **Smoother motion:** body parts are drawn interpolated between physics steps (`ZombieRig.capture`, using `Engine.get_physics_interpolation_fraction()`), and joint targets ease toward their new value (`TARGET_EASE`) so the muscles don't snap.
+- All checks pass; 24 zombies about 4.0 ms per physics frame.
+
 ## 2026-12-20: Wonder weapons, acid cone spray, left-hand reload
 
 - **Wonder weapons scale with rounds:** new `WeaponDef.round_damage_scaling`. At 1.0 the damage follows the zombies' health multiplier (`Combat.weapon_damage()`), so the Meat Slinger and Acid Spitter stay as strong at round 30 as at round 1. Meatball centre: 150 at round 1, 627 at round 10, 1626 at round 20. Acid pellet: 8, 33, 87. The pistol stays fixed at 40.
