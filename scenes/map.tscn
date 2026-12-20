@@ -6,12 +6,19 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/ammo_hud.tscn" id="3_ammo_hud"]
 [ext_resource type="PackedScene" path="res://scenes/ui/damage_overlay.tscn" id="4_damage_overlay"]
 [ext_resource type="PackedScene" path="res://scenes/world_lighting.tscn" id="5_lighting"]
-[ext_resource type="Texture2D" path="res://resources/materials/grime_noise.tres" id="6_grime"]
-[ext_resource type="Texture2D" path="res://resources/materials/wet_roughness.tres" id="7_wet"]
 [ext_resource type="Script" path="res://scripts/combat/player_regen.gd" id="7_regen"]
 [ext_resource type="Script" path="res://scripts/combat/points.gd" id="8_points"]
 [ext_resource type="PackedScene" path="res://scenes/ui/points_hud.tscn" id="9_points_hud"]
 [ext_resource type="PackedScene" path="res://scenes/props/mystery_box.tscn" id="10_mystery_box"]
+[ext_resource type="Material" path="res://resources/materials/asphalt.tres" id="m0_asphalt"]
+[ext_resource type="Material" path="res://resources/materials/painted_concrete.tres" id="m1_painted_concrete"]
+[ext_resource type="Material" path="res://resources/materials/concrete_block.tres" id="m2_concrete_block"]
+[ext_resource type="Material" path="res://resources/materials/dark_planks.tres" id="m3_dark_planks"]
+[ext_resource type="Material" path="res://resources/materials/casino_carpet.tres" id="m4_casino_carpet"]
+[ext_resource type="PackedScene" path="res://scenes/props/slot_machine.tscn" id="p_slot"]
+[ext_resource type="PackedScene" path="res://scenes/props/blackjack_table.tscn" id="p_table"]
+[ext_resource type="PackedScene" path="res://scenes/props/bar_stool.tscn" id="p_stool"]
+[ext_resource type="PackedScene" path="res://scenes/props/neon_sign.tscn" id="p_sign"]
 
 [sub_resource type="NavigationMesh" id="NavMesh_1"]
 cell_size = 0.1
@@ -19,48 +26,6 @@ cell_height = 0.1
 agent_height = 1.8
 agent_radius = 0.35
 agent_max_climb = 0.3
-
-[sub_resource type="StandardMaterial3D" id="Mat_ground"]
-albedo_color = Color(0.32, 0.36, 0.3, 1)
-albedo_texture = ExtResource("6_grime")
-roughness = 1.0
-roughness_texture = ExtResource("7_wet")
-metallic_specular = 0.6
-uv1_scale = Vector3(0.18, 0.18, 0.18)
-uv1_triplanar = true
-uv1_world_triplanar = true
-
-[sub_resource type="StandardMaterial3D" id="Mat_wall"]
-albedo_color = Color(0.72, 0.72, 0.7, 1)
-albedo_texture = ExtResource("6_grime")
-roughness = 0.85
-uv1_scale = Vector3(0.45, 0.45, 0.45)
-uv1_triplanar = true
-uv1_world_triplanar = true
-
-[sub_resource type="StandardMaterial3D" id="Mat_boundary"]
-albedo_color = Color(0.45, 0.42, 0.4, 1)
-albedo_texture = ExtResource("6_grime")
-roughness = 0.9
-uv1_scale = Vector3(0.3, 0.3, 0.3)
-uv1_triplanar = true
-uv1_world_triplanar = true
-
-[sub_resource type="StandardMaterial3D" id="Mat_cover"]
-albedo_color = Color(0.78, 0.5, 0.22, 1)
-albedo_texture = ExtResource("6_grime")
-roughness = 0.75
-uv1_scale = Vector3(0.6, 0.6, 0.6)
-uv1_triplanar = true
-uv1_world_triplanar = true
-
-[sub_resource type="StandardMaterial3D" id="Mat_interior"]
-albedo_color = Color(0.5, 0.46, 0.42, 1)
-albedo_texture = ExtResource("6_grime")
-roughness = 0.6
-uv1_scale = Vector3(0.5, 0.5, 0.5)
-uv1_triplanar = true
-uv1_world_triplanar = true
 
 [node name="Map" type="Node3D"]
 script = ExtResource("0_map")
@@ -74,61 +39,61 @@ use_collision = true
 [node name="Ground" type="CSGBox3D" parent="NavigationRegion3D/Geometry"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
 size = Vector3(48, 1, 48)
-material = SubResource("Mat_ground")
+material = ExtResource("m0_asphalt")
 
 [node name="InteriorFloor" type="CSGBox3D" parent="NavigationRegion3D/Geometry"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.01, 0)
 size = Vector3(20, 0.02, 10)
-material = SubResource("Mat_interior")
+material = ExtResource("m4_casino_carpet")
 
 [node name="Boundary" type="CSGCombiner3D" parent="NavigationRegion3D/Geometry"]
 
 [node name="North" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Boundary"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -24.25)
 size = Vector3(49, 4, 0.5)
-material = SubResource("Mat_boundary")
+material = ExtResource("m2_concrete_block")
 
 [node name="South" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Boundary"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 24.25)
 size = Vector3(49, 4, 0.5)
-material = SubResource("Mat_boundary")
+material = ExtResource("m2_concrete_block")
 
 [node name="West" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Boundary"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24.25, 2, 0)
 size = Vector3(0.5, 4, 48)
-material = SubResource("Mat_boundary")
+material = ExtResource("m2_concrete_block")
 
 [node name="East" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Boundary"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24.25, 2, 0)
 size = Vector3(0.5, 4, 48)
-material = SubResource("Mat_boundary")
+material = ExtResource("m2_concrete_block")
 
 [node name="Building" type="CSGCombiner3D" parent="NavigationRegion3D/Geometry"]
 
 [node name="WallNorth" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Building"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 1.5, -5)
 size = Vector3(20.3, 3, 0.3)
-material = SubResource("Mat_wall")
+material = ExtResource("m1_painted_concrete")
 
 [node name="WallSouth" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Building"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 1.5, 5)
 size = Vector3(20.3, 3, 0.3)
-material = SubResource("Mat_wall")
+material = ExtResource("m1_painted_concrete")
 
 [node name="WallWest" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Building"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 1.5, 0)
 size = Vector3(0.3, 3, 10.3)
-material = SubResource("Mat_wall")
+material = ExtResource("m1_painted_concrete")
 
 [node name="WallEast" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Building"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 1.5, 0)
 size = Vector3(0.3, 3, 10.3)
-material = SubResource("Mat_wall")
+material = ExtResource("m1_painted_concrete")
 
 [node name="WallDivider" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Building"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 1.5, 0)
 size = Vector3(0.3, 3, 10)
-material = SubResource("Mat_wall")
+material = ExtResource("m1_painted_concrete")
 
 [node name="DoorStartNorth" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Building"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 1.1, -5)
@@ -175,84 +140,84 @@ size = Vector3(2, 1, 1)
 [node name="StartTable" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Cover"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0.45, -2)
 size = Vector3(1, 0.9, 2.4)
-material = SubResource("Mat_cover")
+material = ExtResource("m3_dark_planks")
 
 [node name="BackShelf" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Cover"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 1, 0)
 size = Vector3(3, 2, 0.6)
-material = SubResource("Mat_cover")
+material = ExtResource("m3_dark_planks")
 
 [node name="BackCrate" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Cover"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.5, 0.5, -3.5)
 size = Vector3(1, 1, 1)
-material = SubResource("Mat_cover")
+material = ExtResource("m3_dark_planks")
 
 [node name="LowWallNW" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Cover"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 0.5, -12)
 size = Vector3(8, 1, 0.5)
-material = SubResource("Mat_cover")
+material = ExtResource("m3_dark_planks")
 
 [node name="WallSW" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Cover"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 1.5, 13)
 size = Vector3(10, 3, 0.5)
-material = SubResource("Mat_wall")
+material = ExtResource("m1_painted_concrete")
 
 [node name="LowWallNE" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Cover"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0.5, -13)
 size = Vector3(6, 1, 0.5)
-material = SubResource("Mat_cover")
+material = ExtResource("m3_dark_planks")
 
 [node name="CrateA" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Cover"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 0.75, -6)
 size = Vector3(1.5, 1.5, 1.5)
-material = SubResource("Mat_cover")
+material = ExtResource("m3_dark_planks")
 
 [node name="CrateB" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Cover"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, -14)
 size = Vector3(1.5, 1.5, 1.5)
-material = SubResource("Mat_cover")
+material = ExtResource("m3_dark_planks")
 
 [node name="CrateC" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Cover"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.75, 14)
 size = Vector3(1.5, 1.5, 1.5)
-material = SubResource("Mat_cover")
+material = ExtResource("m3_dark_planks")
 
 [node name="CrateD" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Cover"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.75, 10)
 size = Vector3(1.5, 1.5, 1.5)
-material = SubResource("Mat_cover")
+material = ExtResource("m3_dark_planks")
 
 [node name="PillarN" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Cover"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 1.5, -5)
 size = Vector3(1, 3, 1)
-material = SubResource("Mat_wall")
+material = ExtResource("m1_painted_concrete")
 
 [node name="PillarS" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Cover"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 1.5, 5)
 size = Vector3(1, 3, 1)
-material = SubResource("Mat_wall")
+material = ExtResource("m1_painted_concrete")
 
 [node name="EastFence" type="CSGCombiner3D" parent="NavigationRegion3D/Geometry"]
 
 [node name="Fence1" type="CSGBox3D" parent="NavigationRegion3D/Geometry/EastFence"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 19, 1.5, -19)
 size = Vector3(0.4, 3, 10)
-material = SubResource("Mat_boundary")
+material = ExtResource("m2_concrete_block")
 
 [node name="Fence2" type="CSGBox3D" parent="NavigationRegion3D/Geometry/EastFence"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 19, 1.5, -6)
 size = Vector3(0.4, 3, 8)
-material = SubResource("Mat_boundary")
+material = ExtResource("m2_concrete_block")
 
 [node name="Fence3" type="CSGBox3D" parent="NavigationRegion3D/Geometry/EastFence"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 19, 1.5, 6)
 size = Vector3(0.4, 3, 8)
-material = SubResource("Mat_boundary")
+material = ExtResource("m2_concrete_block")
 
 [node name="Fence4" type="CSGBox3D" parent="NavigationRegion3D/Geometry/EastFence"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 19, 1.5, 19)
 size = Vector3(0.4, 3, 10)
-material = SubResource("Mat_boundary")
+material = ExtResource("m2_concrete_block")
 
 [node name="MysteryBox" parent="NavigationRegion3D" instance=ExtResource("10_mystery_box")]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -5.2, 0, 3.95)
@@ -304,3 +269,44 @@ script = ExtResource("7_regen")
 script = ExtResource("8_points")
 
 [node name="PointsHud" parent="." instance=ExtResource("9_points_hud")]
+
+[node name="Props" type="Node3D" parent="NavigationRegion3D"]
+
+[node name="SlotNorth0" parent="NavigationRegion3D/Props" instance=ExtResource("p_slot")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, -4.5)
+
+[node name="SlotNorth1" parent="NavigationRegion3D/Props" instance=ExtResource("p_slot")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.8, 0, -4.5)
+
+[node name="SlotNorth2" parent="NavigationRegion3D/Props" instance=ExtResource("p_slot")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.6, 0, -4.5)
+
+[node name="SlotNorth3" parent="NavigationRegion3D/Props" instance=ExtResource("p_slot")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.4, 0, -4.5)
+
+[node name="SlotNorth4" parent="NavigationRegion3D/Props" instance=ExtResource("p_slot")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.2, 0, -4.5)
+
+[node name="SlotSouth0" parent="NavigationRegion3D/Props" instance=ExtResource("p_slot")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 10, 0, 4.5)
+
+[node name="SlotSouth1" parent="NavigationRegion3D/Props" instance=ExtResource("p_slot")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 10.8, 0, 4.5)
+
+[node name="SlotToppled" parent="NavigationRegion3D/Props" instance=ExtResource("p_slot")]
+transform = Transform3D(0.34202, -0.939693, 0, 0, 0, 1, -0.939693, -0.34202, 0, 9.8, 0.3, 2.2)
+
+[node name="BlackjackTable" parent="NavigationRegion3D/Props" instance=ExtResource("p_table")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0.5, 0, 4.3)
+
+[node name="StoolA" parent="NavigationRegion3D/Props" instance=ExtResource("p_stool")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2.9)
+
+[node name="StoolB" parent="NavigationRegion3D/Props" instance=ExtResource("p_stool")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.25, 0, 2.75)
+
+[node name="StoolToppled" parent="NavigationRegion3D/Props" instance=ExtResource("p_stool")]
+transform = Transform3D(0, -0.906308, 0.422618, 1, 0, 0, 0, 0.422618, 0.906308, -0.7, 0.2, 2.3)
+
+[node name="NeonSign" parent="NavigationRegion3D/Props" instance=ExtResource("p_sign")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 7.5, 2.3, -5.45)

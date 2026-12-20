@@ -1,0 +1,20 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/grimy_pbr.gdshader" id="1_s"]
+[ext_resource type="Texture2D" path="res://assets/textures/casino_carpet/casino_carpet_diff_2k.jpg" id="2_a"]
+[ext_resource type="Texture2D" path="res://assets/textures/casino_carpet/casino_carpet_nor_gl_2k.jpg" id="3_n"]
+[ext_resource type="Texture2D" path="res://assets/textures/casino_carpet/casino_carpet_arm_2k.jpg" id="4_o"]
+[ext_resource type="Texture2D" path="res://resources/materials/grime_mask.tres" id="5_g"]
+
+[resource]
+shader = ExtResource("1_s")
+shader_parameter/albedo_tex = ExtResource("2_a")
+shader_parameter/normal_tex = ExtResource("3_n")
+shader_parameter/orm_tex = ExtResource("4_o")
+shader_parameter/grime_noise = ExtResource("5_g")
+shader_parameter/tile_size = 2.4
+shader_parameter/grime_amount = 0.55
+shader_parameter/floor_grime = 0.0
+shader_parameter/grime_scale = 6.0
+shader_parameter/normal_strength = 0.6
+shader_parameter/tint = Color(1.6, 0.95, 0.9, 1)

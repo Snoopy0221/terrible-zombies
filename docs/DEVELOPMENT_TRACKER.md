@@ -405,3 +405,27 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 ## 2026-12-20: Points balance
 
 - Hit points pay **once per shot** per zombie: a shotgun's pellets or the Acid Spitter's spray on one zombie are one +10, not one per pellet (`Config.points_hit_gap` 0.06 s; hits on a zombie closer together than that are one shot). Points per kill, before → after: Acid Spitter ~550 → ~130, Susie 86–390 → 60–200; pistol, MPL, AK-74u and Meat Slinger unchanged (50–300, more in later rounds as zombies take more hits, as in Black Ops 3).
+
+## 2026-12-20: Abandoned casino: PBR materials and props
+
+- **Materials** (`resources/materials/*.tres`) on one shader, `shaders/grimy_pbr.gdshader`:
+  - World-space triplanar albedo, normal and ORM maps, so CSG boxes of any size get the texture at real scale with no stretching.
+  - World-space grime on top that never repeats, heavier low on the walls.
+  - Optional wet puddles on upward faces.
+- **Surfaces:**
+  - Parking lot: wet asphalt.
+  - Outer walls: concrete block.
+  - Building walls and pillars: cracked painted plaster.
+  - Cover: dark weathered planks.
+  - Building floor: a loud 90s casino carpet (burgundy, gold lattice, teal and violet), generated tileable by `tools/make_casino_carpet.py`.
+  - The four photo sets are CC0 from Poly Haven, 2K, stored through Git LFS (`assets/textures/`, credits in `assets/textures/CREDITS.md`).
+- **Props**, modelled in Blender (`assets/models/casino/`, scenes in `scenes/props/` with box collision on the world layer). All sit under `NavigationRegion3D/Props`, so the runtime navmesh bake goes around them:
+  - Slot machine: red lacquer cabinet, chrome trim, lit sign box, grimy reel window showing 7s, BARs and cherries, lever.
+  - Blackjack table: felt with betting circles, padded rail, chip tray, scattered chips.
+  - Bar stool.
+  - Neon CASINO sign with a dead S, and a pink light that sputters (`flicker_lamp`).
+- **Placed:**
+  - Back room: a row of five slots, two more opposite, and one toppled on its back.
+  - Start room: the blackjack table and stools, one knocked over.
+  - Outside: the sign on the building's north wall.
+- **Checks:** chase test still 10/10 in both rooms; `zombie_ragdoll_check` and `crawl_snag_check` pass; the windowed frame with 24 zombies is about 8.7 ms.

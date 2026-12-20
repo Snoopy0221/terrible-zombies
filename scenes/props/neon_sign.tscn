@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/casino/neon_sign.glb" id="1_model"]
+
+[node name="NeonSign" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="Glow" type="OmniLight3D" parent="." groups=["flicker_lamp"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.7)
+light_color = Color(1, 0.2, 0.55, 1)
+light_energy = 3.0
+light_volumetric_fog_energy = 2.5
+shadow_enabled = true
+omni_range = 7.0
+omni_attenuation = 1.2
