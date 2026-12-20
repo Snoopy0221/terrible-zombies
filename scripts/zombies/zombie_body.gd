@@ -209,6 +209,19 @@ const CRAWL_REACH := 0.5      ## how far ahead of the shoulder a hand plants, m
 const CRAWL_PRONE := 1.45      ## torso pitch when crawling (90 deg = flat), radians
 const CRAWL_HEAD_UP := 0.8     ## neck and head lift so it looks where it's going
 const CRAWL_LIFT := 0.28 ## share of its weight the arms take off the floor
+# No arms and no legs to stand on: it squirms along like an inchworm. Hips
+# hitch up and draw forward while the chest holds the floor, then the chest
+# heaves up and lunges while the hips hold, with a side-to-side writhe.
+const SQUIRM_PERIOD := 1.1      ## s per hitch-and-lunge
+const SQUIRM_SPEED := 0.75      ## m/s it stops shoving at
+const SQUIRM_LIFT := 0.75       ## share of its weight the heaving half lifts off the floor
+const SQUIRM_TWIST := 22.0      ## writhe torque, N·m
+const SQUIRM_TURN := 30.0       ## yaw torque per radian it's off its line, N·m
+const SQUIRM_ACCEL_MAX := 14.0  ## shove along at the peak of a heave, m/s² (beats floor friction)
+const SQUIRM_ARCH := 0.9         ## spine bend at the peak of a heave, radians
+const SQUIRM_SPINE_TONE := 2.5   ## spine muscle boost while heaving
+const SQUIRM_HIPS := ["pelvis", "thigh_l", "thigh_r", "shin_l", "shin_r", "foot_l", "foot_r"]
+const SQUIRM_CHEST := ["torso", "neck", "head"]
 const CRAWL_PULL_MAX := 1100.0 ## strongest pull on the trunk, N (it drags its legs)
 # Crawl arm pose, as shoulder flexion (0 = hanging along the body, PI/2 = straight
 # out from the chest, PI = past the head): reach out ahead, plant, pull back under.
@@ -247,6 +260,10 @@ const RUN_ELBOW := 1.1          ## elbow bend while pumping
 ## How much it's running, 0 (walking) to 1, eased so it doesn't snap.
 var _run := 0.0
 var _swing_prev := {}   ## side -> last frame's swing goal, for its velocity
+
+var _squirm_t := 0.0
+## -1..1 while squirming: + arches the back (chest up), - pikes (hips up).
+var _squirm_arch := 0.0
 
 ## Set by Zombie before the body enters the tree.
 var rig: ZombieRig
@@ -635,7 +652,7 @@ func _drive_muscles(tone: float, limp := false) -> void:
 		if limp:
 			t = 0.0
 		if _crawling:
-			t *= 0.5
+			t *= 0.5 if _squirm_arch == 0.0 else 0.1   # squirming: let the spine bend the trunk
 		_spring(_anchor_joints[nm], UPRIGHT[nm], t, Vector3.ZERO)
 
 	var speed := Vector2(desired_vel.x, desired_vel.z).length()
@@ -711,8 +728,11 @@ func _drive_muscles(tone: float, limp := false) -> void:
 			_:
 				if nm != "torso":
 					t *= 1.0 - (1.0 - HIT_SLACK) * trunk_slack
+				if _crawling and nm == "torso" and _squirm_arch != 0.0:
+					target = Vector3(-SQUIRM_ARCH * _squirm_arch, 0.0, 0.0)
+					t *= SQUIRM_SPINE_TONE
 				if _crawling and (nm == "neck" or nm == "head"):
-					target = Vector3(-CRAWL_HEAD_UP * (0.6 if nm == "neck" else 0.4), 0.0, 0.0)
+					target = Vector3(-CRAWL_HEAD_UP * (0.6 if nm == "neck" else 0.4) * (1.0 + maxf(_squirm_arch, 0.0)), 0.0, 0.0)
 				elif (nm == "neck" or nm == "head") and not _crawling and _getup_t < 0.0:
 					# How this zombie carries its head (ZombieGaitStyle).
 					var share := 0.6 if nm == "neck" else 0.4
@@ -1121,6 +1141,7 @@ func _tick_crawl(delta: float, tone: float) -> void:
 	var g = _ground_under(torso.global_position)
 	var ground_y: float = (g as Vector3).y if g != null else torso.global_position.y - 0.2
 	var dir := travel_dir if travel_dir != Vector3.ZERO else -Basis(Vector3.UP, heading).z
+	_squirm_arch = 0.0   # set again by _squirm() if it's squirming this frame
 	if _struggle_t > 0.0:
 		_tick_struggle(tone, ground_y, dir)
 		return
@@ -1176,6 +1197,9 @@ func _tick_crawl(delta: float, tone: float) -> void:
 				pulling += 1
 	if not moving:
 		return
+	if arms == 0:
+		_squirm(delta, tone, dir)
+		return
 	# Haul the trunk toward the planted hand(s); surging while a hand pulls.
 	var v := torso.linear_velocity
 	v.y = 0.0
@@ -1186,6 +1210,42 @@ func _tick_crawl(delta: float, tone: float) -> void:
 	var lift := CRAWL_LIFT * (1.0 if pulling > 0 else 0.4)   # its arms hold its chest up
 	torso.apply_central_force(dir * push * 0.7 + Vector3.UP * _mass_total * _g() * lift * tone)
 	pelvis_b.apply_central_force(dir * push * 0.3)
+
+
+## No arms to pull with: the inchworm squirm (see SQUIRM_*).
+func _squirm(delta: float, tone: float, dir: Vector3) -> void:
+	var torso: RigidBody3D = bodies["torso"]
+	var pelvis_b: RigidBody3D = bodies["pelvis"]
+	_squirm_t += delta
+	var ph := fposmod(_squirm_t / SQUIRM_PERIOD, 1.0)
+	var w := absf(sin(ph * TAU))   # 0 at the turnovers, 1 mid-push
+	var hips_turn := ph < 0.5
+	_squirm_arch = (-w if hips_turn else w)
+	var heaving: Array = SQUIRM_HIPS if hips_turn else SQUIRM_CHEST
+	# The heaving half comes up off the floor; the whole body is shoved along,
+	# each part by its own mass, so only the half still down drags.
+	# A steady shove through each heave; it just stops pushing once it's going
+	# faster than SQUIRM_SPEED (the heaves make its speed jumpy, so no finer
+	# speed control than that).
+	var speed := (pelvis_b.linear_velocity + torso.linear_velocity).dot(dir) * 0.5
+	var a := SQUIRM_ACCEL_MAX * w if speed < SQUIRM_SPEED else 0.0
+	for nm: String in bodies:
+		if severed.has(nm):
+			continue
+		var b: RigidBody3D = bodies[nm]
+		var f := dir * a
+		if nm in heaving:
+			f += Vector3.UP * _g() * SQUIRM_LIFT * w
+		b.apply_central_force(f * b.mass * tone)
+	# Writhe side to side, and swing the body round onto its line.
+	var body_axis := torso.global_position - pelvis_b.global_position
+	body_axis.y = 0.0
+	var off := 0.0
+	if body_axis.length() > 0.05:
+		off = clampf(body_axis.normalized().cross(dir).y, -1.0, 1.0)
+	var yaw := Vector3.UP * (sin(ph * TAU) * SQUIRM_TWIST + asin(off) * SQUIRM_TURN) * tone
+	torso.apply_torque(yaw)
+	pelvis_b.apply_torque(-yaw * 0.5)
 
 
 func _drive_hand(hand: RigidBody3D, target: Vector3, tone: float) -> void:
