@@ -41,6 +41,7 @@ var _reserves: Array[int] = []
 var _views: Array[GunView] = []      # per gun; null = the built-in pistol
 var _switch_left := 0.0              # seconds until the new gun can fire; 0 = not switching
 var _switch_from := 0                # gun shown while the old one dips out
+var _bloom := 0.0                     # 0..1, extra spread built up by holding an automatic gun
 
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera3D
@@ -225,9 +226,15 @@ func _update_weapons(delta: float) -> void:
 					start_reload()  # last round: reload straight away if there's spare ammo
 			else:
 				start_reload()  # dry fire
+	var spraying := weapon != null and weapon.automatic and Input.is_action_pressed("fire") \
+			and ammo_in_magazine > 0 and not is_reloading() and not is_switching()
+	var bloom_time := maxf(weapon.bloom_time, 0.05) if weapon != null else 0.5
+	_bloom = move_toward(_bloom, 1.0 if spraying else 0.0, delta / bloom_time)
 	if view != null:
 		view.on_trigger(Input.is_action_pressed("fire") and ammo_in_magazine > 0
 				and not is_reloading() and not is_switching())
+	if view != null:
+		view.spread_now = _current_spread(weapon)
 	if melee_weapon and _melee_cooldown <= 0.0 and Input.is_action_just_pressed("melee"):
 		_melee_cooldown = 1.0 / melee_weapon.fire_rate
 		cancel_reload()  # the slash interrupts a reload; press R again after
@@ -238,7 +245,8 @@ func _update_weapons(delta: float) -> void:
 ## One shot of the current gun: a hitscan ray, or a projectile from the muzzle.
 ## Call after taking the round from the magazine and before _emit_ammo().
 func _shoot(weapon: WeaponDef, origin: Vector3, forward: Vector3) -> void:
-	var spread_scale := lerpf(1.0, weapon.ads_spread_multiplier, _ads)
+	var base := maxf(weapon.spread_degrees, 0.001)
+	var spread_scale := _current_spread(weapon) / base  # fire_ray scales spread_degrees by this
 	var target_point := _aim_point(origin, forward, weapon.max_range)
 	var view := _current_view()
 	if weapon.projectile_speed > 0.0:
@@ -275,6 +283,10 @@ func _launch_projectile(weapon: WeaponDef, origin: Vector3, forward: Vector3,
 	if not get_world_3d().direct_space_state.intersect_ray(wall_query).is_empty():
 		from = origin
 	var dir := target_point - from
+	# Aim above the target by the drop over the flight time, so the arc lands on the crosshair.
+	if weapon.projectile_speed > 0.0:
+		var t := dir.length() / weapon.projectile_speed
+		dir += Vector3.UP * (0.5 * weapon.projectile_gravity * t * t)
 	dir = dir.normalized() if dir.length_squared() > 0.0001 else forward
 	dir = _spread(dir, weapon.spread_degrees * spread_scale)
 	var parent: Node = get_tree().current_scene
@@ -570,3 +582,11 @@ func _on_died() -> void:
 	# Placeholder game over until the HUD in P6: restart after a moment.
 	await get_tree().create_timer(2.0).timeout
 	get_tree().reload_current_scene()
+
+
+## Spread in degrees right now: hip or aimed, plus bloom from holding the trigger.
+func _current_spread(weapon: WeaponDef) -> float:
+	if weapon == null:
+		return 0.0
+	var spread := weapon.spread_degrees + weapon.bloom_spread_degrees * _bloom
+	return spread * lerpf(1.0, weapon.ads_spread_multiplier, _ads)

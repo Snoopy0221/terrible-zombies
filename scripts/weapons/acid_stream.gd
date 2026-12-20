@@ -61,10 +61,20 @@ const DRIP_LIFETIME := 0.7
 const DRIP_SIZE := 0.007
 const DRIP_TIME := 0.35            ## nozzle drips this long after release
 const GRAVITY := 9.8
+## Cone spray: a messy fan of droplets around the main jet, as wide as the gun's current spread.
+const SPRAY_AMOUNT := 140
+const SPRAY_LIFETIME := 0.55
+const SPRAY_SIZE := 0.015
+const SPRAY_SPEED := Vector2(9.0, 15.0)
+const SPRAY_EMIT_RADIUS := 0.03
+const SPRAY_MIN_CONE := 4.0          ## degrees, even with no spread
+const SPRAY_CONE_SCALE := 1.15       ## visual cone / gameplay spread
+## Puddles land scattered across the cone, not just at the aim point.
+const PUDDLE_SCATTER := 0.8          ## fraction of the cone radius at the target
 
 # ---------------------------------------------------------------- puddles
-const PUDDLE_INTERVAL := 0.25
-const PUDDLE_MAX := 12
+const PUDDLE_INTERVAL := 0.12
+const PUDDLE_MAX := 20
 const PUDDLE_LIFETIME := 4.0
 const PUDDLE_RADIUS := Vector2(0.12, 0.22)
 const PUDDLE_ALPHA := 0.85
@@ -82,6 +92,8 @@ var _light: OmniLight3D
 var _splash: CPUParticles3D
 var _vapor: CPUParticles3D
 var _drips: CPUParticles3D
+var _spray: CPUParticles3D
+var _cone := 0.0           # current spread, degrees
 
 var _held := false
 var _live := false         # stream exists (firing or fading after release)
@@ -200,6 +212,20 @@ func _ready() -> void:
 	_drips.initial_velocity_max = 0.3
 	_drips.gravity = Vector3(0.0, -GRAVITY, 0.0)
 
+	_spray = _make_particles("Spray", SPRAY_AMOUNT, SPRAY_LIFETIME,
+			_drop_mesh(SPRAY_SIZE, SPRAY_SIZE * 3.0, ACID_COLOR))
+	_spray.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	_spray.emission_sphere_radius = SPRAY_EMIT_RADIUS
+	_spray.direction = Vector3.FORWARD
+	_spray.spread = SPRAY_MIN_CONE
+	_spray.initial_velocity_min = SPRAY_SPEED.x
+	_spray.initial_velocity_max = SPRAY_SPEED.y
+	_spray.gravity = Vector3(0.0, -GRAVITY, 0.0)
+	_spray.scale_amount_min = 0.6
+	_spray.scale_amount_max = 1.6
+	_spray.particle_flag_align_y = true
+	_spray.color_ramp = _fade_ramp(Color(ACID_COLOR.r, ACID_COLOR.g, ACID_COLOR.b, 1.0))
+
 
 func setup(muzzle: Node3D) -> void:
 	_muzzle = muzzle
@@ -207,6 +233,11 @@ func setup(muzzle: Node3D) -> void:
 
 func set_trigger(held: bool) -> void:
 	_held = held
+
+
+## The gun's current spread in degrees (widens as the bloom builds).
+func set_cone(degrees: float) -> void:
+	_cone = degrees
 
 
 ## One shot arrived (physics frame): find the surface for the splash and puddles.
@@ -247,6 +278,9 @@ func shot(target_point: Vector3, rate: float) -> void:
 		_target = impact
 	if has_puddle and _puddle_cooldown <= 0.0:
 		_puddle_cooldown = PUDDLE_INTERVAL
+		var radius := span.length() * tan(deg_to_rad(_cone)) * PUDDLE_SCATTER
+		var flat := Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0)).limit_length(1.0)
+		puddle_at += flat * radius
 		_spawn_puddle(puddle_at, puddle_normal)
 
 
@@ -277,6 +311,11 @@ func update(delta: float, gun_forward: Vector3) -> void:
 		_vapor.global_position = _target
 	var muzzle_pos := _muzzle_position()
 	_drips.global_position = muzzle_pos
+	_set_emitting(_spray, firing)
+	if firing:
+		var aim_dir := (_target - muzzle_pos).normalized() if (_target - muzzle_pos).length_squared() > 0.01 else gun_forward
+		_spray.global_transform = Transform3D(Basis.looking_at(aim_dir, Vector3.UP if absf(aim_dir.y) < 0.99 else Vector3.FORWARD), muzzle_pos)
+		_spray.spread = maxf(_cone * SPRAY_CONE_SCALE, SPRAY_MIN_CONE)
 	_set_emitting(_drips, _drip_left > 0.0)
 
 	_light.visible = _live
@@ -295,6 +334,7 @@ func stop_now() -> void:
 	_drip_left = 0.0
 	_set_emitting(_splash, false)
 	_set_emitting(_vapor, false)
+	_set_emitting(_spray, false)
 	_set_emitting(_drips, false)
 	_light.visible = false
 	if _mesh.get_surface_count() > 0:

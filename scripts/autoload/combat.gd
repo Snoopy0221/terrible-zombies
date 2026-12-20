@@ -88,12 +88,21 @@ func melee(attacker: Node3D, origin: Vector3, forward: Vector3, weapon: WeaponDe
 	return true
 
 
+## Damage for this round: wonder weapons (round_damage_scaling > 0) grow with
+## the zombies' health multiplier so they stay strong in high rounds.
+func weapon_damage(weapon: WeaponDef) -> float:
+	if weapon.round_damage_scaling <= 0.0:
+		return weapon.damage
+	var mult := Config.rounds.health_multiplier(maxi(RoundManager.round_number, 1))
+	return weapon.damage * lerpf(1.0, mult, weapon.round_damage_scaling)
+
+
 func _hit_collider(attacker: Node, collider: Object, point: Vector3, dir: Vector3,
 		weapon: WeaponDef) -> void:
 	var resolved := resolve(collider)
 	var target: Node = resolved[0]
 	if target != null:
-		apply_hit(target, Hit.new(attacker, weapon.hit_kind, weapon.damage, weapon.impulse,
+		apply_hit(target, Hit.new(attacker, weapon.hit_kind, weapon_damage(weapon), weapon.impulse,
 				point, dir, resolved[1]))
 	elif collider is RigidBody3D:
 		# Loose props just get shoved.

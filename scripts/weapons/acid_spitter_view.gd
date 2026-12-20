@@ -88,6 +88,13 @@ const NEW_CAPSULE_FRAME := 21.0    ## full capsule appears from below
 const FULL_LEVEL_FRAME := 19.0     ## acid level switches to full (capsule hidden)
 const LIFT_FRAME := 15.0           ## capsule fully lifted off the mounts (RELOAD_CAPSULE row)
 const LIFT_OFFSET := Vector3(0.05, 0.32, 0.02)
+## Left hand: carries the full capsule in from the lower left, lets go after the clunk.
+const HAND_RELEASE_FRAME := 33.0   ## clunk: the hand lets go
+const HAND_GONE_FRAME := 40.0      ## hand back out of view
+## Camera-space offsets (metres): fist beside the capsule, elbow off-screen lower left.
+const HAND_GRIP_OFFSET := Vector3(-0.015, -0.06, 0.015)   ## under the capsule, carrying it
+const HAND_ELBOW := Vector3(-0.2, -0.4, -0.12)     ## below the bottom-left edge of the view
+const HAND_OUT := Vector3(-0.18, -0.34, -0.22)     ## where the hand drops to after letting go
 ## Whole gun: [frame, offset (studs), rotation (deg)], already pivoting about the grip.
 const RELOAD_ROOT: Array = [
 	[0.0, Vector3(0.0, 0.0, 0.0), Vector3(0.0, 0.0, 0.0)],
@@ -115,8 +122,8 @@ const RELOAD_CAPSULE: Array = [
 	[11.0, Vector3(0.0, 0.03, 0.0), Vector3(1.0, 1.0, 1.0)],      # unlock: jumps loose
 	[12.0, Vector3(0.0, 0.0, 0.0), Vector3(1.0, 1.0, 1.0)],
 	[15.0, Vector3(0.05, 0.32, 0.02), Vector3(1.0, 1.0, 1.0)],    # lifted off the mounts
-	[21.0, Vector3(0.9, -1.1, 0.4), Vector3(1.0, 1.0, 1.0)],      # new one, low right
-	[26.0, Vector3(0.25, 0.42, 0.1), Vector3(1.0, 1.0, 1.0)],     # swung up over the gun
+	[21.0, Vector3(-1.4, -1.3, 0.5), Vector3(1.0, 1.0, 1.0)],     # new one, in the left hand, low left
+	[26.0, Vector3(-0.25, 0.42, 0.1), Vector3(1.0, 1.0, 1.0)],    # swung up over the gun
 	[29.0, Vector3(0.02, 0.3, 0.0), Vector3(1.0, 1.0, 1.0)],      # lined up over the mounts
 	[32.0, Vector3(0.0, 0.04, 0.0), Vector3(1.0, 1.0, 1.0)],      # lowered
 	[33.0, Vector3(0.0, -0.03, 0.0), Vector3(1.03, 0.94, 0.97)],  # CLUNK (squash)
@@ -152,9 +159,9 @@ const RELOAD_FLUID: Array = [
 ]
 
 # ---------------------------------------------------------------- spent capsule (metres, m/s)
-const THROW_SIDE := 1.7            ## toward the gun's left, up and over it
-const THROW_UP := 2.6
-const THROW_FORWARD := 0.5
+const THROW_SIDE := 2.2            ## out to the right (the left hand brings the new one)
+const THROW_UP := 1.8
+const THROW_FORWARD := 1.6
 const THROW_ROLL_SPIN := Vector2(8.0, 10.0)   ## rad/s about the tank's long axis (min, max)
 const THROW_YAW_SPIN := Vector2(3.5, 6.0)
 const SPENT_RADIUS := 0.3          ## model units (tank radius + rim)
@@ -206,6 +213,8 @@ var _reloading := false
 var _reload_elapsed := 0.0
 var _reload_duration := 2.6
 var _thrown := false
+var _reload_frame := -1.0   # current reload frame, -1 when not reloading
+var _hand: ViewHand
 
 
 func _ready() -> void:
@@ -226,6 +235,10 @@ func _ready() -> void:
 	_stream.name = "AcidStream"
 	add_child(_stream)
 	_stream.setup(get_muzzle())
+	_hand = ViewHand.new()
+	_hand.name = "LeftHand"
+	_hand.visible = false
+	add_child(_hand)
 
 
 # ---------------------------------------------------------------- hooks
@@ -335,6 +348,7 @@ func _animate(delta: float) -> void:
 	if _reloading:
 		_reload_elapsed += delta
 		var f := clampf(_reload_elapsed / _reload_duration, 0.0, 1.0) * RELOAD_FRAMES
+		_reload_frame = f
 		if not _thrown and f >= THROW_FRAME:
 			_thrown = true
 			_throw_capsule()
@@ -393,7 +407,9 @@ func _process(delta: float) -> void:
 	super(delta)
 	# After the gun is posed, so the stream leaves the muzzle where it is this frame.
 	if _stream:
+		_stream.set_cone(spread_now)
 		_stream.update(delta, -global_basis.z)
+	_update_hand()
 
 
 func _update_fire(delta: float, a: float) -> void:
@@ -535,7 +551,7 @@ func _throw_capsule() -> void:
 	parent.add_child(spent)
 	spent.add_child(copy)
 	copy.transform = Transform3D(Basis.from_scale(gt.basis.get_scale()), Vector3.ZERO)
-	var velocity := -gb.x * THROW_SIDE + Vector3.UP * THROW_UP - gb.z * THROW_FORWARD
+	var velocity := gb.x * THROW_SIDE + Vector3.UP * THROW_UP - gb.z * THROW_FORWARD
 	var spin := -gb.z * randf_range(THROW_ROLL_SPIN.x, THROW_ROLL_SPIN.y) \
 			+ Vector3.UP * randf_range(THROW_YAW_SPIN.x, THROW_YAW_SPIN.y)
 	spent.launch(Transform3D(gt.basis.orthonormalized(), gt.origin), velocity, spin,
@@ -605,3 +621,25 @@ class SpentCapsule extends Node3D:
 				_resting = true
 		if _spin.length_squared() > 0.0001:
 			_rot = (Basis(_spin.normalized(), _spin.length() * delta) * _rot).orthonormalized()
+
+
+# ---------------------------------------------------------------- left hand
+## During the capsule swap the left hand brings the full capsule up from the
+## lower left, holds it while it's lowered and locked, then drops out of view.
+func _update_hand() -> void:
+	if _hand == null:
+		return
+	var cam := get_parent() as Node3D
+	var f := _reload_frame if _reloading else -1.0
+	if cam == null or _capsule == null or f < NEW_CAPSULE_FRAME or f >= HAND_GONE_FRAME:
+		_hand.visible = false
+		return
+	_hand.visible = true
+	var cam_t := cam.global_transform
+	var grip_at := _capsule.global_position
+	var held := cam_t.affine_inverse() * grip_at + HAND_GRIP_OFFSET
+	var hand_cam := held
+	if f > HAND_RELEASE_FRAME:
+		var t := smoothstep(HAND_RELEASE_FRAME, HAND_GONE_FRAME, f)
+		hand_cam = held.lerp(HAND_OUT, t)
+	_hand.place(cam_t * hand_cam, grip_at, cam_t * HAND_ELBOW)

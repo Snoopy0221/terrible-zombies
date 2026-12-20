@@ -98,3 +98,11 @@ Next (rest of P4):
 - **Models:** `assets/models/weapons/*.glb`, built in Blender by `art/weapons/export_weapons_glb.py` (see `art/weapons/README.md`).
 - **Check:** `godot --path . --script res://scripts/dev/weapons_check.gd -- <screenshot folder>` plays all three guns against frozen zombies. It needs a window and captures the mouse, so don't touch the mouse while it runs.
 - Verified in Godot 4.8: no script errors; the meatball knocked down three zombies and killed one; the acid stream hit and killed a zombie; both reloads refill. The damage numbers are first guesses, and the viewmodel positions haven't been fine-tuned yet.
+
+## 2026-12-20: Wonder weapons, acid cone spray, left-hand reload
+
+- **Wonder weapons scale with rounds:** new `WeaponDef.round_damage_scaling`. At 1.0 the damage follows the zombies' health multiplier (`Combat.weapon_damage()`), so the Meat Slinger and Acid Spitter stay as strong at round 30 as at round 1. Meatball centre: 150 at round 1, 627 at round 10, 1626 at round 20. Acid pellet: 8, 33, 87. The pistol stays fixed at 40.
+- **Acid Spitter cone spray:** 5 pellets a shot in a 6° cone that blooms to 15° over 0.6 s of holding the trigger (`bloom_spread_degrees`, `bloom_time`), range 10 m. That makes it a messy close-range shredder. Visuals: a fan of acid droplets sized to the current cone, plus puddles scattered across it.
+- **Left-hand reload:** after the empty canister is thrown off to the right, a gloved left hand (`scripts/weapons/view_hand.gd`, same graybox glove as the knife) brings the full canister up from the lower left and holds it until it locks on.
+- **Meatballs land on the crosshair:** the launch aims above the target by the drop over the flight time.
+- `weapons_check.gd` now also checks bloom, the R reloads and the round scaling. All checks pass.

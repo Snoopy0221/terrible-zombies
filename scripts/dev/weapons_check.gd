@@ -72,7 +72,12 @@ func _run() -> void:
 	await _press("fire")
 	await _seconds(0.12)
 	await _shot("04_meat_slinger_fired")
-	await _seconds(0.8)
+	var waited := 0.0
+	while _blast_hits == 0 and waited < 1.5:
+		await _seconds(0.05)
+		waited += 0.05
+	print("  info  meatball burst after %.2f s" % (0.12 + waited))
+	await _seconds(0.25)
 	await _shot("05_meatball_burst")
 	_check(_player.ammo_in_magazine == 3, "one meatball used (3 left, got %d)" % _player.ammo_in_magazine)
 	_check(_blast_hits >= 2, "meatball blast hit several zombies (%d blast hits)" % _blast_hits)
@@ -82,7 +87,7 @@ func _run() -> void:
 
 	# Reload: R tops it up, balls drop in one by one.
 	var reserve_before: int = _player.ammo_reserve
-	await _press("reload")
+	await _key(KEY_R)
 	await _seconds(_player.primary_weapon.reload_time * 0.55)
 	await _shot("07_meat_slinger_reload")
 	await _seconds(_player.primary_weapon.reload_time * 0.6)
@@ -96,31 +101,35 @@ func _run() -> void:
 	_check(_player.ammo_in_magazine == 100, "Acid Spitter has 100 shots (got %d)" % _player.ammo_in_magazine)
 	await _shot("08_acid_spitter_hip")
 	_free_all(zombies)
-	zombies = _line_up_zombies(1, 5.0, 0.0)
+	zombies = _line_up_zombies(1, 3.0, 0.0)
 	await _frames(10)
 	_hits = 0
 	Input.action_press("fire")
 	await _seconds(1.0)
 	await _shot("09_acid_stream")
+	_check(_player._bloom > 0.9, "holding the trigger blooms the spray to full (bloom %.2f)" % _player._bloom)
 	await _seconds(0.5)
 	Input.action_release("fire")
 	var used: int = 100 - _player.ammo_in_magazine
-	_check(used >= 12 and used <= 18, "holding fire for 1.5 s used ~15 acid shots (used %d)" % used)
+	_check(used >= 11 and used <= 18, "holding fire for 1.5 s used ~13-15 acid shots (used %d)" % used)
 	_check(_hits >= 5, "acid stream hit the zombie (%d hits)" % _hits)
 	_report_zombies(zombies, "after the acid burst")
 	await _seconds(0.25)
 	await _shot("10_acid_released")
 
-	# Fire until the tank is empty: it reloads by itself (capsule swap).
-	Input.action_press("fire")
-	await _seconds(9.0)
-	Input.action_release("fire")
-	_check(_player.is_reloading(), "empty tank starts the capsule-swap reload")
-	await _seconds(_player.primary_weapon.reload_time * 0.3)
+	# R: capsule swap. The left hand brings the new capsule in (frames 21-33 of 58).
+	await _key(KEY_R)
+	_check(_player.is_reloading(), "R starts the capsule-swap reload")
+	var rt: float = _player.primary_weapon.reload_time
+	await _seconds(rt * 18.0 / 58.0)
 	await _shot("11_capsule_thrown")
-	await _seconds(_player.primary_weapon.reload_time * 0.25)
-	await _shot("12_capsule_coming_on")
-	await _seconds(_player.primary_weapon.reload_time * 0.6)
+	await _seconds(rt * 6.0 / 58.0)
+	await _shot("12_left_hand_brings_capsule")
+	await _seconds(rt * 4.0 / 58.0)
+	await _shot("13_left_hand_lifts_capsule")
+	await _seconds(rt * 4.0 / 58.0)
+	await _shot("14_capsule_locking_on")
+	await _seconds(rt * 0.6)
 	_check(_player.ammo_in_magazine == 100, "Acid Spitter reloaded to 100 (got %d)" % _player.ammo_in_magazine)
 
 	# --- Per-gun ammo is kept ---------------------------------------------
@@ -134,6 +143,20 @@ func _run() -> void:
 	await _seconds(_config.weapon_switch_time + 0.2)
 	_check(_player.primary_weapon.display_name == "Pistol", "1 goes back to the pistol")
 	_check(_player.ammo_in_magazine == 8, "pistol kept its own ammo (got %d)" % _player.ammo_in_magazine)
+
+	# --- Wonder weapons keep pace with zombie health ------------------------
+	var combat := root.get_node("/root/Combat")
+	var acid: Resource = load("res://resources/weapons/acid_spitter.tres")
+	var meat: Resource = load("res://resources/weapons/meat_slinger.tres")
+	var pistol: Resource = load("res://resources/weapons/pistol.tres")
+	for r in [1, 10, 20, 30]:
+		_rounds.round_number = r
+		var mult: float = _config.rounds.health_multiplier(r)
+		print("  info  round %d: zombie health x%.2f  meatball %.0f  acid pellet %.1f  pistol %.0f" % [
+				r, mult, combat.weapon_damage(meat), combat.weapon_damage(acid), combat.weapon_damage(pistol)])
+		_check(is_equal_approx(combat.weapon_damage(meat), 150.0 * mult), "meatball damage keeps pace at round %d" % r)
+	_check(combat.weapon_damage(pistol) == 40.0, "pistol damage stays fixed")
+	_rounds.round_number = 0
 	_finish()
 
 

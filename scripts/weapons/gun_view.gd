@@ -22,6 +22,8 @@ extends Node3D
 var aim := 0.0     ## 0 = hip, 1 = fully aimed (already smoothed)
 var dip := 0.0     ## metres the gun is lowered (knife slash, weapon switch)
 var weapon: WeaponDef
+## Current spread in degrees (hip/aim and bloom included), for spray effects.
+var spread_now := 0.0
 
 ## Set by subclasses in _animate(): extra offset on top of the hip/aim pose.
 var pose_offset := Vector3.ZERO
