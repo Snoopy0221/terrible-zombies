@@ -96,7 +96,7 @@ Values (shambler; from `scripts/dev/round_curves_check.gd`):
 
 Notes for tuning:
 - The pistol does 40 damage, so a headshot kills through round 1, takes 3 shots by round 5 and 4 by round 10. The health curve assumes the shop, better guns and upgrades (P6) arrive; until then rounds past ~8 are a slog by design of the curve, not a bug.
-- Impulse isn't scaled by round, so knockdowns (bat, shove, thrown props) stay as strong at round 30 as at round 1. That keeps physics the answer when guns fall behind, which fits pillar 1.
+- Impulse isn't scaled by round, so knockdowns (knife combos, shove, thrown props) stay as strong at round 30 as at round 1. That keeps physics the answer when guns fall behind, which fits pillar 1.
 - To check a change: `godot --headless --path . --script res://scripts/dev/round_curves_check.gd` prints this table and fails if a curve stops rising or the speed shares stop summing to 1.
 
 ## Budgets (Godot; lower than the handoff's Roblox numbers)

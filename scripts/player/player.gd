@@ -1,7 +1,7 @@
 extends CharacterBody3D
 ## First-person player: WASD to move, mouse to look, Shift to sprint, Space to jump.
 ## Left click fires the pistol, right click aims down the sights, R reloads,
-## V swings the bat.
+## V slashes with the knife.
 ## Esc frees the mouse; click the game window to capture it again.
 
 @export var walk_speed := 5.0
@@ -11,7 +11,7 @@ extends CharacterBody3D
 ## How quickly the player reaches target speed (higher = snappier).
 @export var acceleration := 12.0
 @export var primary_weapon: WeaponDef = preload("res://resources/weapons/pistol.tres")
-@export var melee_weapon: WeaponDef = preload("res://resources/weapons/bat.tres")
+@export var melee_weapon: WeaponDef = preload("res://resources/weapons/knife.tres")
 
 var _fire_cooldown := 0.0
 var _melee_cooldown := 0.0
@@ -28,7 +28,7 @@ var _reload_left := -1.0   # seconds until the reload finishes; < 0 = not reload
 @onready var _pistol: Node3D = $Head/Camera3D/Pistol
 @onready var _muzzle_flash: Node3D = $Head/Camera3D/Pistol/MuzzleFlash
 @onready var _pistol_slide: Node3D = $Head/Camera3D/Pistol/Slide
-@onready var _bat_pivot: Node3D = $Head/Camera3D/BatPivot
+@onready var _knife_pivot: Node3D = $Head/Camera3D/KnifePivot
 @onready var _crosshair: CanvasItem = $Crosshair/Dot
 @onready var _magazine: Node3D = $Head/Camera3D/Pistol/Frame/MagBase
 
@@ -37,12 +37,12 @@ const PISTOL_REST := Vector3(0.18, -0.16, -0.36)
 ## Aimed: the sight line (rear and front dots sit 0.0235 above the pistol's
 ## origin, at x = 0) lies on the camera's centre line, rear sight 0.17 m out.
 const PISTOL_ADS := Vector3(0.0, -0.0235, -0.24)
-const SWING_TIME := 0.28
+const SWING_TIME := 0.3     # knife slash, seconds
 const SLIDE_TRAVEL := 0.022
 const MAG_DROP := 0.12      # how far the magazine falls out during a reload
 var _recoil := 0.0
 var _flash_time := 0.0
-var _swing := -1.0   # 0..1 while the bat is swinging, -1 when idle
+var _swing := -1.0   # 0..1 while the knife is slashing, -1 when idle
 var _ads := 0.0      # 0 = hip, 1 = fully aimed down the sights
 var _base_fov := 80.0
 var _magazine_rest: Vector3
@@ -130,7 +130,7 @@ func _update_weapons(delta: float) -> void:
 			start_reload()  # dry fire
 	if melee_weapon and _melee_cooldown <= 0.0 and Input.is_action_just_pressed("melee"):
 		_melee_cooldown = 1.0 / melee_weapon.fire_rate
-		cancel_reload()  # the swing interrupts a reload; press R again after
+		cancel_reload()  # the slash interrupts a reload; press R again after
 		Combat.melee(self, origin, forward, melee_weapon, _exclude)
 		_swing = 0.0
 
@@ -145,7 +145,7 @@ func _process(delta: float) -> void:
 	_crosshair.modulate.a = 1.0 - aim
 
 	# Pistol kicks back and up, then settles (less when aimed, so the sights
-	# stay readable). It dips while the bat swings.
+	# stay readable). It dips while the knife slashes.
 	_recoil = move_toward(_recoil, 0.0, delta * 6.0)
 	var dip := 0.0
 	if _swing >= 0.0:
@@ -173,16 +173,19 @@ func _process(delta: float) -> void:
 	_flash_time -= delta
 	_muzzle_flash.visible = _flash_time > 0.0
 
-	# Bat sweeps from the right side of the screen to the left.
+	# Knife comes up from the bottom right, thrusts and slashes across towards
+	# the centre, then drops away.
 	if _swing >= 0.0:
 		_swing += delta / SWING_TIME
 		var t := minf(_swing, 1.0)
-		_bat_pivot.visible = true
-		_bat_pivot.rotation_degrees = Vector3(lerpf(-15.0, -75.0, sin(t * PI)), 0.0, lerpf(-70.0, 70.0, t))
-		_bat_pivot.position = Vector3(lerpf(0.28, -0.2, t), -0.32, -0.3)
+		var thrust := sin(t * PI)
+		var slash := smoothstep(0.15, 0.7, t)
+		_knife_pivot.visible = true
+		_knife_pivot.position = Vector3(lerpf(0.2, -0.02, slash), -0.19 + 0.08 * thrust, -0.22 - 0.16 * thrust)
+		_knife_pivot.rotation = Vector3(0.15 * thrust, lerpf(0.5, -0.2, slash), lerpf(-1.2, 0.3, slash))
 		if _swing >= 1.0:
 			_swing = -1.0
-			_bat_pivot.visible = false
+			_knife_pivot.visible = false
 
 
 func take_hit(hit: Hit) -> void:
@@ -191,7 +194,7 @@ func take_hit(hit: Hit) -> void:
 	velocity += push * minf(hit.impulse, 10.0)
 
 
-## True while the aim button is held and nothing stops it (bat swing, reload,
+## True while the aim button is held and nothing stops it (knife slash, reload,
 ## mouse free, dead). Sprinting is off while aiming.
 func is_aiming() -> bool:
 	return primary_weapon != null and Input.is_action_pressed("aim") and _swing < 0.0 \

@@ -55,7 +55,7 @@ func _on_ammo_changed(in_magazine: int, reserve: int, reloading: bool) -> void:
 	if reloading:
 		_prompt_label.text = "Reloading..."
 	elif in_magazine == 0 and reserve == 0:
-		_prompt_label.text = "No ammo: use the bat (V)"
+		_prompt_label.text = "No ammo: use the knife (V)"
 	elif in_magazine <= LOW_AMMO and reserve > 0:
 		_prompt_label.text = "Press R to reload"
 	else:
