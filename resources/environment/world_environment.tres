@@ -1,60 +1,84 @@
 [gd_resource type="Environment" format=3]
 
-[sub_resource type="ProceduralSkyMaterial" id="Sky_dusk"]
-sky_top_color = Color(0.16, 0.2, 0.28, 1)
-sky_horizon_color = Color(0.6, 0.5, 0.44, 1)
-sky_curve = 0.12
-ground_bottom_color = Color(0.08, 0.08, 0.08, 1)
-ground_horizon_color = Color(0.5, 0.42, 0.36, 1)
-sun_angle_max = 6.0
-sun_curve = 0.2
+[sub_resource type="ProceduralSkyMaterial" id="Sky_night"]
+sky_top_color = Color(0.008, 0.012, 0.02, 1)
+sky_horizon_color = Color(0.05, 0.065, 0.075, 1)
+sky_curve = 0.2
+ground_bottom_color = Color(0.01, 0.01, 0.012, 1)
+ground_horizon_color = Color(0.05, 0.065, 0.075, 1)
+sun_angle_max = 2.5
+sun_curve = 0.6
 energy_multiplier = 1.0
 
 [sub_resource type="Sky" id="Sky_1"]
-sky_material = SubResource("Sky_dusk")
+sky_material = SubResource("Sky_night")
+
+[sub_resource type="Gradient" id="Grade_ramp"]
+offsets = PackedFloat32Array(0, 0.18, 0.55, 1)
+colors = PackedColorArray(0.0, 0.012, 0.02, 1, 0.13, 0.17, 0.18, 1, 0.53, 0.56, 0.55, 1, 1, 0.97, 0.9, 1)
+
+[sub_resource type="GradientTexture1D" id="Grade"]
+gradient = SubResource("Grade_ramp")
+width = 256
 
 [resource]
 background_mode = 2
 sky = SubResource("Sky_1")
 ambient_light_source = 3
-ambient_light_energy = 0.85
+ambient_light_energy = 0.8
 reflected_light_source = 2
 tonemap_mode = 4
-tonemap_exposure = 1.05
-tonemap_white = 6.0
+tonemap_exposure = 1.35
+tonemap_white = 8.0
+ssr_enabled = true
+ssr_max_steps = 48
+ssr_fade_in = 0.2
+ssr_fade_out = 2.5
 ssao_enabled = true
-ssao_radius = 1.4
-ssao_intensity = 2.4
-ssao_power = 1.6
-ssao_detail = 0.6
+ssao_radius = 1.2
+ssao_intensity = 3.2
+ssao_power = 1.8
+ssao_detail = 0.8
+ssao_horizon = 0.08
+ssao_sharpness = 0.9
+ssao_light_affect = 0.25
+ssao_ao_channel_affect = 0.6
 ssil_enabled = true
-ssil_radius = 4.0
-ssil_intensity = 1.1
+ssil_radius = 3.5
+ssil_intensity = 1.4
 sdfgi_enabled = true
 sdfgi_use_occlusion = true
 sdfgi_read_sky_light = true
-sdfgi_bounce_feedback = 0.5
+sdfgi_bounce_feedback = 0.6
 sdfgi_cascades = 4
 sdfgi_min_cell_size = 0.2
-sdfgi_energy = 1.25
+sdfgi_energy = 1.2
 glow_enabled = true
-glow_intensity = 0.7
-glow_strength = 1.0
-glow_bloom = 0.04
+glow_levels/1 = 1.0
+glow_levels/2 = 0.8
+glow_levels/3 = 0.6
+glow_levels/5 = 0.4
+glow_intensity = 0.85
+glow_strength = 1.1
+glow_bloom = 0.06
 glow_blend_mode = 1
-glow_hdr_threshold = 1.0
+glow_hdr_threshold = 0.85
 fog_enabled = true
-fog_light_color = Color(0.4, 0.44, 0.52, 1)
-fog_density = 0.004
-fog_aerial_perspective = 0.35
-fog_sky_affect = 0.35
+fog_light_color = Color(0.045, 0.06, 0.07, 1)
+fog_density = 0.018
+fog_sky_affect = 0.8
+fog_height = 0.6
+fog_height_density = 0.35
 volumetric_fog_enabled = true
-volumetric_fog_density = 0.014
-volumetric_fog_albedo = Color(0.78, 0.8, 0.88, 1)
-volumetric_fog_anisotropy = 0.45
-volumetric_fog_length = 48.0
-volumetric_fog_ambient_inject = 0.15
-volumetric_fog_sky_affect = 0.2
+volumetric_fog_density = 0.022
+volumetric_fog_albedo = Color(0.62, 0.7, 0.74, 1)
+volumetric_fog_anisotropy = 0.6
+volumetric_fog_length = 40.0
+volumetric_fog_detail_spread = 2.0
+volumetric_fog_gi_inject = 0.6
+volumetric_fog_ambient_inject = 0.08
+volumetric_fog_sky_affect = 0.1
 adjustment_enabled = true
-adjustment_contrast = 1.08
-adjustment_saturation = 0.88
+adjustment_contrast = 1.12
+adjustment_saturation = 0.72
+adjustment_color_correction = SubResource("Grade")

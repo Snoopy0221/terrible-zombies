@@ -348,3 +348,50 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
   - Walks: **reacher** (both arms out ahead), **dangler** (arms hanging dead, head down, heavier stoop), **one-arm** (one arm reaching, the other hanging, head cocked), **lurcher** (rolls side to side over each step), **shuffler** (upright, feet barely leave the floor), **limper** (one foot drags, lists to that side).
   - Runs: **sprinter** (arms pumping), **flailer** (arms thrown up and out), **lunger** (arms out ahead, reaching for you), **hunched** (bent over, arms swinging low, head up).
 - Only the pose targets change (arm, stoop, head, foot lift, a sway, a slightly different step rate): speed, balance, attacks and hit reactions are as before. `zombie_ragdoll_check` passes (run twice, as the styles are random).
+
+## 2026-12-20: Living arms (mocap-style zombie movement)
+
+- Reference: a motion-capture zombie animation pack (heavy, limp arms that swing with the body, reaching only when going for someone, weight lurching from leg to leg, a lolling head).
+- `scripts/zombies/zombie_arm_motion.gd` (`ZombieBody.arm_motion`): each arm runs its own string of motions, picked by the zombie's temperament (sluggish, restless, grabby, limp; danglers lean limp, reachers grabby): **hold** (carried loosely, swinging a little with the stride), **drop** (hangs dead on almost no muscle, so the steps swing it), **swing** (heavy pendulum swings), **raise** (comes up and reaches ahead), **claw** (grasping, the arms in turn), **twitch** (a jerk that settles). Within 4.5 m of the player they mostly raise and claw. Each arm moves to its new goal through a slightly under-damped spring, so it eases, overshoots a little and sags back like dead weight.
+- Arms are never held above shoulder height or out past a sprawl, and the elbow bends at most 0.45 rad while walking, so a raised arm reaches instead of pointing at the sky.
+- Walk styles carry their arms lower; every zombie now rolls a little over each step and its head rolls slowly (`ZombieGaitStyle.roll`, `head_loll`).
+- `zombie_ragdoll_check` passes (run twice: the motions are random).
+- Retuned to a motion-capture reference the user supplied (a frame of an Unreal zombie animation pack): arms hang low and a little out from the body with soft elbows (`arm_out` default 0.15, `ARM_OUT_MAX` 0.4), and away from the player a "raise" is only a low swing forward. The torso does most of the moving: each style has a roll over each step, a twist of the shoulders (`twist`) and a pitch forward as each foot lands (`lurch`); many list to one side, and every head hangs cocked to one side (`head_tilt` 0.12-0.3).
+- Arms come down further: held at most 0.25 rad up from hanging while walking (`ARM_REACH_MAX`), they hang toward the floor rather than along a stooped torso (`ARM_HANG_COMP`), the close-range claw and reach stay low, and the attack lifts them at most to `ARM_RAISE_MAX` 0.25 (was up to 0.7 on top of the reach).
+- **Each model moves its own way** (`ZombieGaitStyle.MODELS`, keyed by the look file): office worker (stiff low reach, grabby, lunges), construction worker (bent over, arms dead and out, slow and heavy), hospital patient (frail, bent to one side, twitchy, flails when running), bloated (a slow, wide-armed waddle), jogger (upright and quick, elbows bent, pumps hard), cop (limps and leans, grabby). Only a little jitter on top; models not listed still get a random style.
+
+## 2026-12-20: Map script fix
+
+- `scripts/map.gd` failed to load after the navmesh fix was merged: `_hand_navmesh_to_server()` used `nav_mesh`, a variable local to `_ready()`, so the map script (and with it the start of the rounds) didn't run. It now reads the mesh from the region itself. `crawl_snag_check` passes.
+
+## 2026-12-20: Night, mist and a flashlight
+
+- The map is now a foggy night (`resources/environment/world_environment.tres`, `scenes/world_lighting.tscn`, `scripts/world/world_lighting.gd`):
+  - **Moon:** a cold, low moon (shadows, shafts through the fog) and a near-black sky.
+  - **Fog:** volumetric fog, plus a drifting low **ground mist** (`FogVolume` with a noise texture, `resources/environment/ground_mist.tres`) and distance and height fog.
+  - **Dust:** dust motes floating in the air around the camera, catching the lights.
+  - **Light and shading:** stronger SSAO that also darkens direct light in corners, SSIL, SDFGI, and **screen-space reflections**. The ground has a wet sheen in patches (`resources/materials/wet_roughness.tres` as its roughness), so lamps and the flashlight glint off it.
+  - **Lamps:** 11 in all. Sodium lamps on the outer walls and over the building's doors, and cold tubes inside. Some hum and stutter, two are dying and keep cutting out, and a red alarm light pulses in the back room. Each lamp's fixture dims with its light.
+  - **Flashlight:** the active camera always has a warm, shadow-casting **flashlight** that lags the view a touch and lights up the fog. The lighting scene adds it at runtime, so no player files changed. Turn it off with `WorldLighting.flashlight_enabled`.
+  - **Grade:** teal shadows, washed-out color, more contrast (an `adjustment_color_correction` ramp).
+  - **Post-processing** (`shaders/post_process.gdshader`): a heavier vignette that also drains color at the edges, stronger grain in the dark, more chromatic aberration, slight lens distortion, and a barely-there exposure "breathing".
+- Quality LOW now also drops the mist, dust and reflections.
+- Cost: with 24 zombies the windowed frame goes from about 6.8 ms to 8.2 ms on an RX 9070 XT.
+
+## 2026-12-20: Flashlight toggle
+
+- **F** turns the flashlight on and off. It's the `flashlight` input action, added at runtime by `world_lighting.gd` unless `project.godot` defines it (same pattern as the weapon keys), so it can be rebound there. It snaps off and comes back on with a short stutter. Code can call `WorldLighting.set_flashlight(on)`.
+- The beam is stronger and carries further (energy 9, slower falloff, softer edge). Before, it barely lit a zombie 5 m away: centre-of-screen brightness was 0.11 off vs 0.13 on, and is now 0.13 vs 0.19.
+
+## 2026-12-20: Smooth fog (no more dots)
+
+- The fog looked dotty. Almost all of it was the film grain in `post_process.gdshader`. It was laid on a fixed 1600x900 grid, so at other resolutions each grain dot covered a clump of pixels, and it was strong (0.07) and strongest in the dark, which is most of the fog. Now the grain is per screen pixel, soft (two hashes averaged), faint (0.018), and only slightly stronger in the dark.
+- The volumetric fog also uses finer cells (96 instead of Godot's default 64) with its smoothing filter on (`FOG_GRID` in `world_lighting.gd`, HIGH quality only), set at runtime so `project.godot` is untouched.
+- Measured speckle in a fog region (mean difference of each pixel from its 5x5 neighbourhood, x1000): 10.75 before, 3.07 now at 1600x900, 2.79 at 2560x1440. GPU time is unchanged at about 3 ms.
+
+## 2026-12-20: Armless crawlers squirm instead of lying there
+
+- A zombie with both legs broken and both arms shot off couldn't move: the old no-arms "wriggle" pushed only the chest, at a third of crawl speed, while the whole body lay pressed on the floor, so friction cancelled it out (0.21 m in 12 s). It just lay there turning to face the player.
+- Now it squirms (`_squirm`, `SQUIRM_*` consts in `zombie_body.gd`): heaves alternate between the hips and the chest, and the spine pikes the hips up and arches on the chest heave. The heaving half takes its weight off the floor while the whole body is shoved along, each part by its own mass. It writhes side to side and swings its body round to face where it's going. The upright springs ease off while it squirms so the spine can bend.
+- About 0.45 m/s, roughly half a hand crawl. New check in `zombie_ragdoll_check.gd`: "with no arms it squirms at the player" (closed 1.87 m in 4 s).
+- Armless zombies with working legs were already fine: they get back up without hands and walk.
