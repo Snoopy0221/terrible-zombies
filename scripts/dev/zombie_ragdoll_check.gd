@@ -7,7 +7,7 @@ extends SceneTree
 ##   godot --fixed-fps 60 --path . --script res://scripts/dev/zombie_ragdoll_check.gd -- <folder>
 ## Exits with code 1 if a check fails.
 
-const MAP := "res://scenes/map.tscn"
+const MAP := "res://scenes/casino.tscn"
 const ZOMBIE := "res://scenes/zombie.tscn"
 const SHAMBLER := "res://resources/zombies/shambler.tres"
 # Hit.Region / Zombie.State values (naming those classes here would compile

@@ -6,7 +6,7 @@ extends SceneTree
 ##   godot --fixed-fps 60 --path . --script res://scripts/dev/crawl_snag_check.gd -- [screenshot_dir]
 ## Exits with code 1 if a joint stretches past MAX_STRETCH.
 
-const MAP := "res://scenes/map.tscn"
+const MAP := "res://scenes/casino.tscn"
 const ZOMBIE := "res://scenes/zombie.tscn"
 const SHAMBLER := "res://resources/zombies/shambler.tres"
 const LEG_L := 4

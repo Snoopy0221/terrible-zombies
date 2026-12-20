@@ -3,7 +3,7 @@ extends Node
 ## The player's points, Black Ops 3 zombies style: 500 to start, +10 for
 ## every hit on a living zombie, and on the killing hit +50 (body), +100
 ## (headshot) or +130 (knife). Shooting a corpse earns nothing.
-## Instanced in map.tscn; find it with Points.find(get_tree()). Spending
+## Instanced in the map scene (casino.tscn); find it with Points.find(get_tree()). Spending
 ## (doors, wall buys, perks) goes through spend().
 
 const GROUP := "points"

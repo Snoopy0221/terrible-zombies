@@ -8,7 +8,7 @@ extends SceneTree
 ## With a screenshot folder it also saves PNGs of each gun at key moments.
 ## Exits with code 1 if a check fails.
 
-const MAP := "res://scenes/map.tscn"
+const MAP := "res://scenes/casino.tscn"
 
 var _failures := PackedStringArray()
 var _hits := 0
