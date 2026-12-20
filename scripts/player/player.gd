@@ -1,7 +1,8 @@
 extends CharacterBody3D
 ## First-person player: WASD to move, mouse to look, Shift to sprint, Space to jump.
-## Guns: 1 = pistol, 2 = Meat Slinger, 3 = Acid Spitter; the mouse wheel cycles
-## through them. Left click fires (hold it for automatic guns like the Acid
+## Guns: you start with the pistol and carry up to Config.gun_slots guns; more
+## come from the mystery box (give_weapon). 1 and 2 pick the guns carried, the
+## mouse wheel cycles through them. Left click fires (hold it for automatic guns like the Acid
 ## Spitter), right click aims down the sights, R reloads, V slashes with the knife.
 ## Each gun keeps its own magazine and spare ammo.
 ## Esc frees the mouse; click the game window to capture it again.
@@ -12,8 +13,9 @@ extends CharacterBody3D
 @export var mouse_sensitivity := 0.002
 ## How quickly the player reaches target speed (higher = snappier).
 @export var acceleration := 12.0
-## Guns carried, in key order (1, 2, 3...). A gun with a viewmodel scene gets it
-## instanced under the camera; one without uses the pistol built into player.tscn.
+## Every gun the player can hold (the first is the starting gun). A gun with a
+## viewmodel scene gets it instanced under the camera; one without uses the
+## pistol built into player.tscn. Which ones are in hand is `carried`.
 @export var weapons: Array[WeaponDef] = [
 	preload("res://resources/weapons/pistol.tres"),
 	preload("res://resources/weapons/meat_slinger.tres"),
@@ -26,6 +28,9 @@ extends CharacterBody3D
 
 ## The current gun (one of `weapons`).
 var primary_weapon: WeaponDef
+## Guns in hand, as indices into `weapons`, in slot order (key 1, key 2...).
+## Starts with the first gun only, or every gun if Config.player_carries_all_guns.
+var carried: Array[int] = []
 
 var _fire_cooldown := 0.0
 var _melee_cooldown := 0.0
@@ -93,11 +98,11 @@ func _ready() -> void:
 	_magazines.resize(weapons.size())
 	_reserves.resize(weapons.size())
 	_build_views()
-	_current = 0
+	carried.clear()
 	for i in weapons.size():
-		if weapons[i] != null:
-			_current = i
-			break
+		if weapons[i] != null and (Config.player_carries_all_guns or carried.is_empty()):
+			carried.append(i)
+	_current = carried[0] if not carried.is_empty() else 0
 	primary_weapon = weapons[_current] if _current < weapons.size() else null
 	_switch_from = _current
 	refill_ammo()
@@ -155,7 +160,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Number keys pick a gun, the mouse wheel cycles. Returns true if it used the event.
+## Number keys pick a carried gun, the mouse wheel cycles. Returns true if it used the event.
 func _handle_switch_input(event: InputEvent) -> bool:
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
@@ -170,7 +175,8 @@ func _handle_switch_input(event: InputEvent) -> bool:
 		return false
 	for i in mini(weapons.size(), SWITCH_KEYS.size()):
 		if event.is_action_pressed("weapon_%d" % (i + 1)):
-			switch_weapon(i)
+			if i < carried.size():
+				switch_weapon(carried[i])
 			return true
 	return false
 
@@ -421,7 +427,7 @@ func is_switching() -> bool:
 ## while the old gun dips out and the new one rises in.
 func switch_weapon(index: int) -> void:
 	if index < 0 or index >= weapons.size() or weapons[index] == null or index == _current \
-			or health.is_dead:
+			or not carried.has(index) or health.is_dead:
 		return
 	cancel_reload()
 	var old_view := _current_view()
@@ -444,16 +450,41 @@ func switch_weapon(index: int) -> void:
 	_emit_weapon_changed()
 
 
-## Next (step = 1) or previous (step = -1) gun, wrapping around.
+## Next (step = 1) or previous (step = -1) carried gun, wrapping around.
 func cycle_weapon(step: int) -> void:
-	var count := weapons.size()
+	var count := carried.size()
 	if count < 2:
 		return
-	var index := _current
-	for _i in count:
-		index = posmod(index + step, count)
-		if weapons[index] != null:
-			break
+	switch_weapon(carried[posmod(carried.find(_current) + step, count)])
+
+
+## True if the player has this gun in hand.
+func carries(weapon: WeaponDef) -> bool:
+	var index := weapons.find(weapon)
+	return index >= 0 and carried.has(index)
+
+
+## Puts a gun in the player's hands with full ammo (the mystery box): into a
+## free slot, or in place of the gun being held when every slot is full. The
+## player switches to it.
+func give_weapon(weapon: WeaponDef) -> void:
+	var index := weapons.find(weapon)
+	if index < 0 or health.is_dead:
+		return
+	_magazines[index] = weapon.magazine_size
+	_reserves[index] = weapon.reserve_ammo
+	if index < _views.size() and _views[index] != null:
+		_views[index].on_ammo(weapon.magazine_size, weapon.magazine_size)
+	if not carried.has(index):
+		if carried.size() < maxi(Config.gun_slots, 1):
+			carried.append(index)
+		else:
+			carried[maxi(carried.find(_current), 0)] = index
+	if index == _current:
+		ammo_in_magazine = _magazines[index]
+		ammo_reserve = _reserves[index]
+		_emit_ammo()
+		return
 	switch_weapon(index)
 
 

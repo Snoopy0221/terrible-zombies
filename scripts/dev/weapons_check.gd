@@ -41,6 +41,7 @@ func _run() -> void:
 	_events = root.get_node("/root/Events")
 	_config.rounds_autostart = false
 	_config.refill_ammo_each_round = false
+	_config.player_carries_all_guns = true   # this check switches between every gun
 	_dev.ai_frozen = true
 	change_scene_to_file(MAP)
 	await _frames(30)

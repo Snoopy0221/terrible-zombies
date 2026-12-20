@@ -9,6 +9,7 @@
 [ext_resource type="Script" path="res://scripts/combat/player_regen.gd" id="7_regen"]
 [ext_resource type="Script" path="res://scripts/combat/points.gd" id="8_points"]
 [ext_resource type="PackedScene" path="res://scenes/ui/points_hud.tscn" id="9_points_hud"]
+[ext_resource type="PackedScene" path="res://scenes/props/mystery_box.tscn" id="10_mystery_box"]
 [ext_resource type="Material" path="res://resources/materials/asphalt.tres" id="m0_asphalt"]
 [ext_resource type="Material" path="res://resources/materials/painted_concrete.tres" id="m1_painted_concrete"]
 [ext_resource type="Material" path="res://resources/materials/concrete_block.tres" id="m2_concrete_block"]
@@ -217,6 +218,9 @@ material = ExtResource("m2_concrete_block")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 19, 1.5, 19)
 size = Vector3(0.4, 3, 10)
 material = ExtResource("m2_concrete_block")
+
+[node name="MysteryBox" parent="NavigationRegion3D" instance=ExtResource("10_mystery_box")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -5.2, 0, 3.95)
 
 [node name="ZombieSpawns" type="Node3D" parent="."]
 
