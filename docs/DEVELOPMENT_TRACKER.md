@@ -291,3 +291,10 @@ All in `scripts/zombies/zombie_body.gd` (tunables at the top: `TRIP_*`, `LOOSE_A
 ## 2026-12-20: Dying crawlers drop instead of popping up
 
 - A crawling zombie killed (e.g. by a head shot) used to spring up onto its knees with its arms out before falling over: when it went limp, the upright springs and the standing-pose muscles kept pulling for the moment their strength took to fade. Now, once a zombie is down or dead, the upright springs let go at once and each joint holds the pose it was in while it fades, so it slumps where it lay (`_drive_muscles(tone, limp)` in `zombie_body.gd`). Measured: highest part rose 0.94 m before, 0.14 m now.
+
+## 2026-12-20: Zombie pathfinding actually works
+
+- The navmesh baked at startup never reached the navigation server (baking fills the mesh in place, which the region doesn't pick up), so every zombie had an empty path and walked straight at the player into walls. `map.gd` now hands the baked mesh to the region again after baking.
+- The mesh is baked at 10 cm cells with a 0.35 m agent margin (was 25 cm / 0.4 m): at the old size the 1.4 m doorways closed up and neither room was reachable. The map's cell size is set to match before the mesh is assigned.
+- Steering (`zombie.gd`): zombies aim at a point 1.2 m ahead along their path, so they round corners and doorways instead of zig-zagging; they ease apart from zombies closer than 0.9 m, so a crowd files through a door; and one that makes under 0.35 m of progress in 1.2 s backs off to one side for 0.7 s and repaths.
+- Test (10 zombies from all around the map, 40 s, player standing still): reached the player before → after: start room 1 → 10, back room 0 → 10, behind the yard wall 3 → 10.
