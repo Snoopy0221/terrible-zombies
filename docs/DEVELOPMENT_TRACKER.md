@@ -218,3 +218,9 @@ All in `scripts/zombies/zombie_body.gd` (tunables at the top: `TRIP_*`, `LOOSE_A
 ## 2026-12-20: Tripping is a slim chance
 
 - A zombie whose foot catches a body now trips only 8% of the time (`ZombieBody.TRIP_CHANCE`); otherwise it steps over and keeps walking. It rolls once per catch, then waits out `TRIP_COOLDOWN` before it can roll again. Once it does trip, the stumble-or-fall rules are unchanged. In a test, 8 zombies walking over a row of corpses caught a foot 29 times and tripped once.
+
+## 2026-12-20: Zombies push themselves up with their hands
+
+- Getting up, the arms now do the work instead of staying in the zombie's arms-out pose: on hands and knees they push off the floor under the shoulders; kneeling up, the hands stay on the floor in front of the knees until the trunk is nearly upright, then move to the thighs and press there as it rises onto its feet. Each arm is posed by IK toward where its hand is pushing and held stiff enough to bear weight (`GETUP_ARM_TONE`, `GETUP_HANDS_OFF_FLOOR`, `_getup_hand_goal` in `zombie_body.gd`).
+- Kneeling after its legs gave out, its hands rest on its thighs rather than reaching forward.
+- Once standing, the arms hang at its sides a moment and then come back up in front (`ARM_SETTLE_TIME`).
