@@ -14,6 +14,7 @@ extends Node3D
 enum Quality { LOW, HIGH }
 
 @export var quality := Quality.HIGH
+## The flashlight's state; F (the "flashlight" input action) toggles it.
 @export var flashlight_enabled := true
 
 ## Lamps in these groups: a faint hum with the odd stutter; a failing lamp that
@@ -22,18 +23,27 @@ const FLICKER_GROUP := "flicker_lamp"
 const DYING_GROUP := "dying_lamp"
 const ALARM_GROUP := "alarm_lamp"
 ## Flashlight: a warm spot on the player's camera that trails the view a touch.
-const FLASHLIGHT_ENERGY := 3.2
+const FLASHLIGHT_ENERGY := 9.0
 const FLASHLIGHT_RANGE := 24.0
 const FLASHLIGHT_ANGLE := 26.0
 const FLASHLIGHT_LAG := 14.0   ## how quickly it catches up with the view, 1/s
 ## The mist drifts this far back and forth, slowly.
 const MIST_DRIFT := 3.0
+## Volumetric fog cells across the screen and in depth (Godot's default is 64).
+const FOG_GRID := 96
+## Input action for the flashlight, added on F unless project.godot has it.
+const FLASHLIGHT_ACTION := "flashlight"
+const FLASHLIGHT_KEY := KEY_F
+## Switching on, it stutters for this long before it holds steady.
+const FLASHLIGHT_WARMUP := 0.18
 
 var _lamps := []   # [light, base_energy, kind, seed]
 var _time := 0.0
 var _flashlight: SpotLight3D
 var _camera: Camera3D
 var _mist_home := Vector3.ZERO
+var _flash_level := 1.0   ## 0 off .. 1 on, eased
+var _flash_warmup := 0.0
 
 @onready var _mist: FogVolume = $GroundMist
 @onready var _dust: GPUParticles3D = $Dust
@@ -57,6 +67,12 @@ func _ready() -> void:
 	vp.use_taa = quality == Quality.HIGH
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 	_mist_home = _mist.position
+	if quality == Quality.HIGH:
+		# Finer fog cells, blurred together: smooth fog instead of a blotchy grid.
+		RenderingServer.environment_set_volumetric_fog_volume_size(FOG_GRID, FOG_GRID)
+		RenderingServer.environment_set_volumetric_fog_filter_active(true)
+	_register_flashlight_action()
+	_flash_level = 1.0 if flashlight_enabled else 0.0
 	for kind in [FLICKER_GROUP, DYING_GROUP, ALARM_GROUP]:
 		for light in get_tree().get_nodes_in_group(kind):
 			_lamps.append([light, (light as Light3D).light_energy, kind, randf() * 100.0])
@@ -96,9 +112,37 @@ func _lamp_level(kind: String, t: float) -> float:
 	return hum
 
 
-func _update_flashlight(delta: float) -> void:
-	if not flashlight_enabled:
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(FLASHLIGHT_ACTION) and not event.is_echo():
+		set_flashlight(not flashlight_enabled)
+		get_viewport().set_input_as_handled()
+
+
+## Turns the flashlight on or off (also what F does).
+func set_flashlight(on: bool) -> void:
+	if on and not flashlight_enabled:
+		_flash_warmup = FLASHLIGHT_WARMUP
+	flashlight_enabled = on
+
+
+func _register_flashlight_action() -> void:
+	if InputMap.has_action(FLASHLIGHT_ACTION):
 		return
+	InputMap.add_action(FLASHLIGHT_ACTION)
+	var key := InputEventKey.new()
+	key.physical_keycode = FLASHLIGHT_KEY
+	InputMap.action_add_event(FLASHLIGHT_ACTION, key)
+
+
+func _update_flashlight(delta: float) -> void:
+	# Snaps off; comes on with a short stutter, like a cheap torch.
+	_flash_warmup = maxf(0.0, _flash_warmup - delta)
+	_flash_level = 1.0 if flashlight_enabled else 0.0
+	if _flash_warmup > 0.0:
+		_flash_level = 0.25 if fmod(_flash_warmup, 0.06) < 0.03 else 0.9
+	if _flashlight:
+		_flashlight.visible = _flash_level > 0.0
+		_flashlight.light_energy = FLASHLIGHT_ENERGY * _flash_level
 	var cam := get_viewport().get_camera_3d()   # follows camera switches (death cam, spectating)
 	if cam == null:
 		return
@@ -112,8 +156,8 @@ func _update_flashlight(delta: float) -> void:
 			_flashlight.light_energy = FLASHLIGHT_ENERGY
 			_flashlight.spot_range = FLASHLIGHT_RANGE
 			_flashlight.spot_angle = FLASHLIGHT_ANGLE
-			_flashlight.spot_angle_attenuation = 1.4
-			_flashlight.spot_attenuation = 1.2
+			_flashlight.spot_angle_attenuation = 1.8
+			_flashlight.spot_attenuation = 0.6
 			_flashlight.light_volumetric_fog_energy = 0.7
 			_flashlight.shadow_enabled = true
 			_flashlight.shadow_bias = 0.05
