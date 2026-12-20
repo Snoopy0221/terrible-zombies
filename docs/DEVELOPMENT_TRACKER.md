@@ -403,3 +403,6 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 ## 2026-12-20: Flashlight mounted at the barrel
 - `world_lighting.gd` (lighting lane, heads-up): the flashlight now sits 6 cm past the muzzle of the gun in hand, so the gun model no longer shades the beam. It still points where the view looks, with the same lag. A gun with no model (the Pistol) keeps the old held-low spot.
 - `player.gd`: public `current_view()` so the lighting can find the gun's muzzle.
+
+## 2026-12-20: AK-74u holds 30 rounds
+- `ak74u.tres`: magazine 20 → 30, reserve 160 → 240 (still 8 magazines). `weapons_check.gd` updated; the AK checks pass.
