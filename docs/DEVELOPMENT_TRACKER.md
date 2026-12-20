@@ -211,3 +211,14 @@ Next (rest of P4):
 - **Detail:** fire selector, sling loops front and rear, grip screws, ejection port frame, and metal bands on the barrel jacket. About 7,500 triangles.
 - **Screen position:** pushed a little further from the camera at the hip and when aiming, so the arch frames the post with more room around it.
 - Removed `art/weapons/__pycache__` (Blender's Python cache, committed by mistake) and ignored it.
+
+## 2026-12-20: AK-74u (gun 5)
+
+- **New gun on key 5:** `resources/weapons/ak74u.tres`, viewmodel `scenes/weapons/ak74u_view.tscn`, model `assets/models/weapons/ak74u.glb` built in Blender by `art/weapons/ak74u_model.py`. Generic AK-74u-style carbine with iron sights you aim through.
+- **Shared view script:** `scripts/weapons/mpl_view.gd` now drives both SMGs. Model name, recoil, magazine path and charging-handle side are `@export`s (defaults = MPL), and `ak74u_view.tscn` sets the AK's values. The MPL is unchanged.
+- **Stats from the Black Ops zombies AK74u**, scaled ×2/3 to our health:
+  - 80 damage, falling to 53 between 18.75 m and 25 m (their 120→80; ranges from their multiplayer figures).
+  - Head ×4, 750 RPM (12.5/s), 20-round magazine, 160 reserve, reload 2.1 s (2.8 s empty), 1200 points.
+  - Their Pack-a-Punch AK74fu2, for later: 190→140 damage, head ×5, 40-round magazine, 280 reserve.
+- **Measured** (`weapons_check.gd`, aimed at 5 m): round 1 = 2 body shots, round 10 = 6. A headshot does 320.
+- The weapons check's MPL round-10 kill failed once in about six runs (a knockdown made the rest of the magazine miss). Watch it if it keeps happening.

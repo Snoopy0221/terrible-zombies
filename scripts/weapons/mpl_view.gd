@@ -1,18 +1,21 @@
 extends GunView
-## MPL submachine gun viewmodel: per-shot recoil, bolt kick and muzzle flash;
+## SMG / carbine viewmodel (MPL, AK-74u): per-shot recoil, bolt kick and muzzle flash;
 ## reload = mag drops out, the left hand brings a fresh one up into the grip,
 ## then pulls the cocking handle back.
 ##
 ## Model parts (assets/models/weapons/mpl.glb, see art/weapons/README.md):
 ## Magazine (origin where it seats in the grip), Bolt (cocking handle, slides
 ## back along +Z), Muzzle (empty at the barrel tip).
+##
+## The @export values default to the MPL; another gun sets its own in its
+## view scene (see ak74u_view.tscn).
 
-const MODEL_ROOT := "MPL"
+@export var MODEL_ROOT := "MPL"
 
 # --- recoil (per shot, decays)
-const KICK_BACK := 0.022            ## metres back per shot
-const KICK_UP := 0.035              ## radians muzzle climb per shot
-const KICK_SIDE := 0.012            ## radians random sideways
+@export var KICK_BACK := 0.022            ## metres back per shot
+@export var KICK_UP := 0.035              ## radians muzzle climb per shot
+@export var KICK_SIDE := 0.012            ## radians random sideways
 const KICK_MAX := 2.2               ## cap on stacked kicks
 const KICK_RECOVER := 14.0          ## per second
 const AIMED_KICK := 0.45
@@ -38,14 +41,16 @@ const R_HAND_OUT := 0.9
 const R_TILT_OUT := 1.0
 const RELOAD_TILT_POS := Vector3(-0.05, -0.02, 0.03)
 const RELOAD_TILT_ROT := Vector3(0.18, 0.25, 0.42)   ## turned to show the mag well
-const MAG_DROP := 3.5               ## model units the old mag falls
-const MAG_FROM := Vector3(0.0, -2.6, 0.4)   ## where the new mag starts (model units, below the grip)
-const MAG_UNDER := Vector3(0.0, -0.45, 0.0) ## lined up just under the grip before pushing in
-const BOLT_TRAVEL := 0.35
+@export var MAG_DROP := 3.5               ## model units the old mag falls
+@export var MAG_FROM := Vector3(0.0, -2.6, 0.4)   ## where the new mag starts (model units, below the grip)
+@export var MAG_UNDER := Vector3(0.0, -0.45, 0.0) ## lined up just under the grip before pushing in
+@export var BOLT_TRAVEL := 0.35
 ## Camera-space (metres): the left arm's elbow, below and left of the view.
 const HAND_ELBOW := Vector3(-0.3, -0.45, -0.12)
 const HAND_GRIP_OFFSET := Vector3(0.0, -0.05, 0.0)   ## fist under the mag base
-const HAND_BOLT_OFFSET := Vector3(-0.04, 0.0, 0.0)   ## fist beside the cocking handle
+@export var HAND_BOLT_OFFSET := Vector3(-0.04, 0.0, 0.0)   ## fist beside the cocking handle
+## Bottom of the magazine in its own space (model units), where the hand holds it.
+@export var MAG_BASE := Vector3(0.0, -0.65, 0.0)
 
 var _mag: Node3D
 var _bolt: Node3D
@@ -214,12 +219,12 @@ func _update_hand() -> void:
 	var hand: Vector3
 	if u < R_HAND_TO_BOLT:
 		# holding the mag from underneath
-		var base := _mag.to_global(Vector3(0.0, -0.65, 0.0))
+		var base := _mag.to_global(MAG_BASE)
 		grip = _mag.global_position
 		hand = base + up * HAND_GRIP_OFFSET.y
 	else:
 		var at_bolt := _bolt.global_position if _bolt else _mag.global_position
-		var from := _mag.to_global(Vector3(0.0, -0.65, 0.0))
+		var from := _mag.to_global(MAG_BASE)
 		var k := smoothstep(R_HAND_TO_BOLT - 0.04, R_BOLT_PULL - 0.03, u)
 		grip = at_bolt
 		hand = from.lerp(at_bolt + cam_t.basis.x * HAND_BOLT_OFFSET.x, k)

@@ -19,6 +19,7 @@ extends CharacterBody3D
 	preload("res://resources/weapons/meat_slinger.tres"),
 	preload("res://resources/weapons/acid_spitter.tres"),
 	preload("res://resources/weapons/mpl.tres"),
+	preload("res://resources/weapons/ak74u.tres"),
 ]
 @export var melee_weapon: WeaponDef = preload("res://resources/weapons/knife.tres")
 

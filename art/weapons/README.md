@@ -83,3 +83,16 @@ grip, wire stock folded on the right. Root `MPL`, scale 0.17 (about 0.5 m). Stat
 | `Magazine` | `MPL` | Origin where it seats in the grip. Drop it along -Y for a reload. |
 | `Bolt` | `MPL` | Cocking handle on the left. Pull it back along +Z (0.35 model units). |
 | `Muzzle` | `MPL` | Empty at the barrel tip. |
+
+## Node reference for Godot: AK-74u
+
+`ak74u_model.py` builds a generic AK-74u-style short carbine (Field Issue: grey steel, dark wood handguards,
+plum grip): ribbed dust cover, wide flat-topped rear sight leaf with a U notch, front post between two
+in-curving ears, bell muzzle booster, curved magazine, charging handle on the right, no stock. Root `AK74u`,
+scale 0.17. Static meshes: `Body`, `Detail`, `Metal`, `Wood`, `Grip`. Sight line at model Z 0.6 (Godot Y 0.102).
+
+| Node | Parent | How it moves |
+|---|---|---|
+| `Magazine` | `AK74u` | Origin where it seats. Its bottom is at (0, -0.749, -0.265) in its own space (curves forward). |
+| `Bolt` | `AK74u` | Charging handle on the right. Pull it back along +Z (0.4 model units). |
+| `Muzzle` | `AK74u` | Empty at the muzzle. |
