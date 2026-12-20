@@ -310,6 +310,13 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - **Shadows:** eyebrows, eyelashes and eyes no longer cast shadows (too small to see; each was redrawn into every lamp's six shadow faces).
 - `zombie_ragdoll_check`: all checks passed.
 
+## 2026-12-20: Zombie pathfinding actually works
+
+- The navmesh baked at startup never reached the navigation server (baking fills the mesh in place, which the region doesn't pick up), so every zombie had an empty path and walked straight at the player into walls. `map.gd` now hands the baked mesh to the region again after baking.
+- The mesh is baked at 10 cm cells with a 0.35 m agent margin (was 25 cm / 0.4 m): at the old size the 1.4 m doorways closed up and neither room was reachable. The map's cell size is set to match before the mesh is assigned.
+- Steering (`zombie.gd`): zombies aim at a point 1.2 m ahead along their path, so they round corners and doorways instead of zig-zagging; they ease apart from zombies closer than 0.9 m, so a crowd files through a door; and one that makes under 0.35 m of progress in 1.2 s backs off to one side for 0.7 s and repaths.
+- Test (10 zombies from all around the map, 40 s, player standing still): reached the player before → after: start room 1 → 10, back room 0 → 10, behind the yard wall 3 → 10.
+
 ## 2026-12-20: Fast zombies actually run
 
 - Joggers and runners used the walk at a higher speed: the same stride with the feet sliding to keep up. Now the gait blends from a walk into a run between 2.0 and 3.2 m/s (`RUN_*` consts in `zombie_body.gd`): a quicker, longer stride where each foot is down only about a third of the time, so both feet leave the ground for a moment; heels kick up behind and the knee drives through; more forward lean and hip bounce; and the arms drop out of the reaching pose to pump with the legs, elbows bent.
