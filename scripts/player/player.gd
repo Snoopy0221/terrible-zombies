@@ -457,6 +457,11 @@ func cycle_weapon(step: int) -> void:
 	switch_weapon(index)
 
 
+## The gun in hand (its view model), or null. The flashlight hangs off its muzzle.
+func current_view() -> GunView:
+	return _current_view()
+
+
 func _current_view() -> GunView:
 	if _current < 0 or _current >= _views.size():
 		return null

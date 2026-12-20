@@ -399,3 +399,7 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 ## 2026-12-20: Susie wave pours out of the barrel
 - `energy_wave.gd`: rings are now emitted from the muzzle over 0.2 s and travel, instead of being placed along the line. Each starts barrel-sized, leaves slowly and speeds up to 30 m/s, and eases open to full size over the first 3 m. Soft-edged bands with no wobble; the glow ball is now a tiny flash.
 - `susie_view.gd`: the wave runs from the muzzle to the crosshair's point at the end of its range, so on screen it comes out of the gun, not the camera. Visual only: `Combat.energy_wave` still hits along the camera's aim line.
+
+## 2026-12-20: Flashlight mounted at the barrel
+- `world_lighting.gd` (lighting lane, heads-up): the flashlight now sits 6 cm past the muzzle of the gun in hand, so the gun model no longer shades the beam. It still points where the view looks, with the same lag. A gun with no model (the Pistol) keeps the old held-low spot.
+- `player.gd`: public `current_view()` so the lighting can find the gun's muzzle.
