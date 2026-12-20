@@ -283,3 +283,7 @@ All in `scripts/zombies/zombie_body.gd` (tunables at the top: `TRIP_*`, `LOOSE_A
 ## 2026-12-20: Slower knife slash
 
 - The quick-knife slash animation now takes 0.88 s (was 0.38; `SWING_TIME` in `player.gd`). The knife can't slash again until the animation has finished (`_melee_cooldown` is at least `SWING_TIME`), so a second press never restarts it mid-swing; that makes knifing one slash per 0.88 s instead of per 0.4 s. The hit still lands at the start of the slash, as before.
+
+## 2026-12-20: Gun hands over to the knife smoothly
+
+- During a knife slash the equipped gun no longer just drops 35 cm (which left the Meat Slinger in view under the knife, and an empty frame before the gun popped back). It now tips nose-down and swings down and out along an arc, gone by the time the fist is on screen, and rises back as the knife sweeps out, easing into place. `_holster_amount()` in `player.gd` drives it; `GunView.holster` with `HOLSTER_OFFSET` / `HOLSTER_ROTATION` places the scene guns, and the pistol uses the same values. Weapon-switch dips are unchanged.

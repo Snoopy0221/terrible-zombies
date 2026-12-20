@@ -323,14 +323,11 @@ func _process(delta: float) -> void:
 	_crosshair.modulate.a = 1.0 if keep_crosshair else 1.0 - aim
 
 	# Pistol kicks back and up, then settles (less when aimed, so the sights
-	# stay readable). Guns drop out of view while the knife slashes, and dip
-	# out / rise in when switching.
+	# stay readable). Guns dip out / rise in when switching, and tip away out
+	# of view while the knife slashes (_holster_amount).
 	_recoil = move_toward(_recoil, 0.0, delta * 6.0)
-	var dip := 0.0
-	if _swing >= 0.0:
-		var k := minf(_swing, 1.0)
-		dip = smoothstep(0.0, 0.2, k) * (1.0 - smoothstep(0.75, 1.0, k)) * 0.35
-	dip += _switch_dip()
+	var dip := _switch_dip()
+	var holster := _holster_amount()
 
 	# Show only the gun in hand (the old one until it has dipped out).
 	var shown := _shown_weapon_index()
@@ -342,6 +339,7 @@ func _process(delta: float) -> void:
 		view.visible = i == shown
 		view.aim = _ads
 		view.dip = dip
+		view.holster = holster
 
 	var kick := lerpf(1.0, 0.4, aim)
 	# Reload: tilt the gun in and down, drop the magazine, seat a new one, raise it.
@@ -352,8 +350,10 @@ func _process(delta: float) -> void:
 		lower = smoothstep(0.0, 0.2, reload) * (1.0 - smoothstep(0.8, 1.0, reload))
 		mag_out = smoothstep(0.2, 0.4, reload) * (1.0 - smoothstep(0.5, 0.7, reload))
 	_pistol.position = PISTOL_REST.lerp(PISTOL_ADS, aim) \
-			+ Vector3(-0.04 * lower, -dip - 0.07 * lower, _recoil * 0.08 * kick + 0.03 * lower)
-	_pistol.rotation = Vector3(_recoil * 0.25 * kick + 0.35 * lower, 0.0, 0.6 * lower)
+			+ Vector3(-0.04 * lower, -dip - 0.07 * lower, _recoil * 0.08 * kick + 0.03 * lower) \
+			+ GunView.HOLSTER_OFFSET * holster
+	_pistol.rotation = Vector3(_recoil * 0.25 * kick + 0.35 * lower, 0.0, 0.6 * lower) \
+			+ GunView.HOLSTER_ROTATION * holster
 	_magazine.position = _magazine_rest + Vector3(0.0, -MAG_DROP * mag_out, 0.0)
 	_magazine.visible = mag_out < 0.95
 	# Slide snaps back on the shot and returns before the kick settles. On the
@@ -470,6 +470,19 @@ func _shown_weapon_index() -> int:
 
 
 ## How far the gun on screen is lowered by a switch: down, swap, back up.
+## 0..1 how far the gun is tipped away for the knife slash. It goes quickly
+## as the knife comes in (gone by the time the fist is on screen) and comes
+## back as the knife leaves, fast at first and easing into place, so the two
+## hand over without an empty frame or an overlap.
+func _holster_amount() -> float:
+	if _swing < 0.0:
+		return 0.0
+	var k := minf(_swing, 1.0)
+	var away := smoothstep(0.0, 0.18, k)
+	var back := 1.0 - pow(1.0 - clampf((k - 0.64) / 0.36, 0.0, 1.0), 3.0)
+	return away * (1.0 - back)
+
+
 func _switch_dip() -> float:
 	var p := _switch_progress()
 	if p >= 1.0:

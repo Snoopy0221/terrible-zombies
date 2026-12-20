@@ -18,9 +18,16 @@ extends Node3D
 ## These guns have no usable iron sights, so the crosshair stays while aiming.
 @export var keep_crosshair_when_aiming := true
 
+## Where a gun goes while the knife slashes: down, a little right and back,
+## tipped nose-down and rolled outwards, so it leaves (and returns) along an arc.
+const HOLSTER_OFFSET := Vector3(0.08, -0.55, 0.12)
+const HOLSTER_ROTATION := Vector3(-1.1, 0.25, -0.45)
+
 ## Set by the player every frame.
 var aim := 0.0     ## 0 = hip, 1 = fully aimed (already smoothed)
-var dip := 0.0     ## metres the gun is lowered (knife slash, weapon switch)
+var dip := 0.0     ## metres the gun is lowered (weapon switch)
+## 0..1: the gun tipped nose-down and swung out of view under the knife slash.
+var holster := 0.0
 var weapon: WeaponDef
 ## Current spread in degrees (hip/aim and bloom included), for spray effects.
 var spread_now := 0.0
@@ -81,5 +88,6 @@ func _animate(_delta: float) -> void:
 func _process(delta: float) -> void:
 	_animate(delta)
 	var a := smoothstep(0.0, 1.0, aim)
-	position = hip_position.lerp(ads_position, a) + Vector3(0.0, -dip, 0.0) + pose_offset
-	rotation = hip_rotation * (1.0 - a) + pose_rotation
+	position = hip_position.lerp(ads_position, a) + Vector3(0.0, -dip, 0.0) + pose_offset \
+			+ HOLSTER_OFFSET * holster
+	rotation = hip_rotation * (1.0 - a) + pose_rotation + HOLSTER_ROTATION * holster
