@@ -21,6 +21,7 @@ var _exclude: Array[RID] = []   # don't let our own shots hit us
 @onready var health: Health = $Health
 @onready var _pistol: Node3D = $Head/Camera3D/Pistol
 @onready var _muzzle_flash: Node3D = $Head/Camera3D/Pistol/MuzzleFlash
+@onready var _pistol_slide: Node3D = $Head/Camera3D/Pistol/Slide
 @onready var _bat_pivot: Node3D = $Head/Camera3D/BatPivot
 
 # Viewmodel animation (graybox: driven from code, no AnimationPlayer yet).
@@ -101,6 +102,8 @@ func _process(delta: float) -> void:
 		dip = sin(minf(_swing, 1.0) * PI) * 0.15
 	_pistol.position = PISTOL_REST + Vector3(0.0, -dip, _recoil * 0.08)
 	_pistol.rotation.x = _recoil * 0.25
+	# Slide snaps back on the shot and returns before the kick settles.
+	_pistol_slide.position.z = clampf((_recoil - 0.4) * 2.0, 0.0, 1.0) * 0.022
 
 	_flash_time -= delta
 	_muzzle_flash.visible = _flash_time > 0.0

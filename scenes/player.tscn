@@ -12,14 +12,97 @@ radius = 0.4
 height = 1.8
 
 [sub_resource type="StandardMaterial3D" id="Mat_gun"]
-albedo_color = Color(0.12, 0.12, 0.13, 1)
-roughness = 0.4
+albedo_color = Color(0.1, 0.1, 0.11, 1)
+metallic = 0.5
+roughness = 0.45
+
+[sub_resource type="StandardMaterial3D" id="Mat_frame"]
+albedo_color = Color(0.13, 0.13, 0.14, 1)
+metallic = 0.3
+roughness = 0.6
+
+[sub_resource type="StandardMaterial3D" id="Mat_grip"]
+albedo_color = Color(0.05, 0.05, 0.05, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Mat_barrel"]
+albedo_color = Color(0.3, 0.3, 0.31, 1)
+metallic = 0.8
+roughness = 0.35
+
+[sub_resource type="StandardMaterial3D" id="Mat_bore"]
+albedo_color = Color(0.01, 0.01, 0.01, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Mat_dot"]
+shading_mode = 0
+albedo_color = Color(0.95, 0.95, 0.9, 1)
 
 [sub_resource type="BoxMesh" id="Mesh_slide"]
-size = Vector3(0.035, 0.05, 0.2)
+size = Vector3(0.03, 0.032, 0.18)
+
+[sub_resource type="BoxMesh" id="Mesh_slide_top"]
+size = Vector3(0.022, 0.004, 0.18)
+
+[sub_resource type="BoxMesh" id="Mesh_port"]
+size = Vector3(0.014, 0.003, 0.032)
+
+[sub_resource type="BoxMesh" id="Mesh_serration"]
+size = Vector3(0.002, 0.026, 0.0025)
+
+[sub_resource type="BoxMesh" id="Mesh_front_sight"]
+size = Vector3(0.004, 0.006, 0.006)
+
+[sub_resource type="BoxMesh" id="Mesh_rear_sight"]
+size = Vector3(0.009, 0.006, 0.008)
+
+[sub_resource type="BoxMesh" id="Mesh_dot"]
+size = Vector3(0.0018, 0.0018, 0.0005)
+
+[sub_resource type="BoxMesh" id="Mesh_dust_cover"]
+size = Vector3(0.028, 0.016, 0.165)
+
+[sub_resource type="BoxMesh" id="Mesh_tang"]
+size = Vector3(0.026, 0.012, 0.02)
+
+[sub_resource type="CylinderMesh" id="Mesh_barrel"]
+top_radius = 0.0068
+bottom_radius = 0.0068
+height = 0.02
+radial_segments = 16
+
+[sub_resource type="CylinderMesh" id="Mesh_bore"]
+top_radius = 0.0042
+bottom_radius = 0.0042
+height = 0.0205
+radial_segments = 12
+
+[sub_resource type="BoxMesh" id="Mesh_guard_front"]
+size = Vector3(0.011, 0.03, 0.006)
+
+[sub_resource type="BoxMesh" id="Mesh_guard_bottom"]
+size = Vector3(0.011, 0.006, 0.054)
+
+[sub_resource type="BoxMesh" id="Mesh_trigger"]
+size = Vector3(0.006, 0.024, 0.006)
 
 [sub_resource type="BoxMesh" id="Mesh_grip"]
-size = Vector3(0.03, 0.1, 0.045)
+size = Vector3(0.03, 0.105, 0.05)
+
+[sub_resource type="BoxMesh" id="Mesh_grip_panel"]
+size = Vector3(0.003, 0.085, 0.04)
+
+[sub_resource type="BoxMesh" id="Mesh_mag_base"]
+size = Vector3(0.026, 0.006, 0.044)
+
+[sub_resource type="BoxMesh" id="Mesh_hammer"]
+size = Vector3(0.008, 0.016, 0.006)
+
+[sub_resource type="CylinderMesh" id="Mesh_lever"]
+top_radius = 0.004
+bottom_radius = 0.004
+height = 0.003
+radial_segments = 12
 
 [sub_resource type="StandardMaterial3D" id="Mat_flash"]
 shading_mode = 0
@@ -60,19 +143,240 @@ fov = 80.0
 [node name="Pistol" type="Node3D" parent="Head/Camera3D"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.18, -0.16, -0.36)
 
-[node name="Slide" type="MeshInstance3D" parent="Head/Camera3D/Pistol"]
+[node name="Slide" type="Node3D" parent="Head/Camera3D/Pistol"]
+
+[node name="Body" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Slide"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.01)
 cast_shadow = 0
 mesh = SubResource("Mesh_slide")
 surface_material_override/0 = SubResource("Mat_gun")
 
-[node name="Grip" type="MeshInstance3D" parent="Head/Camera3D/Pistol"]
-transform = Transform3D(1, 0, 0, 0, 0.965926, 0.258819, 0, -0.258819, 0.965926, 0, -0.06, 0.05)
+[node name="Top" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Slide"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.018, -0.01)
+cast_shadow = 0
+mesh = SubResource("Mesh_slide_top")
+surface_material_override/0 = SubResource("Mat_gun")
+
+[node name="EjectionPort" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Slide"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.006, 0.0189, -0.008)
+cast_shadow = 0
+mesh = SubResource("Mesh_port")
+surface_material_override/0 = SubResource("Mat_barrel")
+
+[node name="SerrationL0" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Slide"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0155, -0.001, 0.04)
+cast_shadow = 0
+mesh = SubResource("Mesh_serration")
+surface_material_override/0 = SubResource("Mat_grip")
+
+[node name="SerrationL1" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Slide"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0155, -0.001, 0.045)
+cast_shadow = 0
+mesh = SubResource("Mesh_serration")
+surface_material_override/0 = SubResource("Mat_grip")
+
+[node name="SerrationL2" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Slide"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0155, -0.001, 0.05)
+cast_shadow = 0
+mesh = SubResource("Mesh_serration")
+surface_material_override/0 = SubResource("Mat_grip")
+
+[node name="SerrationL3" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Slide"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0155, -0.001, 0.055)
+cast_shadow = 0
+mesh = SubResource("Mesh_serration")
+surface_material_override/0 = SubResource("Mat_grip")
+
+[node name="SerrationL4" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Slide"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0155, -0.001, 0.06)
+cast_shadow = 0
+mesh = SubResource("Mesh_serration")
+surface_material_override/0 = SubResource("Mat_grip")
+
+[node name="SerrationL5" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Slide"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0155, -0.001, 0.065)
+cast_shadow = 0
+mesh = SubResource("Mesh_serration")
+surface_material_override/0 = SubResource("Mat_grip")
+
+[node name="SerrationL6" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Slide"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0155, -0.001, 0.07)
+cast_shadow = 0
+mesh = SubResource("Mesh_serration")
+surface_material_override/0 = SubResource("Mat_grip")
+
+[node name="SerrationR0" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Slide"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0155, -0.001, 0.04)
+cast_shadow = 0
+mesh = SubResource("Mesh_serration")
+surface_material_override/0 = SubResource("Mat_grip")
+
+[node name="SerrationR1" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Slide"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0155, -0.001, 0.045)
+cast_shadow = 0
+mesh = SubResource("Mesh_serration")
+surface_material_override/0 = SubResource("Mat_grip")
+
+[node name="SerrationR2" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Slide"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0155, -0.001, 0.05)
+cast_shadow = 0
+mesh = SubResource("Mesh_serration")
+surface_material_override/0 = SubResource("Mat_grip")
+
+[node name="SerrationR3" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Slide"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0155, -0.001, 0.055)
+cast_shadow = 0
+mesh = SubResource("Mesh_serration")
+surface_material_override/0 = SubResource("Mat_grip")
+
+[node name="SerrationR4" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Slide"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0155, -0.001, 0.06)
+cast_shadow = 0
+mesh = SubResource("Mesh_serration")
+surface_material_override/0 = SubResource("Mat_grip")
+
+[node name="SerrationR5" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Slide"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0155, -0.001, 0.065)
+cast_shadow = 0
+mesh = SubResource("Mesh_serration")
+surface_material_override/0 = SubResource("Mat_grip")
+
+[node name="SerrationR6" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Slide"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0155, -0.001, 0.07)
+cast_shadow = 0
+mesh = SubResource("Mesh_serration")
+surface_material_override/0 = SubResource("Mat_grip")
+
+[node name="FrontSight" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Slide"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.023, -0.092)
+cast_shadow = 0
+mesh = SubResource("Mesh_front_sight")
+surface_material_override/0 = SubResource("Mat_gun")
+
+[node name="FrontDot" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Slide"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0235, -0.0888)
+cast_shadow = 0
+mesh = SubResource("Mesh_dot")
+surface_material_override/0 = SubResource("Mat_dot")
+
+[node name="RearSightL" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Slide"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0085, 0.023, 0.07)
+cast_shadow = 0
+mesh = SubResource("Mesh_rear_sight")
+surface_material_override/0 = SubResource("Mat_gun")
+
+[node name="RearSightR" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Slide"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0085, 0.023, 0.07)
+cast_shadow = 0
+mesh = SubResource("Mesh_rear_sight")
+surface_material_override/0 = SubResource("Mat_gun")
+
+[node name="RearDotL" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Slide"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0085, 0.0235, 0.0742)
+cast_shadow = 0
+mesh = SubResource("Mesh_dot")
+surface_material_override/0 = SubResource("Mat_dot")
+
+[node name="RearDotR" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Slide"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0085, 0.0235, 0.0742)
+cast_shadow = 0
+mesh = SubResource("Mesh_dot")
+surface_material_override/0 = SubResource("Mat_dot")
+
+[node name="Frame" type="Node3D" parent="Head/Camera3D/Pistol"]
+
+[node name="DustCover" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Frame"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.024, -0.0055)
+cast_shadow = 0
+mesh = SubResource("Mesh_dust_cover")
+surface_material_override/0 = SubResource("Mat_frame")
+
+[node name="Tang" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Frame"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.022, 0.078)
+cast_shadow = 0
+mesh = SubResource("Mesh_tang")
+surface_material_override/0 = SubResource("Mat_frame")
+
+[node name="Barrel" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Frame"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, -0.003, -0.092)
+cast_shadow = 0
+mesh = SubResource("Mesh_barrel")
+surface_material_override/0 = SubResource("Mat_barrel")
+
+[node name="Bore" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Frame"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, -0.003, -0.092)
+cast_shadow = 0
+mesh = SubResource("Mesh_bore")
+surface_material_override/0 = SubResource("Mat_bore")
+
+[node name="GuardFront" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Frame"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.046, -0.026)
+cast_shadow = 0
+mesh = SubResource("Mesh_guard_front")
+surface_material_override/0 = SubResource("Mat_frame")
+
+[node name="GuardBottom" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Frame"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.06, -0.002)
+cast_shadow = 0
+mesh = SubResource("Mesh_guard_bottom")
+surface_material_override/0 = SubResource("Mat_frame")
+
+[node name="Trigger" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Frame"]
+transform = Transform3D(1, 0, 0, 0, 0.9659, 0.2588, 0, -0.2588, 0.9659, 0, -0.043, 0.002)
+cast_shadow = 0
+mesh = SubResource("Mesh_trigger")
+surface_material_override/0 = SubResource("Mat_gun")
+
+[node name="Grip" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Frame"]
+transform = Transform3D(1, 0, 0, 0, 0.9563, -0.2924, 0, 0.2924, 0.9563, 0, -0.075, 0.058)
 cast_shadow = 0
 mesh = SubResource("Mesh_grip")
+surface_material_override/0 = SubResource("Mat_frame")
+
+[node name="GripPanelL" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Frame"]
+transform = Transform3D(1, 0, 0, 0, 0.9563, -0.2924, 0, 0.2924, 0.9563, -0.0155, -0.078, 0.059)
+cast_shadow = 0
+mesh = SubResource("Mesh_grip_panel")
+surface_material_override/0 = SubResource("Mat_grip")
+
+[node name="GripPanelR" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Frame"]
+transform = Transform3D(1, 0, 0, 0, 0.9563, -0.2924, 0, 0.2924, 0.9563, 0.0155, -0.078, 0.059)
+cast_shadow = 0
+mesh = SubResource("Mesh_grip_panel")
+surface_material_override/0 = SubResource("Mat_grip")
+
+[node name="MagBase" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Frame"]
+transform = Transform3D(1, 0, 0, 0, 0.9563, -0.2924, 0, 0.2924, 0.9563, 0, -0.128, 0.0715)
+cast_shadow = 0
+mesh = SubResource("Mesh_mag_base")
+surface_material_override/0 = SubResource("Mat_gun")
+
+[node name="Hammer" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Frame"]
+transform = Transform3D(1, 0, 0, 0, 0.9063, 0.4226, 0, -0.4226, 0.9063, 0, 0.004, 0.083)
+cast_shadow = 0
+mesh = SubResource("Mesh_hammer")
+surface_material_override/0 = SubResource("Mat_gun")
+
+[node name="Decocker" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Frame"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, -0.0155, -0.03, 0.03)
+cast_shadow = 0
+mesh = SubResource("Mesh_lever")
+surface_material_override/0 = SubResource("Mat_gun")
+
+[node name="TakedownLever" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Frame"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, -0.0155, -0.022, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_lever")
+surface_material_override/0 = SubResource("Mat_gun")
+
+[node name="SlideCatch" type="MeshInstance3D" parent="Head/Camera3D/Pistol/Frame"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, -0.0155, -0.02, -0.02)
+cast_shadow = 0
+mesh = SubResource("Mesh_lever")
 surface_material_override/0 = SubResource("Mat_gun")
 
 [node name="MuzzleFlash" type="Node3D" parent="Head/Camera3D/Pistol"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.005, -0.13)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.003, -0.115)
 visible = false
 
 [node name="Flash" type="MeshInstance3D" parent="Head/Camera3D/Pistol/MuzzleFlash"]
