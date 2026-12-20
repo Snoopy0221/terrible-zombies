@@ -402,6 +402,10 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - **Gun slots:** the player now starts with the pistol only and carries up to `Config.gun_slots` (2) guns plus the knife; 1 and 2 pick them, the wheel cycles. A gun from the box fills a free slot or replaces the one in your hands (the prompt says which). `Player.give_weapon()` / `carries()` / `carried`. `Config.player_carries_all_guns = true` brings back every gun at the start (`weapons_check` sets it).
 - Model: `assets/models/props/roulette_table.glb`, built by `art/props/roulette_table.py` (felt layout with all 38 numbers, a wheel with pockets and a gold turret that spins as node "Wheel", padded rail, chips), about 24k triangles in two meshes.
 
+## 2026-12-20: Points balance
+
+- Hit points pay **once per shot** per zombie: a shotgun's pellets or the Acid Spitter's spray on one zombie are one +10, not one per pellet (`Config.points_hit_gap` 0.06 s; hits on a zombie closer together than that are one shot). Points per kill, before → after: Acid Spitter ~550 → ~130, Susie 86–390 → 60–200; pistol, MPL, AK-74u and Meat Slinger unchanged (50–300, more in later rounds as zombies take more hits, as in Black Ops 3).
+
 ## 2026-12-20: Abandoned casino: PBR materials and props
 
 - **Materials** (`resources/materials/*.tres`) on one shader, `shaders/grimy_pbr.gdshader`:
