@@ -377,3 +377,8 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
   - **Post-processing** (`shaders/post_process.gdshader`): a heavier vignette that also drains color at the edges, stronger grain in the dark, more chromatic aberration, slight lens distortion, and a barely-there exposure "breathing".
 - Quality LOW now also drops the mist, dust and reflections.
 - Cost: with 24 zombies the windowed frame goes from about 6.8 ms to 8.2 ms on an RX 9070 XT.
+
+## 2026-12-20: Flashlight toggle
+
+- **F** turns the flashlight on and off. It's the `flashlight` input action, added at runtime by `world_lighting.gd` unless `project.godot` defines it (same pattern as the weapon keys), so it can be rebound there. It snaps off and comes back on with a short stutter. Code can call `WorldLighting.set_flashlight(on)`.
+- The beam is stronger and carries further (energy 9, slower falloff, softer edge). Before, it barely lit a zombie 5 m away: centre-of-screen brightness was 0.11 off vs 0.13 on, and is now 0.13 vs 0.19.
