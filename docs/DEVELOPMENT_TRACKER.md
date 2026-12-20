@@ -202,3 +202,15 @@ All in `scripts/zombies/zombie_body.gd` (tunables at the top: `TRIP_*`, `LOOSE_A
 - **Severed arms clench:** an arm that comes off keeps clenching at the elbow and wrist and jerks now and then, fading out over 4 seconds.
 - **Head-shot daze:** a head or neck hit that doesn't kill rings its bell for up to 3 seconds: the neck goes weak and the head lolls, it reels off its line, slows, and its knees sag on alternate sides as it staggers. Pistol head shots usually kill outright early on; this shows in later rounds as head health grows, and with weaker hits.
 - New check: the cut-off arm keeps clenching. All checks pass; 24 zombies about 4.2 ms per physics frame.
+
+## 2026-12-20: Lighting, GI, volumetric fog and post-processing
+
+- New `scenes/world_lighting.tscn` (instanced in `map.tscn`, replacing its old inline sky, sun and environment) with `scripts/world/world_lighting.gd` and `resources/environment/world_environment.tres`:
+  - **Dusk sky and a low warm sun** with soft shadows (`light_angular_distance`), long shadows across the yard.
+  - **Global illumination:** SDFGI (real-time, no baking), so sunlit walls bounce light into shadowed rooms; plus SSAO and SSIL for contact shadows and short-range bounce.
+  - **Volumetric fog:** light haze the sun and lamps scatter through (light shafts in doorways and windows), on top of thin distance fog.
+  - **Practical lamps:** four sodium wall lamps on the boundary walls and two cold tube lights inside the building, one of which flickers. All cast shadows.
+  - **Post-processing:** AgX tonemapping, bloom, a little contrast, a full-screen vignette with faint film grain and chromatic aberration (`shaders/post_process.gdshader`, drawn under the HUD), TAA + FXAA.
+- Surfaces got a subtle concrete grime (`resources/materials/grime_noise.tres`, world-space triplanar) and proper roughness, so light has something to read on.
+- `WorldLighting.quality = LOW` (or launching with the `lighting_low` feature tag) drops SDFGI, volumetric fog and SSIL for weaker GPUs.
+- Cost on an RX 9070 XT at 1600x900: about 2.2 ms GPU per frame (was 0.5). With 24 zombies the whole frame goes from about 6.0 to 7.4 ms.
