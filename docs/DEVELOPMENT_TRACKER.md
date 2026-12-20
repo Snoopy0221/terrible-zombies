@@ -214,3 +214,7 @@ All in `scripts/zombies/zombie_body.gd` (tunables at the top: `TRIP_*`, `LOOSE_A
 - Surfaces got a subtle concrete grime (`resources/materials/grime_noise.tres`, world-space triplanar) and proper roughness, so light has something to read on.
 - `WorldLighting.quality = LOW` (or launching with the `lighting_low` feature tag) drops SDFGI, volumetric fog and SSIL for weaker GPUs.
 - Cost on an RX 9070 XT at 1600x900: about 2.2 ms GPU per frame (was 0.5). With 24 zombies the whole frame goes from about 6.0 to 7.4 ms.
+
+## 2026-12-20: Tripping is a slim chance
+
+- A zombie whose foot catches a body now trips only 8% of the time (`ZombieBody.TRIP_CHANCE`); otherwise it steps over and keeps walking. It rolls once per catch, then waits out `TRIP_COOLDOWN` before it can roll again. Once it does trip, the stumble-or-fall rules are unchanged. In a test, 8 zombies walking over a row of corpses caught a foot 29 times and tripped once.

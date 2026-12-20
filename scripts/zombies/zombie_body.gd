@@ -179,6 +179,7 @@ const TRIP_LURCH := 1.1        ## m/s the trunk is thrown on along the walk
 const TRIP_COOLDOWN := 1.2     ## s before it can trip again
 const TRIP_FALL_FROM := 0.8    ## m/s: slower than this it only stumbles
 const TRIP_FALL_PER_MPS := 0.45 ## chance to go down per m/s above that (wounded legs add more)
+const TRIP_CHANCE := 0.08      ## chance a foot that catches a body actually trips; otherwise it steps over
 const WOUND_HUNCH := 0.08      ## extra stoop per unit of wound energy to the trunk
 const MAX_WOUND_HUNCH := 0.45
 # Getting up: hands and knees, then kneeling, then standing (seconds each).
@@ -885,9 +886,11 @@ func _drive_gait(delta: float, cons: float, be: float) -> void:
 		if swinging and _trip_cd <= 0.0 and (Engine.get_physics_frames() + get_instance_id()) % 2 == 0:
 			var snag = _snagged_on(side)
 			if snag != null:
-				_trip(side, snag, speed, dir)
-				_was_swinging[side] = false
-				continue
+				_trip_cd = TRIP_COOLDOWN   # one roll per catch, not one every frame
+				if randf() < TRIP_CHANCE:
+					_trip(side, snag, speed, dir)
+					_was_swinging[side] = false
+					continue
 		if swinging:
 			var t := local_ph / 0.5
 			var base: Vector3 = _plant[leg]
