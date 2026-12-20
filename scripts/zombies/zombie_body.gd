@@ -511,7 +511,7 @@ func _physics_process(delta: float) -> void:
 		if _crawling:
 			_tick_crawl(delta, tone)
 	_place_anchors()
-	_drive_muscles(tone if (active or _crawling) else tone * 0.5)
+	_drive_muscles(tone if (active or _crawling) else tone * 0.5, not (active or _crawling))
 	if active and _getup_t < 0.0:
 		_drive_clutch(tone)
 	_tick_reactions(delta, tone, active)
@@ -579,10 +579,16 @@ func _place_anchors() -> void:
 
 ## Sets every spring: its tone (limp, slack from a hit, broken, severed) and its
 ## target (arm bob and sway, attack reach, crawl pose).
-func _drive_muscles(tone: float) -> void:
+## limp: knocked down or dead. The upright anchors let go at once and every joint
+## keeps the pose it was in while its strength fades, so the body slumps from
+## wherever it was (a dying crawler stays face down) instead of being hauled
+## upright and into the standing pose for the moment the muscles take to fade.
+func _drive_muscles(tone: float, limp := false) -> void:
 	var trunk_slack := _slack_share("trunk")
 	for nm in _anchor_joints:
 		var t := tone * (1.0 - 0.6 * trunk_slack if nm == "torso" else 1.0)
+		if limp:
+			t = 0.0
 		if _crawling:
 			t *= 0.5
 		_spring(_anchor_joints[nm], UPRIGHT[nm], t, Vector3.ZERO)
@@ -595,6 +601,10 @@ func _drive_muscles(tone: float) -> void:
 		var t := tone
 		var target := Vector3.ZERO
 		var side := nm.right(1)
+		if limp and not (severed.has(nm) and float(_loose_arm.get(side, 0.0)) > 0.0):
+			var held: Vector3 = _eased_target.get(joints[nm], Vector3.ZERO)
+			_spring(joints[nm], MUSCLES[nm], 0.0 if severed.has(nm) else t, held)
+			continue
 		match region[nm]:
 			"arm":
 				if severed.has(nm):
