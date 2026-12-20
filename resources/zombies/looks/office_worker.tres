@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ZombieLook" format=3]
+
+[ext_resource type="Script" path="res://scripts/zombies/zombie_look.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/models/zombies/office_worker.glb" id="2_model"]
+
+[resource]
+script = ExtResource("1_script")
+model = ExtResource("2_model")
+display_name = "Office Worker"
+skin_color = Color(0.55, 0.6, 0.48, 1)
+shirt_color = Color(0.72, 0.72, 0.64, 1)
+pants_color = Color(0.15, 0.16, 0.2, 1)
+accent_color = Color(0.55, 0.08, 0.1, 1)
+hair_color = Color(0.12, 0.09, 0.07, 1)
+hat = 1
+sleeves = 2
+tie = true
+wounds = 2

@@ -1,6 +1,13 @@
 [gd_resource type="Resource" script_class="ZombieDef" format=3]
 
 [ext_resource type="Script" path="res://scripts/zombies/zombie_def.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/zombies/zombie_look.gd" id="2_look"]
+[ext_resource type="Resource" path="res://resources/zombies/looks/office_worker.tres" id="3_office"]
+[ext_resource type="Resource" path="res://resources/zombies/looks/construction_worker.tres" id="4_construction"]
+[ext_resource type="Resource" path="res://resources/zombies/looks/hospital_patient.tres" id="5_patient"]
+[ext_resource type="Resource" path="res://resources/zombies/looks/bloated.tres" id="6_bloated"]
+[ext_resource type="Resource" path="res://resources/zombies/looks/jogger.tres" id="7_jogger"]
+[ext_resource type="Resource" path="res://resources/zombies/looks/cop.tres" id="8_cop"]
 
 [resource]
 script = ExtResource("1_script")
@@ -13,3 +20,4 @@ attack_range = 1.4
 attack_cooldown = 1.2
 can_throw_props = false
 points_on_kill = 60
+looks = Array[ExtResource("2_look")]([ExtResource("3_office"), ExtResource("4_construction"), ExtResource("5_patient"), ExtResource("6_bloated"), ExtResource("7_jogger"), ExtResource("8_cop")])

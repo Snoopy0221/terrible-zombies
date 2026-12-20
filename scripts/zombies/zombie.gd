@@ -5,21 +5,24 @@ extends CharacterBody3D
 ## inside a short window turns the body into a ragdoll, which later gets up.
 ##
 ## Graybox body: the parts are capsules built in code from _make_layout(), so
-## the walking body, the hitboxes and the ragdoll always match. Swap in a
-## rigged model later.
+## the walking body, the hitboxes and the ragdoll always match. A ZombieLook
+## sets the proportions, colours and clothing; each zombie picks one of its
+## def's looks at random. Swap in a rigged model later.
 
 enum State { IDLE, CHASE, ATTACK, STAGGERED, DOWN, GETTING_UP, DEAD }
 
 const ATTACK_WINDUP := 0.45
 const STAGGER_TIME := 0.4
 const CRAWL_SPEED_FACTOR := 0.35
-const HIP_HEIGHT := 0.84
+const HIP_HEIGHT := 0.84  ## at height_scale 1.0
 
 ## Live ragdolls across all zombies (budget: Config.max_simultaneous_ragdolls).
 static var active_ragdolls := 0
 static var _materials := {}
 
 @export var def: ZombieDef
+## Leave empty to pick one of def.looks at random when the zombie spawns.
+@export var look: ZombieLook
 
 ## Per-round scaling, set by RoundManager through setup_for_round() before the
 ## zombie enters the tree. 1.0 = the archetype as written in its ZombieDef.
@@ -52,35 +55,65 @@ var _getup_from := {}
 var _getup_duration := 1.0
 var _walk_phase := 0.0
 var _last_impulse := 0.0
+var _hip_height := HIP_HEIGHT
+var _decor := {}           # Hit.Region -> Array of [Mesh, Transform3D, Material] stuck on that part
+var _model: ZombieModel    # the rigged model, when the look has one; null = capsule body
+var _shown_state := -1     # state the model's animation was last chosen for
 
 @onready var _agent: NavigationAgent3D = $NavigationAgent3D
 @onready var _collision: CollisionShape3D = $CollisionShape3D
 
 
-static func _make_layout() -> Dictionary:
+## Body parts for a look. At scale 1.0 this is the original graybox body.
+static func _make_layout(l: ZombieLook) -> Dictionary:
+	var hs := l.height_scale
+	var gs := l.girth_scale
+	var ls := l.limb_scale
 	var arms_forward := Vector3(deg_to_rad(-90.0), 0.0, 0.0)
+	var torso_r := 0.2 * gs
+	var torso_h := maxf(0.75 * hs, torso_r * 2.0 + 0.05)
+	var torso_y := 1.17 * hs
+	var head_r := 0.13 * l.head_scale
+	var head_y := torso_y + torso_h / 2.0 + head_r - 0.025
+	var arm_r := 0.07 * ls
+	var arm_h := 0.65 * hs * l.arm_length
+	var arm_x := torso_r + arm_r
+	var arm_y := 1.4 * hs
+	var arm_z := -(arm_h / 2.0 - 0.025)
+	var leg_r := 0.09 * ls
+	var leg_h := HIP_HEIGHT * hs
+	var leg_x := maxf(0.11 * gs, leg_r + 0.01)
+	var mass := gs * hs
 	# height 0 means a sphere. "joint" is where the part attaches to the torso.
 	return {
-		Hit.Region.TORSO: {"radius": 0.2, "height": 0.75, "pos": Vector3(0, 1.17, 0),
-				"rot": Vector3.ZERO, "mass": 30.0, "joint": null, "limit": 0.0},
-		Hit.Region.HEAD: {"radius": 0.13, "height": 0.0, "pos": Vector3(0, 1.65, 0),
-				"rot": Vector3.ZERO, "mass": 5.0, "joint": Vector3(0, 1.52, 0), "limit": 0.6},
-		Hit.Region.ARM_L: {"radius": 0.07, "height": 0.65, "pos": Vector3(-0.27, 1.4, -0.3),
-				"rot": arms_forward, "mass": 4.0, "joint": Vector3(-0.27, 1.42, 0), "limit": 1.2},
-		Hit.Region.ARM_R: {"radius": 0.07, "height": 0.65, "pos": Vector3(0.27, 1.4, -0.3),
-				"rot": arms_forward, "mass": 4.0, "joint": Vector3(0.27, 1.42, 0), "limit": 1.2},
-		Hit.Region.LEG_L: {"radius": 0.09, "height": 0.84, "pos": Vector3(-0.11, 0.42, 0),
-				"rot": Vector3.ZERO, "mass": 10.0, "joint": Vector3(-0.11, HIP_HEIGHT, 0), "limit": 0.9},
-		Hit.Region.LEG_R: {"radius": 0.09, "height": 0.84, "pos": Vector3(0.11, 0.42, 0),
-				"rot": Vector3.ZERO, "mass": 10.0, "joint": Vector3(0.11, HIP_HEIGHT, 0), "limit": 0.9},
+		Hit.Region.TORSO: {"radius": torso_r, "height": torso_h, "pos": Vector3(0, torso_y, 0),
+				"rot": Vector3.ZERO, "mass": 30.0 * mass, "joint": null, "limit": 0.0},
+		Hit.Region.HEAD: {"radius": head_r, "height": 0.0, "pos": Vector3(0, head_y, 0),
+				"rot": Vector3.ZERO, "mass": 5.0, "joint": Vector3(0, head_y - head_r, 0), "limit": 0.6},
+		Hit.Region.ARM_L: {"radius": arm_r, "height": arm_h, "pos": Vector3(-arm_x, arm_y, arm_z),
+				"rot": arms_forward, "mass": 4.0 * ls, "joint": Vector3(-arm_x, arm_y + 0.02, 0), "limit": 1.2},
+		Hit.Region.ARM_R: {"radius": arm_r, "height": arm_h, "pos": Vector3(arm_x, arm_y, arm_z),
+				"rot": arms_forward, "mass": 4.0 * ls, "joint": Vector3(arm_x, arm_y + 0.02, 0), "limit": 1.2},
+		Hit.Region.LEG_L: {"radius": leg_r, "height": leg_h, "pos": Vector3(-leg_x, leg_h / 2.0, 0),
+				"rot": Vector3.ZERO, "mass": 10.0 * ls, "joint": Vector3(-leg_x, leg_h, 0), "limit": 0.9},
+		Hit.Region.LEG_R: {"radius": leg_r, "height": leg_h, "pos": Vector3(leg_x, leg_h / 2.0, 0),
+				"rot": Vector3.ZERO, "mass": 10.0 * ls, "joint": Vector3(leg_x, leg_h, 0), "limit": 0.9},
 	}
 
 
 func _ready() -> void:
 	if def == null:
 		def = load("res://resources/zombies/shambler.tres")
+	if look == null:
+		look = _pick_look()
 	add_to_group("zombies")
-	_layout = _make_layout()
+	if look.model:
+		_model = ZombieModel.new(look.model, self)
+		_layout = _model.make_layout(look)
+	else:
+		_layout = _make_layout(look)
+		_decor = _make_decor(look, _layout)
+	_hip_height = HIP_HEIGHT * look.height_scale
 	move_speed = def.move_speed * speed_multiplier
 	for region in _layout:
 		_region_hp[region] = def.base_health * health_multiplier \
@@ -187,6 +220,8 @@ func _lose_arm(region: Hit.Region, hit: Hit) -> void:
 		_detach_ragdoll_part(region)
 	_spawn_debris(region, source.global_transform, hit)
 	part.visible = false
+	if _model:
+		_model.lose(region)
 	(_hitboxes[region] as Area3D).collision_layer = 0
 	Events.limb_lost.emit(self, region)
 
@@ -200,10 +235,7 @@ func _spawn_debris(region: Hit.Region, xform: Transform3D, hit: Hit) -> void:
 	var shape := CollisionShape3D.new()
 	shape.shape = _make_shape(p)
 	debris.add_child(shape)
-	var mesh := MeshInstance3D.new()
-	mesh.mesh = (_parts[region] as MeshInstance3D).mesh
-	mesh.material_override = _material_for(region)
-	debris.add_child(mesh)
+	debris.add_child(_model.make_limb(region) if _model else _make_visual(region))
 	get_tree().current_scene.add_child(debris)
 	debris.global_transform = xform
 	debris.apply_impulse(hit.direction * maxf(hit.impulse, 2.0) * 2.0 + Vector3.UP * 4.0)
@@ -305,6 +337,13 @@ func _update_ragdolled(delta: float) -> void:
 	_timer += delta
 	if not _ragdoll_active:
 		return
+	if _model:
+		var to_local := global_transform.affine_inverse()
+		var parts := {}
+		for region in _ragdoll:
+			if not _lost.has(region):
+				parts[region] = to_local * (_ragdoll[region] as Node3D).global_transform
+		_model.pose_from(parts)
 	var torso: RigidBody3D = _ragdoll[Hit.Region.TORSO]
 	if torso.global_position.y < -20.0:
 		_despawn()
@@ -328,8 +367,37 @@ func _update_getup(delta: float) -> void:
 		_set_state(State.CHASE)
 
 
+## Model: plays idle/walk/attack and moves the hitbox parts onto the bones.
+## While getting up it's the other way round: the parts blend back to standing
+## and the bones follow them.
+func _animate_model(delta: float) -> void:
+	var entered := state != _shown_state
+	_shown_state = state
+	if state == State.GETTING_UP:
+		var parts := {}
+		for region in _parts:
+			parts[region] = (_parts[region] as Node3D).transform
+		_model.pose_from(parts)
+		return
+	var speed := Vector2(velocity.x, velocity.z).length()
+	match state:
+		State.CHASE when speed > 0.1:
+			_model.play("walk", clampf(speed / ZombieModel.WALK_ANIM_SPEED, 0.4, 3.0))
+		State.ATTACK:
+			_model.play("attack", 1.0, entered)
+		_:
+			_model.play("idle")
+	_model.advance(delta)
+	for region in _parts:
+		if not _lost.has(region):
+			(_parts[region] as Node3D).transform = _model.part_transform(region)
+
+
 ## Cheap walk cycle and attack lunge on the graybox body.
 func _animate(delta: float) -> void:
+	if _model:
+		_animate_model(delta)
+		return
 	if state == State.GETTING_UP or not _body_root.visible:
 		return
 	var speed := Vector2(velocity.x, velocity.z).length()
@@ -347,7 +415,7 @@ func _animate(delta: float) -> void:
 
 func _leg_pose(region: Hit.Region, angle: float) -> Transform3D:
 	var rest: Transform3D = _rest[region]
-	var hip := Vector3(rest.origin.x, HIP_HEIGHT, 0.0)
+	var hip := Vector3(rest.origin.x, _hip_height, 0.0)
 	return Transform3D(Basis(Vector3.RIGHT, angle), hip) * Transform3D(Basis.IDENTITY, -hip) * rest
 
 
@@ -534,8 +602,10 @@ func _build_body() -> void:
 		var rest := Transform3D(Basis.from_euler(p.rot), p.pos)
 		var part := MeshInstance3D.new()
 		part.name = Hit.Region.keys()[region]
-		part.mesh = _make_mesh(p)
-		part.material_override = _material_for(region)
+		if _model == null:  # with a model, the parts are invisible hitbox carriers
+			part.mesh = _make_mesh(p)
+			part.material_override = _material_for(look, region)
+			_add_decor(part, region)
 		part.transform = rest
 		_body_root.add_child(part)
 
@@ -553,6 +623,8 @@ func _build_body() -> void:
 		_parts[region] = part
 		_rest[region] = rest
 		_hitboxes[region] = area
+	if _model:
+		_model.bind(_rest)
 
 
 func _build_ragdoll() -> void:
@@ -573,10 +645,8 @@ func _build_ragdoll() -> void:
 		var shape := CollisionShape3D.new()
 		shape.shape = _make_shape(p)
 		body.add_child(shape)
-		var mesh := MeshInstance3D.new()
-		mesh.mesh = (_parts[region] as MeshInstance3D).mesh
-		mesh.material_override = _material_for(region)
-		body.add_child(mesh)
+		if _model == null:  # a model's skin follows the ragdoll instead
+			body.add_child(_make_visual(region))
 		body.transform = global_transform * (_rest[region] as Transform3D)
 		add_child(body)
 		_ragdoll[region] = body
@@ -609,16 +679,176 @@ static func _make_shape(p: Dictionary) -> Shape3D:
 	return capsule
 
 
-static func _material_for(region: Hit.Region) -> StandardMaterial3D:
-	var key := "skin"
+## One body part as a mesh with its clothing, for the ragdoll and for debris.
+func _make_visual(region: Hit.Region) -> MeshInstance3D:
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = (_parts[region] as MeshInstance3D).mesh
+	mesh.material_override = _material_for(look, region)
+	_add_decor(mesh, region)
+	return mesh
+
+
+func _add_decor(parent: Node3D, region: Hit.Region) -> void:
+	for d: Array in _decor.get(region, []):
+		var m := MeshInstance3D.new()
+		m.mesh = d[0]
+		m.transform = d[1]
+		m.material_override = d[2]
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(m)
+
+
+func _pick_look() -> ZombieLook:
+	if def.looks.is_empty():
+		return ZombieLook.new()
+	return def.looks[randi() % def.looks.size()]
+
+
+# --- Looks ---------------------------------------------------------------
+
+static func _material_for(l: ZombieLook, region: Hit.Region) -> StandardMaterial3D:
 	match region:
 		Hit.Region.TORSO:
-			key = "shirt"
+			return _mat(l.shirt_color)
+		Hit.Region.ARM_L, Hit.Region.ARM_R:
+			return _mat(l.shirt_color if l.sleeves == ZombieLook.Sleeves.LONG else l.skin_color)
 		Hit.Region.LEG_L, Hit.Region.LEG_R:
-			key = "pants"
+			return _mat(l.skin_color if l.bare_legs else l.pants_color)
+	return _mat(l.skin_color)
+
+
+## Shared materials, one per colour.
+static func _mat(color: Color, glow := false) -> StandardMaterial3D:
+	var key := color.to_html() + ("g" if glow else "")
 	if not _materials.has(key):
 		var mat := StandardMaterial3D.new()
-		mat.albedo_color = {"skin": Color(0.42, 0.52, 0.36), "shirt": Color(0.36, 0.28, 0.3),
-				"pants": Color(0.24, 0.27, 0.34)}[key]
+		mat.albedo_color = color
+		if glow:
+			mat.emission_enabled = true
+			mat.emission = color
+			mat.emission_energy_multiplier = 2.5
 		_materials[key] = mat
 	return _materials[key]
+
+
+## Clothing and face details per region, in each part's own space:
+## Hit.Region -> Array of [Mesh, Transform3D, Material]. Worked out once per
+## zombie so the walking body, ragdoll and debris all wear the same things.
+## Faces look down -Z. Arms point their +Y forward, shoulder at -Y.
+static func _make_decor(l: ZombieLook, layout: Dictionary) -> Dictionary:
+	var decor := {}
+	for region in layout:
+		decor[region] = []
+
+	# Head: eyes, mouth, hair or hat.
+	var hr: float = layout[Hit.Region.HEAD].radius
+	var head: Array = decor[Hit.Region.HEAD]
+	for side in [-1.0, 1.0]:
+		head.append([_sphere(hr * 0.14), _at(side * hr * 0.38, hr * 0.12, -hr * 0.86),
+				_mat(l.eye_color, true)])
+	head.append([_box(Vector3(hr * 0.55, hr * 0.14, hr * 0.2)), _at(0, -hr * 0.38, -hr * 0.86),
+			_mat(Color(0.25, 0.04, 0.04))])
+	match l.hat:
+		ZombieLook.Hat.HAIR:
+			head.append([_sphere(hr * 1.07, hr * 0.95, true),
+					Transform3D(Basis(Vector3.RIGHT, deg_to_rad(25.0)), Vector3(0, hr * 0.05, hr * 0.12)),
+					_mat(l.hair_color)])
+		ZombieLook.Hat.HARD_HAT:
+			head.append([_sphere(hr * 1.12, hr * 0.9, true), _at(0, hr * 0.3, 0), _mat(l.accent_color)])
+			head.append([_cylinder(hr * 1.32, hr * 1.32, hr * 0.08), _at(0, hr * 0.32, 0), _mat(l.accent_color)])
+		ZombieLook.Hat.CAP:
+			head.append([_sphere(hr * 1.08, hr * 0.8, true), _at(0, hr * 0.3, 0), _mat(l.accent_color)])
+			head.append([_box(Vector3(hr * 1.1, hr * 0.06, hr * 0.75)), _at(0, hr * 0.34, -hr * 1.15),
+					_mat(l.accent_color)])
+
+	# Torso: vest, tie, belt, gown, wounds.
+	var tp: Dictionary = layout[Hit.Region.TORSO]
+	var tr: float = tp.radius
+	var th: float = tp.height
+	var torso: Array = decor[Hit.Region.TORSO]
+	var waist := -(th / 2.0 - tr)
+	var surface := tr
+	if l.vest:
+		surface = tr * 1.07
+		torso.append([_capsule(surface, th * 0.82), _at(0, th * 0.05, 0), _mat(l.accent_color)])
+		for y in [-th * 0.08, th * 0.16]:
+			torso.append([_cylinder(tr * 1.09, tr * 1.09, 0.035), _at(0, y, 0), _mat(Color(0.85, 0.85, 0.78))])
+	if l.tie:
+		torso.append([_box(Vector3(0.07, th * 0.4, 0.02)), _at(0, th * 0.1, -surface - 0.005), _mat(l.accent_color)])
+		torso.append([_box(Vector3(0.05, 0.05, 0.03)), _at(0, th * 0.32, -surface - 0.01), _mat(l.accent_color)])
+	if l.belt:
+		torso.append([_cylinder(tr * 1.04, tr * 1.04, 0.06), _at(0, waist, 0), _mat(Color(0.1, 0.08, 0.06))])
+	if l.gown:
+		var leg: Dictionary = layout[Hit.Region.LEG_R]
+		var flare := maxf(tr * 1.3, absf((leg.pos as Vector3).x) + float(leg.radius) + 0.04)
+		var length := 0.34 * l.height_scale
+		torso.append([_cylinder(tr * 1.03, flare, length), _at(0, -th / 2.0 + 0.15 - length / 2.0, 0),
+				_mat(l.shirt_color)])
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	for i in l.wounds:
+		var a := rng.randf() * TAU
+		var y := rng.randf_range(waist, -waist) * 0.85
+		var size := tr * rng.randf_range(0.18, 0.3)
+		var b := Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, PI / 2.0)
+		torso.append([_sphere(size, size * 0.5), Transform3D(b, Vector3(sin(a), 0, cos(a)) * surface * 0.97 + Vector3(0, y, 0)),
+				_mat(Color(0.35, 0.03, 0.03))])
+
+	# Arms: sleeves and hands.
+	for region in [Hit.Region.ARM_L, Hit.Region.ARM_R]:
+		var ap: Dictionary = layout[region]
+		var ar: float = ap.radius
+		var ah: float = ap.height
+		match l.sleeves:
+			ZombieLook.Sleeves.SHORT:
+				decor[region].append([_capsule(ar * 1.25, ah * 0.4), _at(0, -ah / 2.0 + ah * 0.2, 0), _mat(l.shirt_color)])
+			ZombieLook.Sleeves.LONG:
+				decor[region].append([_sphere(ar * 1.15), _at(0, ah / 2.0 - ar * 0.6, 0), _mat(l.skin_color)])
+
+	# Legs: shorts and shoes.
+	for region in [Hit.Region.LEG_L, Hit.Region.LEG_R]:
+		var lp: Dictionary = layout[region]
+		var lr: float = lp.radius
+		var lh: float = lp.height
+		if l.bare_legs and l.shorts:
+			decor[region].append([_capsule(lr * 1.25, lh * 0.45), _at(0, lh / 2.0 - lh * 0.22, 0), _mat(l.pants_color)])
+		if l.shoes:
+			decor[region].append([_box(Vector3(lr * 2.2, 0.08, lr * 3.2)), _at(0, -lh / 2.0 + 0.04, -lr * 0.5),
+					_mat(l.shoe_color)])
+	return decor
+
+
+static func _at(x: float, y: float, z: float) -> Transform3D:
+	return Transform3D(Basis.IDENTITY, Vector3(x, y, z))
+
+
+static func _sphere(radius: float, height := -1.0, hemisphere := false) -> SphereMesh:
+	var m := SphereMesh.new()
+	m.radius = radius
+	m.height = radius * 2.0 if height < 0.0 else height
+	m.is_hemisphere = hemisphere
+	m.radial_segments = 16
+	m.rings = 8
+	return m
+
+
+static func _capsule(radius: float, height: float) -> CapsuleMesh:
+	var m := CapsuleMesh.new()
+	m.radius = radius
+	m.height = maxf(height, radius * 2.0)
+	return m
+
+
+static func _cylinder(top: float, bottom: float, height: float) -> CylinderMesh:
+	var m := CylinderMesh.new()
+	m.top_radius = top
+	m.bottom_radius = bottom
+	m.height = height
+	m.radial_segments = 16
+	return m
+
+
+static func _box(size: Vector3) -> BoxMesh:
+	var m := BoxMesh.new()
+	m.size = size
+	return m

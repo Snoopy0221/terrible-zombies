@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ZombieLook" format=3]
+
+[ext_resource type="Script" path="res://scripts/zombies/zombie_look.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/models/zombies/hospital_patient.glb" id="2_model"]
+
+[resource]
+script = ExtResource("1_script")
+model = ExtResource("2_model")
+display_name = "Hospital Patient"
+girth_scale = 0.85
+limb_scale = 0.85
+skin_color = Color(0.6, 0.63, 0.55, 1)
+shirt_color = Color(0.55, 0.68, 0.75, 1)
+eye_color = Color(0.9, 0.15, 0.1, 1)
+hat = 0
+sleeves = 1
+bare_legs = true
+gown = true
+belt = false
+shoes = false
+wounds = 1

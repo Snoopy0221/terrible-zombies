@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ZombieLook" format=3]
+
+[ext_resource type="Script" path="res://scripts/zombies/zombie_look.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/models/zombies/construction_worker.glb" id="2_model"]
+
+[resource]
+script = ExtResource("1_script")
+model = ExtResource("2_model")
+display_name = "Construction Worker"
+height_scale = 1.05
+girth_scale = 1.15
+limb_scale = 1.15
+skin_color = Color(0.45, 0.5, 0.35, 1)
+shirt_color = Color(0.4, 0.42, 0.48, 1)
+pants_color = Color(0.22, 0.3, 0.45, 1)
+accent_color = Color(0.95, 0.45, 0.05, 1)
+shoe_color = Color(0.3, 0.2, 0.1, 1)
+hat = 2
+sleeves = 1
+vest = true
+wounds = 3

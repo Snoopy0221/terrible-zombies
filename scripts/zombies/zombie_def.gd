@@ -12,3 +12,6 @@ extends Resource
 @export var attack_cooldown := 1.2
 @export var can_throw_props := false   ## Brute
 @export var points_on_kill := 60
+## Looks this archetype spawns with, one picked at random per zombie
+## (res://resources/zombies/looks/). Empty = the plain graybox look.
+@export var looks: Array[ZombieLook] = []
