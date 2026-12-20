@@ -232,3 +232,7 @@ All in `scripts/zombies/zombie_body.gd` (tunables at the top: `TRIP_*`, `LOOSE_A
 ## 2026-12-20: Player health regen
 
 - Once the player has gone 8 s without taking damage, they heal 5 HP a second until full (`Config.player_regen_delay`, `Config.player_regen_per_sec`, appended to the Player section). Any damage restarts the wait. It lives in a new `scripts/combat/player_regen.gd` node instanced in `map.tscn`, which finds the player's `Health` by group, so the player script is unchanged. From one hit (66 HP) back to full takes 8 s + about 7 s.
+
+## 2026-12-20: Slower knife slash
+
+- The quick-knife slash animation now takes 0.88 s (was 0.38; `SWING_TIME` in `player.gd`). The knife can't slash again until the animation has finished (`_melee_cooldown` is at least `SWING_TIME`), so a second press never restarts it mid-swing; that makes knifing one slash per 0.88 s instead of per 0.4 s. The hit still lands at the start of the slash, as before.
