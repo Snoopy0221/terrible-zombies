@@ -42,6 +42,21 @@ var getup_time := 1.4
 ## visibly throw bodies around. Raise it for goofier physics.
 var ragdoll_impulse_scale := 6.0
 var corpse_time := 10.0            # seconds a dead body stays before despawning
+## Active-ragdoll bodies (scripts/zombies/zombie_body.gd on addons/active_ragdoll).
+## Hit impulses on a zombie still on its feet are multiplied by this (its muscles
+## fight back); once it's down or dead, ragdoll_impulse_scale is used instead.
+var standing_hit_impulse_scale := 3.0
+## Muscle strength: 1 = the plugin's tuning, lower is floppier, higher is stiffer.
+var zombie_strength := 1.0
+var zombie_turn_rate := 5.0        # radians per second a zombie turns toward where it's going
+## Blood effects only: a hit's damage / this = wound size (40 = one pistol shot).
+var blood_damage_per_energy := 40.0
+var max_bleeding_wounds := 6       # per zombie; more hits still spray but add no wound
+## An arm at 0 HP breaks and hangs limp; it comes off only after taking this
+## many times its HP in all (3 = three pistol shots on a round-1 zombie).
+var limb_sever_multiplier := 3.0
+## How hard zombies flinch when shot: the trunk kick and the slack in the part hit.
+var zombie_hit_reaction := 1.0
 
 # --- Damage model -------------------------------------------------------
 var crush_min_speed := 3.0         # m/s; slower impacts deal no crush damage

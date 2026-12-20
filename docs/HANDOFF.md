@@ -100,7 +100,8 @@ From the project folder in PowerShell:
 | Round flow (start, spawn, end, break) | `scripts/autoload/round_manager.gd` (`RoundManager`) |
 | The only way damage happens | `Combat.apply_hit()` in `scripts/autoload/combat.gd` |
 | Signal bus | `scripts/autoload/events.gd` (`Events`) |
-| Zombie body, AI and ragdoll | `scripts/zombies/zombie.gd`, `scenes/zombie.tscn` |
+| Zombie AI, damage and states | `scripts/zombies/zombie.gd`, `scenes/zombie.tscn` |
+| Zombie active-ragdoll body | `scripts/zombies/zombie_body.gd` (on `addons/active_ragdoll`), skin glue `scripts/zombies/zombie_rig.gd` |
 | Zombie types | `resources/zombies/*.tres` (only `shambler.tres` so far) |
 | Weapon stats | `resources/weapons/pistol.tres`, `knife.tres` |
 | Player, aiming, ammo, reload, weapon animation | `scripts/player/player.gd` |
