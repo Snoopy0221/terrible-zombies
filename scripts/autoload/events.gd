@@ -27,3 +27,7 @@ signal round_progress(remaining: int, alive: int)
 # World
 ## Loud actions call this; zombies inside the radius go Alert and path to it.
 signal noise_emitted(position: Vector3, radius: float, source: Node)
+
+# Points
+## The player's points changed. delta > 0 earned, < 0 spent; reason for the HUD.
+signal points_changed(total: int, delta: int, reason: StringName)

@@ -322,3 +322,9 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - Joggers and runners used the walk at a higher speed: the same stride with the feet sliding to keep up. Now the gait blends from a walk into a run between 2.0 and 3.2 m/s (`RUN_*` consts in `zombie_body.gd`): a quicker, longer stride where each foot is down only about a third of the time, so both feet leave the ground for a moment; heels kick up behind and the knee drives through; more forward lean and hip bounce; and the arms drop out of the reaching pose to pump with the legs, elbows bent.
 - The swing foot is now damped against its goal's motion instead of the ground (`_drive_swing_foot`). At running speed the old damping held it back, so the feet trailed the hips and the hip's backward limit pitched the torso back.
 - Measured, runner (3.74 m/s): both feet off the ground 20% of the time, feet land up to 0.44 m ahead of the hips (was 0.03), highest foot 0.40 m. Walkers are unchanged.
+
+## 2026-12-20: Points (Black Ops 3 style)
+
+- The player starts with 500 points and earns +10 for every hit on a living zombie, and on the killing hit +50 for a body kill, +100 for a headshot kill or +130 for a knife kill (blasts count as body kills). Shooting a corpse or hits not by the player earn nothing. Values are in `Config` (new Points section at the end).
+- `scripts/combat/points.gd` (`Points`, instanced in `map.tscn`) listens to `Events.zombie_killed` and `Events.hit_applied`, and emits the new `Events.points_changed(total, delta, reason)`. `Points.find(tree).spend(amount)` is ready for doors, wall buys and perks: it returns false if the player can't afford it.
+- `scenes/ui/points_hud.tscn`: the score bottom-left above the round number; each change pops out of it as a yellow "+10" / "+100" (red when spent) that drifts up and right and fades.
