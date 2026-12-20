@@ -78,7 +78,7 @@ They follow the familiar shape of round-based survival: a gentle ramp over the f
 | Zombie count | full = 24 + 6 per extra player. Rounds 1–10: full × lerp(0.25 → 1.0). After round 10: full × (1 + 0.15 per round past 10). Capped at 400. |
 | Max alive at once | 24 + 6 per extra player, and never more than `Config.max_active_zombies` (40). |
 | Health | Multiplier on `ZombieDef.base_health`, applied to every body region. +0.35 per round through round 9 (linear), then ×1.1 per round from round 10 (compounding). |
-| Speed tiers | Walk 1.0×, jog 1.6×, run 2.35× the archetype's `move_speed` (shambler 2.2 / 3.5 / 5.2 m/s, ±8% per zombie). Jog-or-faster share ramps 0 → 100% over rounds 3–10, run share 0 → 100% over rounds 7–18. Run beats the player's walk (5 m/s) but not their sprint (8 m/s). |
+| Speed tiers | Walk 1.0×, jog 1.6×, run 2.35× the archetype's `move_speed` (shambler 1.59 / 2.54 / 3.74 m/s, ±8% per zombie). Jog-or-faster share ramps 0 → 100% over rounds 3–10, run share 0 → 100% over rounds 7–18. Run stays well under the player's walk (5 m/s) and sprint (8 m/s). |
 | Spawn delay | 2.0 s × 0.95 per round, floor 0.25 s. |
 | Break | 10 s + 0.25 s per round, max 20 s (longer rounds, more to do between them once there's a shop). |
 

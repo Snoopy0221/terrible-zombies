@@ -44,3 +44,7 @@ Verified with a headless run of the map: rounds 1–4 had 6/8/10/12 zombies with
 Next (rest of P4):
 - Pool zombies instead of instancing them mid-round, AI LOD, separation steering, noise.
 - Check 40 alive at 60 FPS (raise `alive_base` to test, since solo caps at 24).
+
+## 2026-12-19: Zombie speed −28%
+
+- Shambler `move_speed` 2.2 → 1.59 m/s after playtesting (two 15% cuts), so every tier is slower: walk 1.59, jog 2.54, run 3.74 m/s. Runners no longer outpace a walking player.

@@ -41,8 +41,8 @@ enum Speed { WALK, JOG, RUN }
 ## Share of zombies that run ramps 0 -> 1 between these rounds.
 @export var run_start_round := 7
 @export var run_full_round := 18
-## Speed multipliers on ZombieDef.move_speed (shambler 2.2 m/s -> 2.2 / 3.5 / 5.2).
-## Run stays under the player's sprint (8 m/s) but beats their walk (5 m/s).
+## Speed multipliers on ZombieDef.move_speed (shambler 1.59 m/s -> 1.59 / 2.54 / 3.74).
+## Run stays well under the player's walk (5 m/s).
 @export var walk_multiplier := 1.0
 @export var jog_multiplier := 1.6
 @export var run_multiplier := 2.35
