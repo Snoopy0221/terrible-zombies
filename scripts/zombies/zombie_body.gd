@@ -221,6 +221,26 @@ const STRIDE_TIME_PER_MPS := 0.17 ## quicker stride per m/s
 const MIN_STEP_PERIOD := 0.24  ## fastest stepping (s per full stride cycle)
 const MAX_STEP := 0.42         ## longest step ahead of the hip, m
 const MAX_REACH := 0.5         ## a planted foot further than this from its hip slides along, m
+# Running. Above RUN_FROM m/s the walk blends into a run, fully by RUN_FULL: a
+# quicker, longer stride where each foot is down for less than half of it (both
+# feet are off the ground for a moment), high knees and heels, more lean and
+# bounce, and the arms pump with the legs, elbows bent.
+const RUN_FROM := 2.0
+const RUN_FULL := 3.2
+const RUN_STRIDE_TIME := 0.68   ## s per full stride when running
+const RUN_DUTY := 0.36          ## share of a stride each foot is planted when running (walk: 0.5)
+const RUN_MAX_STEP := 0.62
+const RUN_MAX_REACH := 0.75
+const RUN_SWING_LIFT := 0.42
+const RUN_HIP_BOB := 0.05
+const RUN_LEAN := 0.24          ## extra forward lean, radians
+const RUN_ARM_PUMP := 0.6       ## arm swing each way, radians
+const RUN_ARM_FORWARD := 0.15   ## arms carried this far forward of hanging
+const RUN_ELBOW := 1.1          ## elbow bend while pumping
+
+## How much it's running, 0 (walking) to 1, eased so it doesn't snap.
+var _run := 0.0
+var _swing_prev := {}   ## side -> last frame's swing goal, for its velocity
 
 ## Set by Zombie before the body enters the tree.
 var rig: ZombieRig
@@ -555,7 +575,7 @@ func _place_anchors() -> void:
 	var kick := Basis.IDENTITY
 	if _kick.length() > 0.001:
 		kick = Basis(_kick.normalized(), _kick.length())
-	var stoop := HUNCH + LEAN_PER_MPS * speed + _wound_hunch + _sag * 0.18   # leans a little over the folding knee
+	var stoop := HUNCH + LEAN_PER_MPS * speed + RUN_LEAN * _run + _wound_hunch + _sag * 0.18   # leans a little over the folding knee
 	var pelvis_basis := face
 	var torso_basis := kick * face * Basis(Vector3.RIGHT, -stoop)
 	if _getup_t >= 0.0:
@@ -681,10 +701,13 @@ func _arm_target(nm: String, side: String, bob: float) -> Vector3:
 	var step := sin(TAU * (_phase + (0.5 if side == "l" else 0.0)))   # each arm swings with the opposite leg
 	var drift := _seed + (0.0 if side == "l" else 7.3)
 	if nm.begins_with("arm"):
-		return Vector3(step * bob + sin(_time * 1.3 + drift) * ARM_SWAY - ARM_LIFT - reach * ARM_RAISE,
-				0.0, s * sin(_time * 0.9 + drift * 1.7) * ARM_SWAY)
+		var walk_x := step * bob + sin(_time * 1.3 + drift) * ARM_SWAY - ARM_LIFT
+		var run_x := step * RUN_ARM_PUMP - RUN_ARM_FORWARD
+		return Vector3(lerpf(walk_x, run_x, _run) - reach * ARM_RAISE,
+				0.0, s * sin(_time * 0.9 + drift * 1.7) * ARM_SWAY * (1.0 - _run))
 	if nm.begins_with("forearm"):
-		return Vector3(-FOREARM_FLEX * (0.5 + 0.5 * sin(_time * 1.7 + drift)) * (1.0 - reach), 0.0, 0.0)
+		var walk_f := -FOREARM_FLEX * (0.5 + 0.5 * sin(_time * 1.7 + drift))
+		return Vector3(lerpf(walk_f, -RUN_ELBOW, _run) * (1.0 - reach), 0.0, 0.0)
 	return Vector3.ZERO
 
 
@@ -853,7 +876,7 @@ func _drive_root(delta: float, s: float) -> void:
 		var want := ppos + face_fwd * BUCKLE_FORWARD * _sag   # hips pitch forward over the knees
 		_root.x = lerpf(_root.x, want.x, 0.25)
 		_root.z = lerpf(_root.z, want.z, 0.25)
-	var share := 1.0 - BUCKLE_DROP * (0.6 * _sag + 0.4 * minf(_leg_buckle.l, _leg_buckle.r)) - walking * (WALK_CROUCH + HIP_BOB * (0.5 + 0.5 * cos(_phase * TAU * 2.0)))
+	var share := 1.0 - BUCKLE_DROP * (0.6 * _sag + 0.4 * minf(_leg_buckle.l, _leg_buckle.r)) - walking * (WALK_CROUCH + lerpf(HIP_BOB, RUN_HIP_BOB, _run) * (0.5 + 0.5 * cos(_phase * TAU * 2.0)))
 	if _getup_t >= 0.0:
 		share = float(_getup_pose().height)
 	_root.y = (ground as Vector3).y + stand_height * share
@@ -885,10 +908,17 @@ func _drive_gait(delta: float, cons: float, be: float) -> void:
 	# A full stride (both steps) takes about a second at a shamble, quicker when
 	# running. Each foot lands ahead of the hip by a quarter of the distance the
 	# body covers in a stride, then stays put while the body passes over it.
+	_run = move_toward(_run, smoothstep(RUN_FROM, RUN_FULL, speed), delta * 2.0)
 	var period := clampf(STRIDE_TIME_BASE - STRIDE_TIME_PER_MPS * speed, MIN_STEP_PERIOD * 2.0, STRIDE_TIME_BASE)
+	period = lerpf(period, RUN_STRIDE_TIME, _run)
 	_phase = fposmod(_phase + delta / period, 1.0)
 	var dir := desired_vel.normalized() if speed > 0.05 else -pelvis.global_basis.z
-	var step_len := clampf(speed * period * 0.25, 0.0, MAX_STEP)
+	# Each foot lands ahead of the hip by half the ground the body covers while
+	# it's planted, and leaves as far behind.
+	var duty := lerpf(0.5, RUN_DUTY, _run)
+	var swing_share := 1.0 - duty
+	var step_len := clampf(speed * period * duty * 0.5, 0.0, lerpf(MAX_STEP, RUN_MAX_STEP, _run))
+	var max_reach := lerpf(MAX_REACH, RUN_MAX_REACH, _run)
 	if be > CATCH_LINE:
 		var fall := _com_offset()
 		if fall.length() > 0.001:
@@ -906,7 +936,7 @@ func _drive_gait(delta: float, cons: float, be: float) -> void:
 		var power := _leg_power(side)
 		var landing := hip + dir * step_len * power
 		landing.y = ground_y
-		var swinging := local_ph < 0.5 and (speed > 0.05 or be > CATCH_LINE)
+		var swinging := local_ph < swing_share and (speed > 0.05 or be > CATCH_LINE)
 		if swinging and _trip_cd <= 0.0 and (Engine.get_physics_frames() + get_instance_id()) % 2 == 0:
 			var snag = _snagged_on(side)
 			if snag != null:
@@ -916,25 +946,42 @@ func _drive_gait(delta: float, cons: float, be: float) -> void:
 					_was_swinging[side] = false
 					continue
 		if swinging:
-			var t := local_ph / 0.5
+			var t := local_ph / swing_share
 			var base: Vector3 = _plant[leg]
 			var tgt := base.lerp(landing, t)
-			tgt.y = ground_y + sin(t * PI) * SWING_LIFT * clampf(speed / 0.6, 0.3, 1.0)
+			# Running, the heel kicks up early behind and the knee drives through.
+			var arc := lerpf(sin(t * PI), sin(pow(t, 0.7) * PI), _run)
+			tgt.y = ground_y + arc * lerpf(SWING_LIFT, RUN_SWING_LIFT, _run) * clampf(speed / 0.6, 0.3, 1.0)
 			_foot_goal[side] = tgt
-			_drive_foot(leg, tgt, cons * power * 0.6)
+			_drive_swing_foot(side, tgt, cons * power * lerpf(0.6, 1.0, _run), delta)
 		else:
 			if _was_swinging[side]:
 				_plant[leg] = landing   # the swing just ended: put the foot down here
 			var off: Vector3 = (_plant[leg] as Vector3) - hip
 			off.y = 0.0
-			if off.length() > MAX_REACH:
-				var held := hip + off.normalized() * MAX_REACH
+			if off.length() > max_reach:
+				var held := hip + off.normalized() * max_reach
 				_plant[leg] = Vector3(held.x, ground_y, held.z)
 			var tgt: Vector3 = _plant[leg]   # planted: it doesn't slide
 			tgt.y = ground_y
 			_foot_goal[side] = tgt
 			_drive_foot(leg, tgt, cons)
 		_was_swinging[side] = swinging
+		if not swinging:
+			_swing_prev.erase(side)
+
+
+## Like Subject._drive_foot, but damped against the goal's own motion rather
+## than the ground: a fast swing would otherwise be held back by the damping
+## and trail behind the hips.
+func _drive_swing_foot(side: String, target: Vector3, scale: float, delta: float) -> void:
+	var foot: RigidBody3D = bodies["foot_" + side]
+	var goal_vel := Vector3.ZERO
+	if _swing_prev.has(side) and delta > 0.0:
+		goal_vel = (target - (_swing_prev[side] as Vector3)) / delta
+	_swing_prev[side] = target
+	var f := (target - foot.global_position) * FOOT_KP - (foot.linear_velocity - goal_vel) * FOOT_KD
+	foot.apply_central_force(f.limit_length(FOOT_FORCE_MAX) * scale)
 
 
 ## How dazed it is, 0..1: full for most of it, easing off over the last second.

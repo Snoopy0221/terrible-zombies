@@ -309,3 +309,9 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - **Corpses at rest:** when no part moved for two ticks and the skeleton hasn't moved, the skin update is skipped.
 - **Shadows:** eyebrows, eyelashes and eyes no longer cast shadows (too small to see; each was redrawn into every lamp's six shadow faces).
 - `zombie_ragdoll_check`: all checks passed.
+
+## 2026-12-20: Fast zombies actually run
+
+- Joggers and runners used the walk at a higher speed: the same stride with the feet sliding to keep up. Now the gait blends from a walk into a run between 2.0 and 3.2 m/s (`RUN_*` consts in `zombie_body.gd`): a quicker, longer stride where each foot is down only about a third of the time, so both feet leave the ground for a moment; heels kick up behind and the knee drives through; more forward lean and hip bounce; and the arms drop out of the reaching pose to pump with the legs, elbows bent.
+- The swing foot is now damped against its goal's motion instead of the ground (`_drive_swing_foot`). At running speed the old damping held it back, so the feet trailed the hips and the hip's backward limit pitched the torso back.
+- Measured, runner (3.74 m/s): both feet off the ground 20% of the time, feet land up to 0.44 m ahead of the hips (was 0.03), highest foot 0.40 m. Walkers are unchanged.
