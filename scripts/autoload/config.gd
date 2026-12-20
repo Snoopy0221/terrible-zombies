@@ -116,6 +116,7 @@ var points_per_hit := 10            ## any hit that doesn't kill a living zombie
 var points_kill := 50               ## body kill (guns, blasts)
 var points_headshot_kill := 100     ## killing hit to the head
 var points_melee_kill := 130        ## killing hit with the knife or another melee weapon
+var points_hit_gap := 0.06          ## s: hits on one zombie closer than this are one shot (pellets) and pay once
 
 # --- Mystery box (the roulette table) -----------------------------------
 var mystery_box_cost := 950
