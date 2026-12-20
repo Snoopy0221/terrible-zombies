@@ -194,3 +194,9 @@ Next (rest of P4):
 ## 2026-12-20: Three zombie hits kill the player
 
 - Every zombie hit now takes a third of the player's max health (34 of 100, rounded up so the third hit always kills), whatever the zombie and however many arms it has left. `Config.player_hits_to_die` (3) sets it; `ZombieDef.attack_damage` is no longer used. The screen-blood overlay's low-health stain shows after the second hit.
+
+## 2026-12-20: Zombies push themselves up with their hands
+
+- Getting up, the arms now do the work instead of staying in the zombie's arms-out pose: on hands and knees they push off the floor under the shoulders; kneeling up, the hands stay on the floor in front of the knees until the trunk is nearly upright, then move to the thighs and press there as it rises onto its feet. Each arm is posed by IK toward where its hand is pushing and held stiff enough to bear weight (`GETUP_ARM_TONE`, `GETUP_HANDS_OFF_FLOOR`, `_getup_hand_goal` in `zombie_body.gd`).
+- Kneeling after its legs gave out, its hands rest on its thighs rather than reaching forward.
+- Once standing, the arms hang at its sides a moment and then come back up in front (`ARM_SETTLE_TIME`).
