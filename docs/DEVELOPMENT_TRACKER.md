@@ -388,3 +388,10 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - The fog looked dotty. Almost all of it was the film grain in `post_process.gdshader`. It was laid on a fixed 1600x900 grid, so at other resolutions each grain dot covered a clump of pixels, and it was strong (0.07) and strongest in the dark, which is most of the fog. Now the grain is per screen pixel, soft (two hashes averaged), faint (0.018), and only slightly stronger in the dark.
 - The volumetric fog also uses finer cells (96 instead of Godot's default 64) with its smoothing filter on (`FOG_GRID` in `world_lighting.gd`, HIGH quality only), set at runtime so `project.godot` is untouched.
 - Measured speckle in a fog region (mean difference of each pixel from its 5x5 neighbourhood, x1000): 10.75 before, 3.07 now at 1600x900, 2.79 at 2560x1440. GPU time is unchanged at about 3 ms.
+
+## 2026-12-20: Armless crawlers squirm instead of lying there
+
+- A zombie with both legs broken and both arms shot off couldn't move: the old no-arms "wriggle" pushed only the chest, at a third of crawl speed, while the whole body lay pressed on the floor, so friction cancelled it out (0.21 m in 12 s). It just lay there turning to face the player.
+- Now it squirms (`_squirm`, `SQUIRM_*` consts in `zombie_body.gd`): heaves alternate between the hips and the chest, and the spine pikes the hips up and arches on the chest heave. The heaving half takes its weight off the floor while the whole body is shoved along, each part by its own mass. It writhes side to side and swings its body round to face where it's going. The upright springs ease off while it squirms so the spine can bend.
+- About 0.45 m/s, roughly half a hand crawl. New check in `zombie_ragdoll_check.gd`: "with no arms it squirms at the player" (closed 1.87 m in 4 s).
+- Armless zombies with working legs were already fine: they get back up without hands and walk.

@@ -194,6 +194,20 @@ func _run() -> void:
 	var ahead := maxf(reach_l.dot(to_player.normalized()), reach_r.dot(to_player.normalized()))
 	_check(ahead > 0.15, "with a hand reaching out ahead (%.2f m in front of the chest)" % ahead)
 
+	# --- No arms either: it squirms -----------------------------------------
+	for region in [ARM_L, ARM_L + 1]:
+		for k in 3:
+			_hit(z, region, 40.0, 1.0, Vector3(1, 0, 0))
+			await _seconds(0.2)
+	_check(z.body.severed.has("hand_l") and z.body.severed.has("hand_r"), "shot armless, it's still alive" if z.is_alive() else "shot armless")
+	await _seconds(1.0)
+	var squirm_from := _flat_distance(z)
+	_dev.ai_frozen = false
+	await _seconds(4.0)
+	_dev.ai_frozen = true
+	var squirmed := squirm_from - _flat_distance(z)
+	_check(squirmed > 0.5, "and with no arms it squirms at the player (closed %.2f m in 4 s)" % squirmed)
+
 	# --- Death ------------------------------------------------------------
 	var torso: RigidBody3D = z.body.bodies["torso"]
 	_hit(z, HEAD, 1000.0, 4.0, Vector3(0, 0, 1))
