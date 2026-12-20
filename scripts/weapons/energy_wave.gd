@@ -1,26 +1,36 @@
 class_name EnergyWave
 extends Node3D
-## The Susie's shot, visuals only (Combat.energy_wave does the hitting): cyan
-## rings that build up fast from the muzzle to full size, then the same full-size
-## ring repeated straight down the aim line out to the wave's range, with streaks
-## of shoved air along it. Each ring flashes on as the wave front passes it and
-## fades out. Spawn one with EnergyWave.spawn(); it frees itself.
+## The Susie's shot, visuals only (Combat.energy_wave does the hitting): a
+## train of soft cyan rings that pour out of the barrel. Each ring is born
+## barrel-sized at the muzzle, travels down the aim line and eases open to the
+## full wave size in the first stretch, then carries on at full size out to the
+## wave's range, fading as it goes. A soft glow at the muzzle and streaks of
+## shoved air go with it. Spawn one with EnergyWave.spawn(); it frees itself.
 
 const COLOR := Color(0.3, 0.85, 1.0)
-const BUILD_SIZES := [0.15, 0.35, 0.6, 0.85]   ## build-up rings, fraction of the full radius
-const BUILD_LENGTH := 0.9                    ## metres from the muzzle to the first full-size ring
-const RING_SPACING := 1.4                    ## metres between full-size rings
-const FRONT_SPEED := 45.0                    ## m/s the wave front travels
-const RING_LIFE := 0.28                      ## seconds a ring stays after the front passes
-const RING_THICKNESS := 0.035                ## fraction of the radius
-const RING_GROW := 0.12                      ## rings widen this much (fraction) as they fade
-const WOBBLE := 0.06                         ## ring shape ripple (fraction of the radius)
+const START_RADIUS := 0.035     ## metres: a ring's size as it leaves the barrel
+const BUILD_LENGTH := 3.0       ## metres from the muzzle to full size
+const SPEED := 30.0             ## m/s each ring travels
+const LAUNCH_TIME := 0.06       ## seconds a ring takes to get up to speed
+const EMIT_TIME := 0.2          ## seconds the barrel keeps pouring out rings
+const EMIT_INTERVAL := 0.02     ## seconds between rings
+const RING_THICKNESS := 0.06    ## half-width of the soft band, fraction of the radius
+const RING_SPIN := 2.5          ## rad/s each ring turns (keeps the ripple moving)
+const WOBBLE := 0.0             ## ring shape ripple (fraction of the radius)
 const STREAKS := 12
-const STREAK_WIDTH := 0.012
+const STREAK_WIDTH := 0.01
+const GLOW_SIZE := 0.07         ## metres across the muzzle flash
+const GLOW_LIFE := 0.06
 
-var _rings: Array = []       # [node, material, distance]
+var _rings: Array = []       # [node, material, born]
 var _streaks: Array = []     # [node, material, start, length]
+var _glow: MeshInstance3D
+var _glow_mat: StandardMaterial3D
+var _ring_mesh: ArrayMesh
+var _radius := 1.0
+var _length := 10.0
 var _t := 0.0
+var _emitted := 0
 var _end := 0.0
 
 
@@ -34,13 +44,9 @@ static func spawn(parent: Node, origin: Vector3, direction: Vector3, length: flo
 
 func _build(length: float, radius: float) -> void:
 	# The wave's local -Z is the aim direction; rings lie in the local XY plane.
-	for i in BUILD_SIZES.size():
-		var bd := BUILD_LENGTH * float(i + 1) / float(BUILD_SIZES.size() + 1)
-		_add_ring(bd, radius * float(BUILD_SIZES[i]))
-	var d := BUILD_LENGTH
-	while d <= length:
-		_add_ring(d, radius)
-		d += RING_SPACING
+	_length = length
+	_radius = radius
+	_ring_mesh = _make_ring_mesh()
 	for i in STREAKS:
 		var a := TAU * float(i) / STREAKS + 0.2
 		var r := radius * 0.9
@@ -49,6 +55,7 @@ func _build(length: float, radius: float) -> void:
 		var box := BoxMesh.new()
 		box.size = Vector3(STREAK_WIDTH, STREAK_WIDTH, 1.0)
 		var mat := _material()
+		mat.vertex_color_use_as_albedo = false
 		box.material = mat
 		var m := MeshInstance3D.new()
 		m.mesh = box
@@ -57,38 +64,76 @@ func _build(length: float, radius: float) -> void:
 		m.scale = Vector3(1.0, 1.0, 0.001)
 		add_child(m)
 		_streaks.append([m, mat, start, span])
-	_end = length / FRONT_SPEED + RING_LIFE
+	_add_glow()
+	_end = EMIT_TIME + length / SPEED + LAUNCH_TIME + 0.05
 
 
-func _add_ring(distance: float, radius: float) -> void:
-	var mesh := ArrayMesh.new()
+## One ring of unit radius: a band that is bright in the middle and fades to
+## nothing at both edges, so it reads as light, not a hard hoop.
+func _make_ring_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var seg := 40
-	var thick := maxf(radius * RING_THICKNESS, 0.006)
-	# A flat ribbon facing the camera along the aim line: easier to see than a thin tube.
+	var seg := 64
 	var phase := randf() * TAU
+	var clear := Color(1, 1, 1, 0)
+	var solid := Color(1, 1, 1, 1)
 	for k in seg:
 		var a0 := TAU * k / seg
 		var a1 := TAU * (k + 1) / seg
-		var r0 := radius * (1.0 + WOBBLE * sin(a0 * 5.0 + phase))
-		var r1 := radius * (1.0 + WOBBLE * sin(a1 * 5.0 + phase))
-		var p0i := Vector3(cos(a0), sin(a0), 0.0) * (r0 - thick)
-		var p0o := Vector3(cos(a0), sin(a0), 0.0) * (r0 + thick)
-		var p1i := Vector3(cos(a1), sin(a1), 0.0) * (r1 - thick)
-		var p1o := Vector3(cos(a1), sin(a1), 0.0) * (r1 + thick)
-		for v in [p0i, p0o, p1o, p0i, p1o, p1i]:
-			st.add_vertex(v)
-	st.commit(mesh)
+		var r0 := 1.0 + WOBBLE * sin(a0 * 5.0 + phase)
+		var r1 := 1.0 + WOBBLE * sin(a1 * 5.0 + phase)
+		var d0 := Vector3(cos(a0), sin(a0), 0.0)
+		var d1 := Vector3(cos(a1), sin(a1), 0.0)
+		# inner edge -> middle -> outer edge: [point at a0, point at a1, colour]
+		var loops := [
+			[d0 * (r0 - RING_THICKNESS), d1 * (r1 - RING_THICKNESS), clear],
+			[d0 * r0, d1 * r1, solid],
+			[d0 * (r0 + RING_THICKNESS), d1 * (r1 + RING_THICKNESS), clear],
+		]
+		for j in 2:
+			var a: Array = loops[j]
+			var b: Array = loops[j + 1]
+			for v in [[a[0], a[2]], [b[0], b[2]], [b[1], b[2]], [a[0], a[2]], [b[1], b[2]], [a[1], a[2]]]:
+				st.set_color(v[1])
+				st.add_vertex(v[0])
+	return st.commit()
+
+
+func _add_glow() -> void:
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1, 1, 1, 1))
+	grad.set_color(1, Color(1, 1, 1, 0))
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	tex.width = 64
+	tex.height = 64
+	var quad := QuadMesh.new()
+	quad.size = Vector2(GLOW_SIZE, GLOW_SIZE)
+	_glow_mat = _material()
+	_glow_mat.vertex_color_use_as_albedo = false
+	_glow_mat.albedo_texture = tex
+	_glow_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	quad.material = _glow_mat
+	_glow = MeshInstance3D.new()
+	_glow.mesh = quad
+	_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_glow.position = Vector3(0.0, 0.0, -0.04)
+	add_child(_glow)
+
+
+func _emit_ring() -> void:
 	var mat := _material()
-	mesh.surface_set_material(0, mat)
 	var m := MeshInstance3D.new()
-	m.mesh = mesh
+	m.mesh = _ring_mesh
+	m.material_override = mat
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	m.position = Vector3(0.0, 0.0, -distance)
-	m.visible = false
+	m.rotation.z = randf() * TAU
+	m.scale = Vector3(START_RADIUS, START_RADIUS, 1.0)
 	add_child(m)
-	_rings.append([m, mat, distance])
+	_rings.append([m, mat, _t])
 
 
 func _material() -> StandardMaterial3D:
@@ -97,22 +142,38 @@ func _material() -> StandardMaterial3D:
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.vertex_color_use_as_albedo = true
 	mat.albedo_color = Color(COLOR, 0.0)
 	return mat
 
 
 func _process(delta: float) -> void:
 	_t += delta
-	var front := _t * FRONT_SPEED
+	while _emitted * EMIT_INTERVAL <= minf(_t, EMIT_TIME):
+		_emit_ring()
+		_emitted += 1
 	for e in _rings:
-		var age: float = _t - float(e[2]) / FRONT_SPEED
 		var node := e[0] as MeshInstance3D
-		node.visible = age >= 0.0
-		if age < 0.0:
+		if not node.visible:
 			continue
-		var k := clampf(age / RING_LIFE, 0.0, 1.0)
-		(e[1] as StandardMaterial3D).albedo_color = Color(COLOR, (1.0 - k) * 0.9)
-		node.scale = Vector3.ONE * (1.0 + RING_GROW * k)
+		# Leaves the barrel slowly and speeds up to SPEED, so the rings visibly
+		# pour out of the muzzle before they shoot away.
+		var age: float = _t - float(e[2])
+		var dist: float = SPEED * (age - LAUNCH_TIME * (1.0 - exp(-age / LAUNCH_TIME)))
+		if dist > _length:
+			node.visible = false
+			continue
+		# Eases open from barrel size to full size, fast at first.
+		var x := clampf(dist / BUILD_LENGTH, 0.0, 1.0)
+		var open := 1.0 - pow(1.0 - x, 2.0)
+		var r := lerpf(START_RADIUS, _radius, open)
+		node.position = Vector3(0.0, 0.0, -dist)
+		node.scale = Vector3(r, r, 1.0)
+		node.rotation.z += RING_SPIN * delta
+		var fade_in := smoothstep(0.0, 0.08, dist)
+		var fade_out := 1.0 - pow(dist / _length, 2.0)
+		(e[1] as StandardMaterial3D).albedo_color = Color(COLOR, 0.85 * fade_in * fade_out)
+	var front := maxf(_t - EMIT_INTERVAL, 0.0) * SPEED
 	for e in _streaks:
 		var node := e[0] as MeshInstance3D
 		var start: float = e[2]
@@ -120,7 +181,10 @@ func _process(delta: float) -> void:
 		var shown := clampf(front - start, 0.0, full)
 		node.scale.z = maxf(shown, 0.001)
 		node.position.z = -(start + shown * 0.5)
-		var fade := clampf((_t - (start + full) / FRONT_SPEED) / RING_LIFE, 0.0, 1.0)
-		(e[1] as StandardMaterial3D).albedo_color = Color(COLOR, (1.0 - fade) * 0.6 * float(shown > 0.0))
+		var fade := clampf((_t - (start + full) / SPEED) / 0.2, 0.0, 1.0)
+		(e[1] as StandardMaterial3D).albedo_color = Color(COLOR, (1.0 - fade) * 0.25 * float(shown > 0.0))
+	var g := clampf(_t / GLOW_LIFE, 0.0, 1.0)
+	_glow_mat.albedo_color = Color(COLOR.lightened(0.4), (1.0 - g) * (1.0 - g))
+	_glow.scale = Vector3.ONE * (0.7 + 0.6 * g)
 	if _t >= _end:
 		queue_free()

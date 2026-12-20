@@ -395,3 +395,7 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - Now it squirms (`_squirm`, `SQUIRM_*` consts in `zombie_body.gd`): heaves alternate between the hips and the chest, and the spine pikes the hips up and arches on the chest heave. The heaving half takes its weight off the floor while the whole body is shoved along, each part by its own mass. It writhes side to side and swings its body round to face where it's going. The upright springs ease off while it squirms so the spine can bend.
 - About 0.45 m/s, roughly half a hand crawl. New check in `zombie_ragdoll_check.gd`: "with no arms it squirms at the player" (closed 1.87 m in 4 s).
 - Armless zombies with working legs were already fine: they get back up without hands and walk.
+
+## 2026-12-20: Susie wave pours out of the barrel
+- `energy_wave.gd`: rings are now emitted from the muzzle over 0.2 s and travel, instead of being placed along the line. Each starts barrel-sized, leaves slowly and speeds up to 30 m/s, and eases open to full size over the first 3 m. Soft-edged bands with no wobble; the glow ball is now a tiny flash.
+- `susie_view.gd`: the wave runs from the muzzle to the crosshair's point at the end of its range, so on screen it comes out of the gun, not the camera. Visual only: `Combat.energy_wave` still hits along the camera's aim line.

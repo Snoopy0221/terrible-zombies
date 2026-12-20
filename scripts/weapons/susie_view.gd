@@ -107,9 +107,12 @@ func on_fire(_target_point: Vector3) -> void:
 	var parent: Node = get_tree().current_scene
 	if cam == null or parent == null or weapon == null:
 		return
-	# The wave runs straight down the aim line, starting at the muzzle.
-	var forward := -cam.global_basis.z
-	EnergyWave.spawn(parent, get_muzzle().global_position, forward, weapon.wave_range, weapon.wave_radius)
+	# The wave leaves the barrel and runs to where the crosshair points at the
+	# end of its range, so on screen it comes out of the gun, not the camera.
+	var muzzle := get_muzzle().global_position
+	var aim_end := cam.global_position - cam.global_basis.z * weapon.wave_range
+	var forward := (aim_end - muzzle).normalized()
+	EnergyWave.spawn(parent, muzzle, forward, muzzle.distance_to(aim_end), weapon.wave_radius)
 
 
 func on_reload_started(duration: float) -> void:
