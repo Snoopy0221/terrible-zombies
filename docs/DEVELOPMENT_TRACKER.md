@@ -297,3 +297,54 @@ All in `scripts/zombies/zombie_body.gd` (tunables at the top: `TRIP_*`, `LOOSE_A
 - The energy wave: each shot also sends a column 0.8 m around the aim line out to 12 m (`Combat.energy_wave`) that hits every zombie in it once with a `BLAST` of 10 impulse (fading to half at the end) and 20 damage, so they're thrown 2-3 m and knocked down; walls block it. Visuals in `scripts/weapons/energy_wave.gd`: rings build up fast to full size at the muzzle, then the same ring repeats down the column with streaks of air.
 - New `WeaponDef` fields (all off by default, so other guns are unchanged): `reload_per_round`, `wave_range`, `wave_radius`, `wave_impulse`, `wave_damage`, `wave_edge_fraction`. `player.gd`: Susie added to the list (key 6), shell-by-shell reload in `_finish_reload`/`start_reload`, a shot interrupting it, and `Combat.energy_wave` after `fire_ray`.
 - Measured in `weapons_check.gd -- <dir> susie`: one shot kills a round 1 zombie at 5 m. At round 10 it doesn't finish one in 6 shots, because each wave knocks it further out and the pellets miss it lying down: it's crowd control first. The wave threw zombies at 4, 8 and 11 m and left one 3 m to the side and one at 15 m alone; in a few runs the ones at 8 and 11 m weren't thrown and I couldn't reproduce it with logging on.
+## 2026-12-20: Gun hands over to the knife smoothly
+
+- During a knife slash the equipped gun no longer just drops 35 cm (which left the Meat Slinger in view under the knife, and an empty frame before the gun popped back). It now tips nose-down and swings down and out along an arc, gone by the time the fist is on screen, and rises back as the knife sweeps out, easing into place. `_holster_amount()` in `player.gd` drives it; `GunView.holster` with `HOLSTER_OFFSET` / `HOLSTER_ROTATION` places the scene guns, and the pistol uses the same values. Weapon-switch dips are unchanged.
+
+## 2026-12-20: Dying crawlers drop instead of popping up
+
+- A crawling zombie killed (e.g. by a head shot) used to spring up onto its knees with its arms out before falling over: when it went limp, the upright springs and the standing-pose muscles kept pulling for the moment their strength took to fade. Now, once a zombie is down or dead, the upright springs let go at once and each joint holds the pose it was in while it fades, so it slumps where it lay (`_drive_muscles(tone, limp)` in `zombie_body.gd`). Measured: highest part rose 0.94 m before, 0.14 m now.
+
+## 2026-12-20: Frame-rate pass (same mechanics)
+
+Measured with 40 zombies chasing the player and one killed every 0.35 s (a third of them by blasts), 1600x900:
+
+| | before | after |
+|---|---|---|
+| horde of 40, average | 66 fps | 73 fps |
+| horde of 40, 99th-percentile frame | 22 ms | 18 ms |
+| kills and blasts, average | 35 fps | 55-60 fps |
+| kills and blasts, worst frame | 150 ms | 30-35 ms |
+| draw calls (horde) | ~1800 | ~1300 |
+
+- **Hitches after an arm came off:** once a severed arm was cleared away, `ZombieRig.capture` and `ZombieBody._bleed_visuals` still read its freed parts every tick through a typed variable, which raised a script error (~40 ms each, with the stack trace). They now check the node is valid first; `_snagged_on` and `teleport` had the same pattern.
+- **Skin update:** `ZombieRig.update` set every one of the 53 bones with `set_bone_global_pose`, and each call makes the skeleton recompute. Bones under a bone of the same part never change their local pose, so only the 16 top bones are set now, by local pose worked out from the parent's part. Checked against the old method: the same pose to within 0.000001.
+- **Corpses at rest:** when no part moved for two ticks and the skeleton hasn't moved, the skin update is skipped.
+- **Shadows:** eyebrows, eyelashes and eyes no longer cast shadows (too small to see; each was redrawn into every lamp's six shadow faces).
+- `zombie_ragdoll_check`: all checks passed.
+
+## 2026-12-20: Zombie pathfinding actually works
+
+- The navmesh baked at startup never reached the navigation server (baking fills the mesh in place, which the region doesn't pick up), so every zombie had an empty path and walked straight at the player into walls. `map.gd` now hands the baked mesh to the region again after baking.
+- The mesh is baked at 10 cm cells with a 0.35 m agent margin (was 25 cm / 0.4 m): at the old size the 1.4 m doorways closed up and neither room was reachable. The map's cell size is set to match before the mesh is assigned.
+- Steering (`zombie.gd`): zombies aim at a point 1.2 m ahead along their path, so they round corners and doorways instead of zig-zagging; they ease apart from zombies closer than 0.9 m, so a crowd files through a door; and one that makes under 0.35 m of progress in 1.2 s backs off to one side for 0.7 s and repaths.
+- Test (10 zombies from all around the map, 40 s, player standing still): reached the player before → after: start room 1 → 10, back room 0 → 10, behind the yard wall 3 → 10.
+
+## 2026-12-20: Fast zombies actually run
+
+- Joggers and runners used the walk at a higher speed: the same stride with the feet sliding to keep up. Now the gait blends from a walk into a run between 2.0 and 3.2 m/s (`RUN_*` consts in `zombie_body.gd`): a quicker, longer stride where each foot is down only about a third of the time, so both feet leave the ground for a moment; heels kick up behind and the knee drives through; more forward lean and hip bounce; and the arms drop out of the reaching pose to pump with the legs, elbows bent.
+- The swing foot is now damped against its goal's motion instead of the ground (`_drive_swing_foot`). At running speed the old damping held it back, so the feet trailed the hips and the hip's backward limit pitched the torso back.
+- Measured, runner (3.74 m/s): both feet off the ground 20% of the time, feet land up to 0.44 m ahead of the hips (was 0.03), highest foot 0.40 m. Walkers are unchanged.
+
+## 2026-12-20: Points (Black Ops 3 style)
+
+- The player starts with 500 points and earns +10 for every hit on a living zombie, and on the killing hit +50 for a body kill, +100 for a headshot kill or +130 for a knife kill (blasts count as body kills). Shooting a corpse or hits not by the player earn nothing. Values are in `Config` (new Points section at the end).
+- `scripts/combat/points.gd` (`Points`, instanced in `map.tscn`) listens to `Events.zombie_killed` and `Events.hit_applied`, and emits the new `Events.points_changed(total, delta, reason)`. `Points.find(tree).spend(amount)` is ready for doors, wall buys and perks: it returns false if the player can't afford it.
+- `scenes/ui/points_hud.tscn`: the score bottom-left above the round number; each change pops out of it as a yellow "+10" / "+100" (red when spent) that drifts up and right and fades.
+
+## 2026-12-20: Walk and run styles
+
+- Every zombie now gets its own walk style and run style when it's built (`scripts/zombies/zombie_gait_style.gd`, `ZombieBody.gait`), plus a little random jitter so two of the same style still differ:
+  - Walks: **reacher** (both arms out ahead), **dangler** (arms hanging dead, head down, heavier stoop), **one-arm** (one arm reaching, the other hanging, head cocked), **lurcher** (rolls side to side over each step), **shuffler** (upright, feet barely leave the floor), **limper** (one foot drags, lists to that side).
+  - Runs: **sprinter** (arms pumping), **flailer** (arms thrown up and out), **lunger** (arms out ahead, reaching for you), **hunched** (bent over, arms swinging low, head up).
+- Only the pose targets change (arm, stoop, head, foot lift, a sway, a slightly different step rate): speed, balance, attacks and hit reactions are as before. `zombie_ragdoll_check` passes (run twice, as the styles are random).

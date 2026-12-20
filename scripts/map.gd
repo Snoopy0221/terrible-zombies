@@ -12,6 +12,13 @@ extends Node3D
 func _ready() -> void:
 	RoundManager.begin(self)
 	var nav_mesh := _nav_region.navigation_mesh
+	# The navmesh is baked at 10 cm cells so the 1.4 m doorways stay open after
+	# the agent margin. The map must use the same cell size, set before the mesh
+	# reaches it: a map with coarser cells drops the mesh's polygons.
+	var map := _nav_region.get_navigation_map()
+	NavigationServer3D.map_set_cell_size(map, nav_mesh.cell_size)
+	NavigationServer3D.map_set_cell_height(map, nav_mesh.cell_height)
+	NavigationServer3D.map_force_update(map)
 	if nav_mesh and nav_mesh.get_polygon_count() == 0:
 		push_warning("Navmesh not baked; baking at runtime. Bake it in the editor to skip this.")
 		# CSG builds its mesh late, so wait a couple of frames before baking.
@@ -30,3 +37,8 @@ func _ready() -> void:
 ## crawlers wedged themselves there. Hand the baked mesh over.
 func _hand_navmesh_to_server() -> void:
 	NavigationServer3D.region_set_navigation_mesh(_nav_region.get_rid(), _nav_region.navigation_mesh)
+	# Baking fills the mesh in place, which the region doesn't pick up on its
+	# own: without this the navigation server had no polygons at all and every
+	# zombie walked straight at the player.
+	_nav_region.navigation_mesh = null
+	_nav_region.navigation_mesh = nav_mesh

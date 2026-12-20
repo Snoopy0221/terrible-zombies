@@ -105,7 +105,7 @@ const ARM_BOB := 0.05          ## arms swing a touch with the steps, opposite th
 const ARM_SWAY := 0.05         ## slow, out-of-step drift of each arm
 const ARM_RAISE := 0.7         ## how high the arms come up for an attack
 const FOREARM_FLEX := 0.12   ## elbows bend a little, slowly
-const ARM_LIFT := 0.22       ## arms held up against the stoop, so they reach out ahead
+const ARM_LIFT := 0.22       ## (unused: each zombie's arm_lift comes from its ZombieGaitStyle)
 # Hit reactions.
 const HIT_SLACK_TIME := 0.45   ## a hit chain goes slack this long
 const HIT_SLACK := 0.12        ## muscle tone left in it at the moment of the hit
@@ -221,6 +221,26 @@ const STRIDE_TIME_PER_MPS := 0.17 ## quicker stride per m/s
 const MIN_STEP_PERIOD := 0.24  ## fastest stepping (s per full stride cycle)
 const MAX_STEP := 0.42         ## longest step ahead of the hip, m
 const MAX_REACH := 0.5         ## a planted foot further than this from its hip slides along, m
+# Running. Above RUN_FROM m/s the walk blends into a run, fully by RUN_FULL: a
+# quicker, longer stride where each foot is down for less than half of it (both
+# feet are off the ground for a moment), high knees and heels, more lean and
+# bounce, and the arms pump with the legs, elbows bent.
+const RUN_FROM := 2.0
+const RUN_FULL := 3.2
+const RUN_STRIDE_TIME := 0.68   ## s per full stride when running
+const RUN_DUTY := 0.36          ## share of a stride each foot is planted when running (walk: 0.5)
+const RUN_MAX_STEP := 0.62
+const RUN_MAX_REACH := 0.75
+const RUN_SWING_LIFT := 0.42
+const RUN_HIP_BOB := 0.05
+const RUN_LEAN := 0.24          ## extra forward lean, radians
+const RUN_ARM_PUMP := 0.6       ## arm swing each way, radians
+const RUN_ARM_FORWARD := 0.15   ## arms carried this far forward of hanging
+const RUN_ELBOW := 1.1          ## elbow bend while pumping
+
+## How much it's running, 0 (walking) to 1, eased so it doesn't snap.
+var _run := 0.0
+var _swing_prev := {}   ## side -> last frame's swing goal, for its velocity
 
 ## Set by Zombie before the body enters the tree.
 var rig: ZombieRig
@@ -249,6 +269,7 @@ var _slack := {}                 ## chain -> seconds of hit slack left
 var _kick := Vector3.ZERO        ## trunk kick, axis * angle (world)
 var _time := 0.0
 var _seed := 0.0
+var gait := ZombieGaitStyle.new()   ## this zombie's walk and run style (picked in _build)
 var _crawling := false
 var _hand_plant := {"l": Vector3.ZERO, "r": Vector3.ZERO}
 var _hand_reaching := {"l": false, "r": false}
@@ -302,6 +323,7 @@ func _build() -> void:
 	heading = owner_zombie.global_rotation.y if owner_zombie else global_rotation.y
 	desired_heading = heading
 	_seed = randf() * 100.0
+	gait = ZombieGaitStyle.pick()
 	var origin: Transform3D = owner_zombie.global_transform if owner_zombie else global_transform
 	origin.basis = Basis(Vector3.UP, heading)
 
@@ -511,7 +533,7 @@ func _physics_process(delta: float) -> void:
 		if _crawling:
 			_tick_crawl(delta, tone)
 	_place_anchors()
-	_drive_muscles(tone if (active or _crawling) else tone * 0.5)
+	_drive_muscles(tone if (active or _crawling) else tone * 0.5, not (active or _crawling))
 	if active and _getup_t < 0.0:
 		_drive_clutch(tone)
 	_tick_reactions(delta, tone, active)
@@ -555,7 +577,8 @@ func _place_anchors() -> void:
 	var kick := Basis.IDENTITY
 	if _kick.length() > 0.001:
 		kick = Basis(_kick.normalized(), _kick.length())
-	var stoop := HUNCH + LEAN_PER_MPS * speed + _wound_hunch + _sag * 0.18   # leans a little over the folding knee
+	var stoop := HUNCH + LEAN_PER_MPS * speed + RUN_LEAN * _run + _wound_hunch + _sag * 0.18   # leans a little over the folding knee
+	stoop += lerpf(gait.hunch, gait.run_lean, _run)
 	var pelvis_basis := face
 	var torso_basis := kick * face * Basis(Vector3.RIGHT, -stoop)
 	if _getup_t >= 0.0:
@@ -568,6 +591,9 @@ func _place_anchors() -> void:
 	else:
 		var roll := (float(_leg_buckle.l) - float(_leg_buckle.r)) * BUCKLE_ROLL   # hips sag to the buckled side
 		pelvis_basis = Basis(-face.z, roll) * face
+		# This zombie's walk: a roll over each step, or a list to one side.
+		var walking := clampf(speed / 0.6, 0.0, 1.0) * (1.0 - _run)
+		roll += (sin(_phase * TAU) * gait.roll * walking + gait.lean_side) * (1.0 - _run)
 		torso_basis = Basis(-face.z, roll * 0.6) * torso_basis
 		if _kick.length() > 0.001:
 			pelvis_basis = Basis(_kick.normalized(), _kick.length() * 0.4) * pelvis_basis
@@ -579,10 +605,16 @@ func _place_anchors() -> void:
 
 ## Sets every spring: its tone (limp, slack from a hit, broken, severed) and its
 ## target (arm bob and sway, attack reach, crawl pose).
-func _drive_muscles(tone: float) -> void:
+## limp: knocked down or dead. The upright anchors let go at once and every joint
+## keeps the pose it was in while its strength fades, so the body slumps from
+## wherever it was (a dying crawler stays face down) instead of being hauled
+## upright and into the standing pose for the moment the muscles take to fade.
+func _drive_muscles(tone: float, limp := false) -> void:
 	var trunk_slack := _slack_share("trunk")
 	for nm in _anchor_joints:
 		var t := tone * (1.0 - 0.6 * trunk_slack if nm == "torso" else 1.0)
+		if limp:
+			t = 0.0
 		if _crawling:
 			t *= 0.5
 		_spring(_anchor_joints[nm], UPRIGHT[nm], t, Vector3.ZERO)
@@ -595,6 +627,10 @@ func _drive_muscles(tone: float) -> void:
 		var t := tone
 		var target := Vector3.ZERO
 		var side := nm.right(1)
+		if limp and not (severed.has(nm) and float(_loose_arm.get(side, 0.0)) > 0.0):
+			var held: Vector3 = _eased_target.get(joints[nm], Vector3.ZERO)
+			_spring(joints[nm], MUSCLES[nm], 0.0 if severed.has(nm) else t, held)
+			continue
 		match region[nm]:
 			"arm":
 				if severed.has(nm):
@@ -656,6 +692,11 @@ func _drive_muscles(tone: float) -> void:
 					t *= 1.0 - (1.0 - HIT_SLACK) * trunk_slack
 				if _crawling and (nm == "neck" or nm == "head"):
 					target = Vector3(-CRAWL_HEAD_UP * (0.6 if nm == "neck" else 0.4), 0.0, 0.0)
+				elif (nm == "neck" or nm == "head") and not _crawling and _getup_t < 0.0:
+					# How this zombie carries its head (ZombieGaitStyle).
+					var share := 0.6 if nm == "neck" else 0.4
+					target = Vector3(lerpf(gait.head_drop, gait.run_head_drop, _run) * share, 0.0,
+							gait.head_tilt * 0.5 * (1.0 - _run))
 		if _daze > 0.0 and (nm == "neck" or nm == "head"):
 			# Rung bell: the neck goes weak and the head lolls side to side.
 			var d := _daze_share()
@@ -671,10 +712,17 @@ func _arm_target(nm: String, side: String, bob: float) -> Vector3:
 	var step := sin(TAU * (_phase + (0.5 if side == "l" else 0.0)))   # each arm swings with the opposite leg
 	var drift := _seed + (0.0 if side == "l" else 7.3)
 	if nm.begins_with("arm"):
-		return Vector3(step * bob + sin(_time * 1.3 + drift) * ARM_SWAY - ARM_LIFT - reach * ARM_RAISE,
-				0.0, s * sin(_time * 0.9 + drift * 1.7) * ARM_SWAY)
+		# Held where this zombie's style holds them (ZombieGaitStyle), out of the way of an attack.
+		var walk_x := step * bob * gait.arm_bob + sin(_time * 1.3 + drift) * ARM_SWAY * gait.arm_sway \
+				- float(gait.arm_lift[side])
+		var run_x := step * RUN_ARM_PUMP * gait.pump - RUN_ARM_FORWARD - gait.run_arm_lift
+		var walk_z := s * (sin(_time * 0.9 + drift * 1.7) * ARM_SWAY * gait.arm_sway + float(gait.arm_out[side]))
+		var run_z := s * gait.run_arm_out
+		return Vector3(lerpf(walk_x, run_x, _run) - reach * ARM_RAISE,
+				0.0, lerpf(walk_z, run_z, _run) * (1.0 - reach))
 	if nm.begins_with("forearm"):
-		return Vector3(-FOREARM_FLEX * (0.5 + 0.5 * sin(_time * 1.7 + drift)) * (1.0 - reach), 0.0, 0.0)
+		var walk_f := minf(-FOREARM_FLEX * (0.5 + 0.5 * sin(_time * 1.7 + drift)) + float(gait.elbow[side]), 0.0)
+		return Vector3(lerpf(walk_f, -RUN_ELBOW * gait.run_elbow, _run) * (1.0 - reach), 0.0, 0.0)
 	return Vector3.ZERO
 
 
@@ -843,7 +891,7 @@ func _drive_root(delta: float, s: float) -> void:
 		var want := ppos + face_fwd * BUCKLE_FORWARD * _sag   # hips pitch forward over the knees
 		_root.x = lerpf(_root.x, want.x, 0.25)
 		_root.z = lerpf(_root.z, want.z, 0.25)
-	var share := 1.0 - BUCKLE_DROP * (0.6 * _sag + 0.4 * minf(_leg_buckle.l, _leg_buckle.r)) - walking * (WALK_CROUCH + HIP_BOB * (0.5 + 0.5 * cos(_phase * TAU * 2.0)))
+	var share := 1.0 - BUCKLE_DROP * (0.6 * _sag + 0.4 * minf(_leg_buckle.l, _leg_buckle.r)) - walking * (WALK_CROUCH + lerpf(HIP_BOB, RUN_HIP_BOB, _run) * (0.5 + 0.5 * cos(_phase * TAU * 2.0)))
 	if _getup_t >= 0.0:
 		share = float(_getup_pose().height)
 	_root.y = (ground as Vector3).y + stand_height * share
@@ -875,10 +923,17 @@ func _drive_gait(delta: float, cons: float, be: float) -> void:
 	# A full stride (both steps) takes about a second at a shamble, quicker when
 	# running. Each foot lands ahead of the hip by a quarter of the distance the
 	# body covers in a stride, then stays put while the body passes over it.
+	_run = move_toward(_run, smoothstep(RUN_FROM, RUN_FULL, speed), delta * 2.0)
 	var period := clampf(STRIDE_TIME_BASE - STRIDE_TIME_PER_MPS * speed, MIN_STEP_PERIOD * 2.0, STRIDE_TIME_BASE)
+	period = lerpf(period * gait.cadence, RUN_STRIDE_TIME, _run)
 	_phase = fposmod(_phase + delta / period, 1.0)
 	var dir := desired_vel.normalized() if speed > 0.05 else -pelvis.global_basis.z
-	var step_len := clampf(speed * period * 0.25, 0.0, MAX_STEP)
+	# Each foot lands ahead of the hip by half the ground the body covers while
+	# it's planted, and leaves as far behind.
+	var duty := lerpf(0.5, RUN_DUTY, _run)
+	var swing_share := 1.0 - duty
+	var step_len := clampf(speed * period * duty * 0.5, 0.0, lerpf(MAX_STEP, RUN_MAX_STEP, _run))
+	var max_reach := lerpf(MAX_REACH, RUN_MAX_REACH, _run)
 	if be > CATCH_LINE:
 		var fall := _com_offset()
 		if fall.length() > 0.001:
@@ -896,7 +951,7 @@ func _drive_gait(delta: float, cons: float, be: float) -> void:
 		var power := _leg_power(side)
 		var landing := hip + dir * step_len * power
 		landing.y = ground_y
-		var swinging := local_ph < 0.5 and (speed > 0.05 or be > CATCH_LINE)
+		var swinging := local_ph < swing_share and (speed > 0.05 or be > CATCH_LINE)
 		if swinging and _trip_cd <= 0.0 and (Engine.get_physics_frames() + get_instance_id()) % 2 == 0:
 			var snag = _snagged_on(side)
 			if snag != null:
@@ -906,25 +961,42 @@ func _drive_gait(delta: float, cons: float, be: float) -> void:
 					_was_swinging[side] = false
 					continue
 		if swinging:
-			var t := local_ph / 0.5
+			var t := local_ph / swing_share
 			var base: Vector3 = _plant[leg]
 			var tgt := base.lerp(landing, t)
-			tgt.y = ground_y + sin(t * PI) * SWING_LIFT * clampf(speed / 0.6, 0.3, 1.0)
+			# Running, the heel kicks up early behind and the knee drives through.
+			var arc := lerpf(sin(t * PI), sin(pow(t, 0.7) * PI), _run)
+			tgt.y = ground_y + arc * lerpf(SWING_LIFT * float(gait.foot_lift[side]), RUN_SWING_LIFT, _run) * clampf(speed / 0.6, 0.3, 1.0)
 			_foot_goal[side] = tgt
-			_drive_foot(leg, tgt, cons * power * 0.6)
+			_drive_swing_foot(side, tgt, cons * power * lerpf(0.6, 1.0, _run), delta)
 		else:
 			if _was_swinging[side]:
 				_plant[leg] = landing   # the swing just ended: put the foot down here
 			var off: Vector3 = (_plant[leg] as Vector3) - hip
 			off.y = 0.0
-			if off.length() > MAX_REACH:
-				var held := hip + off.normalized() * MAX_REACH
+			if off.length() > max_reach:
+				var held := hip + off.normalized() * max_reach
 				_plant[leg] = Vector3(held.x, ground_y, held.z)
 			var tgt: Vector3 = _plant[leg]   # planted: it doesn't slide
 			tgt.y = ground_y
 			_foot_goal[side] = tgt
 			_drive_foot(leg, tgt, cons)
 		_was_swinging[side] = swinging
+		if not swinging:
+			_swing_prev.erase(side)
+
+
+## Like Subject._drive_foot, but damped against the goal's own motion rather
+## than the ground: a fast swing would otherwise be held back by the damping
+## and trail behind the hips.
+func _drive_swing_foot(side: String, target: Vector3, scale: float, delta: float) -> void:
+	var foot: RigidBody3D = bodies["foot_" + side]
+	var goal_vel := Vector3.ZERO
+	if _swing_prev.has(side) and delta > 0.0:
+		goal_vel = (target - (_swing_prev[side] as Vector3)) / delta
+	_swing_prev[side] = target
+	var f := (target - foot.global_position) * FOOT_KP - (foot.linear_velocity - goal_vel) * FOOT_KD
+	foot.apply_central_force(f.limit_length(FOOT_FORCE_MAX) * scale)
 
 
 ## How dazed it is, 0..1: full for most of it, easing off over the last second.
@@ -955,7 +1027,8 @@ func _snagged_on(side: String):
 	var foot: RigidBody3D = bodies["foot_" + side]
 	if _own_rids.is_empty():
 		for nm in bodies:
-			_own_rids.append((bodies[nm] as RigidBody3D).get_rid())
+			if is_instance_valid(bodies[nm]):
+				_own_rids.append((bodies[nm] as RigidBody3D).get_rid())
 	var q := PhysicsShapeQueryParameters3D.new()
 	var ball := SphereShape3D.new()
 	ball.radius = TRIP_PROBE
@@ -1584,9 +1657,9 @@ func _bleed_visuals(delta: float) -> void:
 	var total := 0.0
 	for b: Dictionary in _bleeders:
 		b.age = float(b.age) + delta
+		if not is_instance_valid(b.part):
+			continue   # a severed arm that's been cleared away (checked before the typed read, which errors on a freed node)
 		var part: Node3D = b.part
-		if not is_instance_valid(part):
-			continue
 		var rate := float(b.rate) * clampf(1.0 - float(b.age) / CLOT_TIME, 0.0, 1.0)
 		total += rate
 		_drip_acc += rate * DRIP_RATE * delta
@@ -1696,9 +1769,9 @@ func discard(parts: Array) -> void:
 ## carry every part, the anchor and the foot plants along with it.
 func teleport(by: Transform3D) -> void:
 	for nm in bodies:
-		var b: RigidBody3D = bodies[nm]
-		if not is_instance_valid(b):
+		if not is_instance_valid(bodies[nm]):
 			continue
+		var b: RigidBody3D = bodies[nm]
 		b.global_transform = by * b.global_transform
 		b.linear_velocity = by.basis * b.linear_velocity
 	for leg in _plant:
