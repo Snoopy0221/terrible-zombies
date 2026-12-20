@@ -11,6 +11,32 @@ height = 1.8
 radius = 0.4
 height = 1.8
 
+[sub_resource type="StandardMaterial3D" id="Mat_gun"]
+albedo_color = Color(0.12, 0.12, 0.13, 1)
+roughness = 0.4
+
+[sub_resource type="BoxMesh" id="Mesh_slide"]
+size = Vector3(0.035, 0.05, 0.2)
+
+[sub_resource type="BoxMesh" id="Mesh_grip"]
+size = Vector3(0.03, 0.1, 0.045)
+
+[sub_resource type="StandardMaterial3D" id="Mat_flash"]
+shading_mode = 0
+albedo_color = Color(1, 0.85, 0.4, 1)
+
+[sub_resource type="SphereMesh" id="Mesh_flash"]
+radius = 0.03
+height = 0.06
+
+[sub_resource type="StandardMaterial3D" id="Mat_wood"]
+albedo_color = Color(0.55, 0.36, 0.2, 1)
+
+[sub_resource type="CylinderMesh" id="Mesh_bat"]
+top_radius = 0.035
+bottom_radius = 0.018
+height = 0.8
+
 [node name="Player" type="CharacterBody3D"]
 collision_layer = 2
 collision_mask = 37
@@ -30,6 +56,44 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0)
 [node name="Camera3D" type="Camera3D" parent="Head"]
 current = true
 fov = 80.0
+
+[node name="Pistol" type="Node3D" parent="Head/Camera3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.18, -0.16, -0.36)
+
+[node name="Slide" type="MeshInstance3D" parent="Head/Camera3D/Pistol"]
+cast_shadow = 0
+mesh = SubResource("Mesh_slide")
+surface_material_override/0 = SubResource("Mat_gun")
+
+[node name="Grip" type="MeshInstance3D" parent="Head/Camera3D/Pistol"]
+transform = Transform3D(1, 0, 0, 0, 0.965926, 0.258819, 0, -0.258819, 0.965926, 0, -0.06, 0.05)
+cast_shadow = 0
+mesh = SubResource("Mesh_grip")
+surface_material_override/0 = SubResource("Mat_gun")
+
+[node name="MuzzleFlash" type="Node3D" parent="Head/Camera3D/Pistol"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.005, -0.13)
+visible = false
+
+[node name="Flash" type="MeshInstance3D" parent="Head/Camera3D/Pistol/MuzzleFlash"]
+cast_shadow = 0
+mesh = SubResource("Mesh_flash")
+surface_material_override/0 = SubResource("Mat_flash")
+
+[node name="Light" type="OmniLight3D" parent="Head/Camera3D/Pistol/MuzzleFlash"]
+light_color = Color(1, 0.8, 0.45, 1)
+light_energy = 3.0
+omni_range = 4.0
+
+[node name="BatPivot" type="Node3D" parent="Head/Camera3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.28, -0.32, -0.3)
+visible = false
+
+[node name="Bat" type="MeshInstance3D" parent="Head/Camera3D/BatPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_bat")
+surface_material_override/0 = SubResource("Mat_wood")
 
 [node name="Health" type="Node" parent="."]
 script = ExtResource("2_health")

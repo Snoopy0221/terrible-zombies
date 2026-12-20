@@ -19,6 +19,16 @@ var _exclude: Array[RID] = []   # don't let our own shots hit us
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera3D
 @onready var health: Health = $Health
+@onready var _pistol: Node3D = $Head/Camera3D/Pistol
+@onready var _muzzle_flash: Node3D = $Head/Camera3D/Pistol/MuzzleFlash
+@onready var _bat_pivot: Node3D = $Head/Camera3D/BatPivot
+
+# Viewmodel animation (graybox: driven from code, no AnimationPlayer yet).
+const PISTOL_REST := Vector3(0.18, -0.16, -0.36)
+const SWING_TIME := 0.28
+var _recoil := 0.0
+var _flash_time := 0.0
+var _swing := -1.0   # 0..1 while the bat is swinging, -1 when idle
 
 
 func _ready() -> void:
@@ -75,9 +85,36 @@ func _update_weapons(delta: float) -> void:
 	if primary_weapon and _fire_cooldown <= 0.0 and Input.is_action_just_pressed("fire"):
 		_fire_cooldown = 1.0 / primary_weapon.fire_rate
 		Combat.fire_ray(self, origin, forward, primary_weapon, _exclude)
+		_recoil = 1.0
+		_flash_time = 0.05
 	if melee_weapon and _melee_cooldown <= 0.0 and Input.is_action_just_pressed("melee"):
 		_melee_cooldown = 1.0 / melee_weapon.fire_rate
 		Combat.melee(self, origin, forward, melee_weapon, _exclude)
+		_swing = 0.0
+
+
+func _process(delta: float) -> void:
+	# Pistol kicks back and up, then settles. It dips while the bat swings.
+	_recoil = move_toward(_recoil, 0.0, delta * 6.0)
+	var dip := 0.0
+	if _swing >= 0.0:
+		dip = sin(minf(_swing, 1.0) * PI) * 0.15
+	_pistol.position = PISTOL_REST + Vector3(0.0, -dip, _recoil * 0.08)
+	_pistol.rotation.x = _recoil * 0.25
+
+	_flash_time -= delta
+	_muzzle_flash.visible = _flash_time > 0.0
+
+	# Bat sweeps from the right side of the screen to the left.
+	if _swing >= 0.0:
+		_swing += delta / SWING_TIME
+		var t := minf(_swing, 1.0)
+		_bat_pivot.visible = true
+		_bat_pivot.rotation_degrees = Vector3(lerpf(-15.0, -75.0, sin(t * PI)), 0.0, lerpf(-70.0, 70.0, t))
+		_bat_pivot.position = Vector3(lerpf(0.28, -0.2, t), -0.32, -0.3)
+		if _swing >= 1.0:
+			_swing = -1.0
+			_bat_pivot.visible = false
 
 
 func take_hit(hit: Hit) -> void:
