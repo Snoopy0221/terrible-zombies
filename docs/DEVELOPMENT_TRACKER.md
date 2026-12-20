@@ -194,3 +194,7 @@ Next (rest of P4):
 ## 2026-12-20: Three zombie hits kill the player
 
 - Every zombie hit now takes a third of the player's max health (34 of 100, rounded up so the third hit always kills), whatever the zombie and however many arms it has left. `Config.player_hits_to_die` (3) sets it; `ZombieDef.attack_damage` is no longer used. The screen-blood overlay's low-health stain shows after the second hit.
+
+## 2026-12-20: Blasts throw the whole zombie
+
+- A blast hit (the Meat Slinger's meatball, kind `BLAST`) used to push only the body part nearest the burst, which yanked that limb and dropped the zombie where it stood. Now `ZombieBody.blast()` throws every part at once, out and up from the burst (about 30 degrees), with the nearest part tumbling. It flies limp and has to get up from where it lands. Measured with a real meatball: 5.2 m from 0.4 m away, 3.3 m from 1.2 m, 2.1 m at the edge. Tunables appended to `Config`: `blast_launch_per_impulse`, `blast_launch_threshold`, `blast_spin_per_impulse`, `blast_launch_lift`. No weapon files changed; it works for any future `BLAST` weapon too.

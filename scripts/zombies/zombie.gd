@@ -113,16 +113,24 @@ func take_hit(hit: Hit) -> void:
 	if _lost.has(region):
 		region = Hit.Region.TORSO
 	var part := body.part_for(region, hit.point)
+	var launch := hit.kind == Hit.Kind.BLAST and hit.impulse >= Config.blast_launch_threshold
 	if state == State.DEAD:
-		body.push(part, hit.impulse_vector() * Config.ragdoll_impulse_scale, hit.point)
+		if launch:
+			body.blast(part, hit)
+		else:
+			body.push(part, hit.impulse_vector() * Config.ragdoll_impulse_scale, hit.point)
 		return
 	if state == State.IDLE:
 		_set_state(State.CHASE)
 
 	body.on_hit(part, hit)
 	var down := state == State.DOWN
-	var impulse_scale := Config.ragdoll_impulse_scale if down else Config.standing_hit_impulse_scale
-	body.push(part, hit.impulse_vector() * impulse_scale, hit.point)
+	if launch:
+		body.blast(part, hit)   # the whole body is thrown, limp, and lands where it lands
+		body.knock_down(Config.ragdoll_min_time)
+	else:
+		var impulse_scale := Config.ragdoll_impulse_scale if down else Config.standing_hit_impulse_scale
+		body.push(part, hit.impulse_vector() * impulse_scale, hit.point)
 
 	_region_hp[region] = float(_region_hp[region]) - hit.damage
 	if float(_region_hp[region]) <= 0.0:
