@@ -10,8 +10,10 @@
 [ext_resource type="Script" path="res://scripts/combat/player_regen.gd" id="7_regen"]
 
 [sub_resource type="NavigationMesh" id="NavMesh_1"]
+cell_size = 0.1
+cell_height = 0.1
 agent_height = 1.8
-agent_radius = 0.4
+agent_radius = 0.35
 agent_max_climb = 0.3
 
 [sub_resource type="StandardMaterial3D" id="Mat_ground"]

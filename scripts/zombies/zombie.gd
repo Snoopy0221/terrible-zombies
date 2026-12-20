@@ -23,6 +23,19 @@ const FALLBACK_MODEL := "res://assets/models/zombies/office_worker.glb"
 const STAGGER_TIME := 0.4
 const CRAWL_SPEED_FACTOR := 0.35
 const LIMP_SPEED_FACTOR := 0.5     ## one broken leg
+## Steering. The navmesh path is followed toward a point this far ahead along
+## it, so turns are rounded instead of zig-zagging corner to corner.
+const PATH_LOOKAHEAD := 1.2
+## Zombies closer than this ease apart so a crowd files through a doorway
+## instead of jamming in it.
+const SEPARATION_RADIUS := 0.9
+const SEPARATION_WEIGHT := 0.8
+## Stuck: less than STUCK_DISTANCE of progress in STUCK_TIME while chasing.
+## It backs off at an angle for UNSTICK_TIME (arm free of the door frame),
+## then asks for a fresh path.
+const STUCK_TIME := 1.2
+const STUCK_DISTANCE := 0.35
+const UNSTICK_TIME := 0.7
 
 ## Corpses lying around across all zombies (budget: Config.max_simultaneous_ragdolls;
 ## the oldest corpse goes first). Shown in the dev overlay.
@@ -56,6 +69,10 @@ var _player: Node3D
 var _clock := 0.0
 var _timer := 0.0          # time spent in the current state
 var _repath_timer := 0.0
+var _stuck_timer := 0.0
+var _stuck_from := Vector3.ZERO
+var _unstick_timer := 0.0
+var _unstick_dir := Vector3.ZERO
 var _attack_done := false
 var _last_impulse := 0.0
 var _synced := Transform3D()   # where this node was put last frame (to spot outside moves)
@@ -299,14 +316,83 @@ func _update_chase(delta: float) -> void:
 	if _repath_timer <= 0.0:
 		_agent.target_position = player.global_position
 		_repath_timer = _ai_tick(dist)
-	var dir := _agent.get_next_path_position() - global_position
-	dir.y = 0.0
-	if dir.length() < 0.05:
-		dir = to_player  # no navmesh yet, or path finished: walk straight at the player
-	dir = dir.normalized()
 	body.walk_speed = move_speed * (LIMP_SPEED_FACTOR if not _broken_legs.is_empty() else 1.0)
+
+	if _unstick_timer > 0.0:
+		_unstick_timer -= delta
+		body.travel_dir = _unstick_dir
+		if _unstick_timer <= 0.0:
+			_repath_timer = 0.0
+			_reset_stuck()
+		return
+
+	var dir := _path_direction(to_player)
+	dir = (dir + _separation() * SEPARATION_WEIGHT).normalized()
 	body.travel_dir = dir
 	_face(dir)
+	_check_stuck(delta, dir, dist)
+
+
+## Direction toward a point PATH_LOOKAHEAD along the navmesh path.
+func _path_direction(to_player: Vector3) -> Vector3:
+	_agent.get_next_path_position()   # advances the agent along its path
+	var path := _agent.get_current_navigation_path()
+	var i := _agent.get_current_navigation_path_index()
+	if path.is_empty() or i >= path.size():
+		return to_player.normalized()  # no navmesh yet, or path finished: walk straight at the player
+	var here := global_position
+	var left := PATH_LOOKAHEAD
+	var aim := path[i]
+	var from := here
+	while i < path.size():
+		var seg := Vector2(path[i].x - from.x, path[i].z - from.z).length()
+		if seg >= left:
+			aim = from.lerp(path[i], left / seg)
+			break
+		left -= seg
+		from = path[i]
+		aim = path[i]
+		i += 1
+	var dir := aim - here
+	dir.y = 0.0
+	if dir.length() < 0.05:
+		dir = to_player
+	return dir.normalized()
+
+
+## Push away from zombies that are too close, stronger the closer they are.
+func _separation() -> Vector3:
+	var push := Vector3.ZERO
+	for other in get_tree().get_nodes_in_group("zombies"):
+		if other == self or other.state == State.DEAD:
+			continue
+		var d: Vector3 = global_position - other.global_position
+		d.y = 0.0
+		var l := d.length()
+		if l < SEPARATION_RADIUS and l > 0.001:
+			push += d / l * (1.0 - l / SEPARATION_RADIUS)
+	return push
+
+
+func _check_stuck(delta: float, dir: Vector3, dist: float) -> void:
+	if not body.is_standing() or dist < def.attack_range + 1.0:
+		_reset_stuck()
+		return
+	_stuck_timer += delta
+	if _stuck_timer < STUCK_TIME:
+		return
+	var moved := Vector2(global_position.x - _stuck_from.x, global_position.z - _stuck_from.z).length()
+	if moved < STUCK_DISTANCE:
+		# Back off to one side of where it was trying to go.
+		var side := Vector3(-dir.z, 0.0, dir.x) * (1.0 if randf() < 0.5 else -1.0)
+		_unstick_dir = (side - dir * 0.6).normalized()
+		_unstick_timer = UNSTICK_TIME
+	_reset_stuck()
+
+
+func _reset_stuck() -> void:
+	_stuck_timer = 0.0
+	_stuck_from = global_position
 
 
 func _update_attack() -> void:
