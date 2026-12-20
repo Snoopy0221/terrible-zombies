@@ -214,3 +214,7 @@ All in `scripts/zombies/zombie_body.gd` (tunables at the top: `TRIP_*`, `LOOSE_A
 - Surfaces got a subtle concrete grime (`resources/materials/grime_noise.tres`, world-space triplanar) and proper roughness, so light has something to read on.
 - `WorldLighting.quality = LOW` (or launching with the `lighting_low` feature tag) drops SDFGI, volumetric fog and SSIL for weaker GPUs.
 - Cost on an RX 9070 XT at 1600x900: about 2.2 ms GPU per frame (was 0.5). With 24 zombies the whole frame goes from about 6.0 to 7.4 ms.
+
+## 2026-12-20: Dying crawlers drop instead of popping up
+
+- A crawling zombie killed (e.g. by a head shot) used to spring up onto its knees with its arms out before falling over: when it went limp, the upright springs and the standing-pose muscles kept pulling for the moment their strength took to fade. Now, once a zombie is down or dead, the upright springs let go at once and each joint holds the pose it was in while it fades, so it slumps where it lay (`_drive_muscles(tone, limp)` in `zombie_body.gd`). Measured: highest part rose 0.94 m before, 0.14 m now.
