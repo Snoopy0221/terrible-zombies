@@ -292,6 +292,24 @@ All in `scripts/zombies/zombie_body.gd` (tunables at the top: `TRIP_*`, `LOOSE_A
 
 - A crawling zombie killed (e.g. by a head shot) used to spring up onto its knees with its arms out before falling over: when it went limp, the upright springs and the standing-pose muscles kept pulling for the moment their strength took to fade. Now, once a zombie is down or dead, the upright springs let go at once and each joint holds the pose it was in while it fades, so it slumps where it lay (`_drive_muscles(tone, limp)` in `zombie_body.gd`). Measured: highest part rose 0.94 m before, 0.14 m now.
 
+## 2026-12-20: Frame-rate pass (same mechanics)
+
+Measured with 40 zombies chasing the player and one killed every 0.35 s (a third of them by blasts), 1600x900:
+
+| | before | after |
+|---|---|---|
+| horde of 40, average | 66 fps | 73 fps |
+| horde of 40, 99th-percentile frame | 22 ms | 18 ms |
+| kills and blasts, average | 35 fps | 55-60 fps |
+| kills and blasts, worst frame | 150 ms | 30-35 ms |
+| draw calls (horde) | ~1800 | ~1300 |
+
+- **Hitches after an arm came off:** once a severed arm was cleared away, `ZombieRig.capture` and `ZombieBody._bleed_visuals` still read its freed parts every tick through a typed variable, which raised a script error (~40 ms each, with the stack trace). They now check the node is valid first; `_snagged_on` and `teleport` had the same pattern.
+- **Skin update:** `ZombieRig.update` set every one of the 53 bones with `set_bone_global_pose`, and each call makes the skeleton recompute. Bones under a bone of the same part never change their local pose, so only the 16 top bones are set now, by local pose worked out from the parent's part. Checked against the old method: the same pose to within 0.000001.
+- **Corpses at rest:** when no part moved for two ticks and the skeleton hasn't moved, the skin update is skipped.
+- **Shadows:** eyebrows, eyelashes and eyes no longer cast shadows (too small to see; each was redrawn into every lamp's six shadow faces).
+- `zombie_ragdoll_check`: all checks passed.
+
 ## 2026-12-20: Zombie pathfinding actually works
 
 - The navmesh baked at startup never reached the navigation server (baking fills the mesh in place, which the region doesn't pick up), so every zombie had an empty path and walked straight at the player into walls. `map.gd` now hands the baked mesh to the region again after baking.

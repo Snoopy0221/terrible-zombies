@@ -139,23 +139,50 @@ func bind(rest: Dictionary) -> void:
 	var player := root.find_child("AnimationPlayer", true, false)
 	if player:
 		player.free()
+	# Which bones update() sets: the top bone of each part. A bone under a bone
+	# of the same part keeps a fixed local pose (its idle-stance one), set here.
+	_top = PackedInt32Array()
+	for i in _order:
+		var part: String = _bone_part[i]
+		if part == "":
+			continue
+		var q := skeleton.get_bone_parent(i)
+		var qpart: String = _bone_part.get(q, "")
+		if q != -1 and qpart == part:
+			skeleton.set_bone_pose(i, (_offsets[q] as Transform3D).affine_inverse() * (_offsets[i] as Transform3D))
+			continue
+		_top.append(i)
+		_top_parent[i] = q
+		if q != -1 and qpart == "":
+			_fixed_global[q] = skeleton.get_bone_global_pose(q)   # above the hips: never moves
 
 
 var _prev := {}   ## part -> its transform one physics tick ago
 var _curr := {}   ## part -> its transform at the last physics tick
+var _still := false             ## no part moved for the last two ticks
+var _last_inv := Transform3D()  ## the skeleton's inverse when the skin was last placed
+var _top := PackedInt32Array()  ## bones update() sets, parents before children
+var _top_parent := {}           ## top bone -> its parent bone (-1 for the root)
+var _fixed_global := {}         ## undriven parent bone -> its fixed skeleton-space pose
 
 
 ## Records where every part is this physics tick. Call once per physics frame.
 ## The skin is drawn between this and the tick before, so at a render rate
 ## above the physics rate it glides instead of stepping 60 times a second.
 func capture(bodies: Dictionary) -> void:
+	var moved := false
 	for part: String in bodies:
-		var b := bodies[part] as Node3D
-		if not is_instance_valid(b):
-			continue
-		var now := b.global_transform
-		_prev[part] = _curr.get(part, now)
+		if _lost.has(part) or not is_instance_valid(bodies[part]):
+			continue   # checked before the cast, which errors on a freed node
+		var now := (bodies[part] as Node3D).global_transform
+		var last: Transform3D = _curr.get(part, now)
+		if not moved and not (last.is_equal_approx(now) and (_prev.get(part, now) as Transform3D).is_equal_approx(now)):
+			moved = true
+		_prev[part] = last
 		_curr[part] = now
+	# Nothing moved for two ticks (a corpse at rest): the skin is already where it
+	# would be drawn, so update() can skip it until something moves again.
+	_still = not moved and not _curr.is_empty()
 
 
 func _pose_of(part: String, bodies: Dictionary, f: float) -> Transform3D:
@@ -169,14 +196,35 @@ func _pose_of(part: String, bodies: Dictionary, f: float) -> Transform3D:
 
 
 ## Places the skin on the parts. Call once per rendered frame.
+##
+## Only the top bone of each part is set (Hips, Spine, Neck, Head, the upper
+## arms, forearms, hands, thighs, shins, feet): every other bone rides on a
+## bone of the same part at a fixed offset, so its local pose never changes
+## (bind() sets it once). Each top bone's local pose is worked out here from
+## its parent's part rather than with set_bone_global_pose, which makes the
+## skeleton recompute every bone on each call. The pose drawn is the same.
 func update(bodies: Dictionary) -> void:
 	var inv := skeleton.global_transform.affine_inverse()
-	var f := clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0)
-	for i in _order:
-		var part: String = _bone_part[i]
-		if part == "" or _lost.has(part):
-			continue
-		skeleton.set_bone_global_pose(i, inv * _pose_of(part, bodies, f) * (_offsets[i] as Transform3D))
+	if not (_still and inv.is_equal_approx(_last_inv)):
+		_last_inv = inv
+		var f := clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0)
+		var placed := {}   # part -> its transform in skeleton space this frame
+		for i in _top:
+			var part: String = _bone_part[i]
+			if _lost.has(part):
+				continue
+			if not placed.has(part):
+				placed[part] = inv * _pose_of(part, bodies, f)
+			var parent_global: Transform3D
+			var q: int = _top_parent[i]
+			var qpart: String = _bone_part.get(q, "")
+			if qpart == "":
+				parent_global = _fixed_global.get(q, Transform3D.IDENTITY)
+			else:
+				if not placed.has(qpart):
+					placed[qpart] = inv * _pose_of(qpart, bodies, f)
+				parent_global = (placed[qpart] as Transform3D) * (_offsets[q] as Transform3D)
+			skeleton.set_bone_pose(i, parent_global.affine_inverse() * (placed[part] as Transform3D) * (_offsets[i] as Transform3D))
 	for part in _lost:
 		var top := _top_bone(part)
 		if top != -1:
@@ -257,6 +305,11 @@ func _instance(owner: Node3D) -> Node3D:
 	for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
 		mi.extra_cull_margin = 3.0
 		mi.layers = Gore.BODY_LAYER   # body blood paints only zombies, floor blood never does
+		# Eyebrows, eyelashes and eyes cast shadows too small to see, but each
+		# one is drawn again into every shadow map (six faces per lamp).
+		var nm := String(mi.name)
+		if nm.contains("eyebrow") or nm.contains("eyelash") or nm.ends_with("low-poly"):
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return node
 
 

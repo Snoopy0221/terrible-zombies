@@ -965,7 +965,8 @@ func _snagged_on(side: String):
 	var foot: RigidBody3D = bodies["foot_" + side]
 	if _own_rids.is_empty():
 		for nm in bodies:
-			_own_rids.append((bodies[nm] as RigidBody3D).get_rid())
+			if is_instance_valid(bodies[nm]):
+				_own_rids.append((bodies[nm] as RigidBody3D).get_rid())
 	var q := PhysicsShapeQueryParameters3D.new()
 	var ball := SphereShape3D.new()
 	ball.radius = TRIP_PROBE
@@ -1594,9 +1595,9 @@ func _bleed_visuals(delta: float) -> void:
 	var total := 0.0
 	for b: Dictionary in _bleeders:
 		b.age = float(b.age) + delta
+		if not is_instance_valid(b.part):
+			continue   # a severed arm that's been cleared away (checked before the typed read, which errors on a freed node)
 		var part: Node3D = b.part
-		if not is_instance_valid(part):
-			continue
 		var rate := float(b.rate) * clampf(1.0 - float(b.age) / CLOT_TIME, 0.0, 1.0)
 		total += rate
 		_drip_acc += rate * DRIP_RATE * delta
@@ -1706,9 +1707,9 @@ func discard(parts: Array) -> void:
 ## carry every part, the anchor and the foot plants along with it.
 func teleport(by: Transform3D) -> void:
 	for nm in bodies:
-		var b: RigidBody3D = bodies[nm]
-		if not is_instance_valid(b):
+		if not is_instance_valid(bodies[nm]):
 			continue
+		var b: RigidBody3D = bodies[nm]
 		b.global_transform = by * b.global_transform
 		b.linear_velocity = by.basis * b.linear_velocity
 	for leg in _plant:
