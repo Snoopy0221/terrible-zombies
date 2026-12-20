@@ -1356,6 +1356,31 @@ func push(part: RigidBody3D, impulse: Vector3, point: Vector3) -> void:
 	part.apply_impulse(impulse, point - part.global_position)
 
 
+## Caught in a blast: every part is thrown the same way at once, so the whole
+## body flies (a push on one part would only yank that limb), the part nearest
+## the burst a bit harder and tumbling. Muscles let go so it flies limp.
+func blast(near: RigidBody3D, hit: Hit) -> void:
+	var dir := hit.direction.normalized() if hit.direction.length() > 0.01 else Vector3.UP
+	# Out and up: a burst at chest height would otherwise only slide it along the floor.
+	var flat := Vector3(dir.x, 0.0, dir.z)
+	if flat.length() > 0.01:
+		dir = (flat.normalized() + Vector3.UP * Config.blast_launch_lift).normalized()
+	var speed := hit.impulse * Config.blast_launch_per_impulse
+	for nm in bodies:
+		if severed.has(nm):
+			continue
+		var b: RigidBody3D = bodies[nm]
+		var jitter := Vector3(randf_range(-0.15, 0.15), randf_range(0.0, 0.15), randf_range(-0.15, 0.15))
+		b.apply_central_impulse((dir + jitter) * speed * b.mass * (1.3 if b == near else 1.0))
+	var spin_axis := dir.cross(Vector3.UP)
+	if spin_axis.length() < 0.01:
+		spin_axis = Vector3.RIGHT
+	near.angular_velocity += spin_axis.normalized() * hit.impulse * Config.blast_spin_per_impulse
+	for chain in _slack.keys():
+		_slack[chain] = HIT_SLACK_TIME
+	_reel = Vector3.ZERO
+
+
 ## A hit's visible reaction: the chain it hit goes slack for a moment, the trunk
 ## is kicked away from the shot (the anchors then pull it back), and it bleeds.
 ## No gameplay effect: Zombie owns the damage.

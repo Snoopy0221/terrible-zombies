@@ -224,3 +224,7 @@ All in `scripts/zombies/zombie_body.gd` (tunables at the top: `TRIP_*`, `LOOSE_A
 - Getting up, the arms now do the work instead of staying in the zombie's arms-out pose: on hands and knees they push off the floor under the shoulders; kneeling up, the hands stay on the floor in front of the knees until the trunk is nearly upright, then move to the thighs and press there as it rises onto its feet. Each arm is posed by IK toward where its hand is pushing and held stiff enough to bear weight (`GETUP_ARM_TONE`, `GETUP_HANDS_OFF_FLOOR`, `_getup_hand_goal` in `zombie_body.gd`).
 - Kneeling after its legs gave out, its hands rest on its thighs rather than reaching forward.
 - Once standing, the arms hang at its sides a moment and then come back up in front (`ARM_SETTLE_TIME`).
+
+## 2026-12-20: Blasts throw the whole zombie
+
+- A blast hit (the Meat Slinger's meatball, kind `BLAST`) used to push only the body part nearest the burst, which yanked that limb and dropped the zombie where it stood. Now `ZombieBody.blast()` throws every part at once, out and up from the burst (about 30 degrees), with the nearest part tumbling. It flies limp and has to get up from where it lands. Measured with a real meatball: 5.2 m from 0.4 m away, 3.3 m from 1.2 m, 2.1 m at the edge. Tunables appended to `Config`: `blast_launch_per_impulse`, `blast_launch_threshold`, `blast_spin_per_impulse`, `blast_launch_lift`. No weapon files changed; it works for any future `BLAST` weapon too.
