@@ -106,7 +106,10 @@ func _run() -> void:
 	await _shot("07c_hand_brings_next_meatball")
 	await _seconds(_player.primary_weapon.reload_time)
 	_check(_player.ammo_in_magazine == 4, "Meat Slinger reloaded to 4 (got %d)" % _player.ammo_in_magazine)
-	_check(_player.ammo_reserve == reserve_before - 3, "reload took 3 from the reserve")
+	if _config.unlimited_ammo:
+		_check(_player.ammo_reserve == reserve_before, "unlimited ammo: reload left the reserve full (%d)" % _player.ammo_reserve)
+	else:
+		_check(_player.ammo_reserve == reserve_before - 3, "reload took 3 from the reserve")
 
 	# --- Acid Spitter (gun 3) --------------------------------------------
 	await _key(KEY_3)

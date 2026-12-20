@@ -188,3 +188,7 @@ Next (rest of P4):
 - **Acid stats:** 8 pellets of 2.3 at round 1 (was 5 x 8), spread 3° + 2° bloom (was 6° + 9°: at full bloom most pellets missed a zombie at 3 m). The drawn cone is 3x the pellet spread (`SPRAY_CONE_SCALE`), so it still looks wide and messy. Impulse 0.
 - **Scaling:** new `WeaponDef.outpace_from_round`. Damage keeps pace with zombie health up to that round (same shots to kill), then pulls ahead by `round_damage_scaling`. Acid Spitter: round 10, so 9.6 a pellet at round 10, 31.6 at 20 and 104.2 at 30. The Meat Slinger keeps the default (1), so it is unchanged.
 - **Acid bypasses zombie hit reactions (`zombie_body.gd` `on_hit`):** a hit with zero impulse now only bleeds. No shove, flinch, buckle or knee drop. Before this, every pellet shoved the zombie a little (`STAGGER_PUSH`, with energy floored at 0.3), so a stream of ~80 hits/s slid it out of the spray. Other weapons are unchanged, and `zombie_ragdoll_check.gd` still passes.
+
+## 2026-12-20: Unlimited ammo (placeholder)
+
+- `Config.unlimited_ammo = true` until the ammo system is designed. Reloads still happen (magazines empty and refill), but they never use up the reserve, and the HUD shows "/ ∞". Set it to false to count reserve ammo again. `weapons_check.gd` checks both ways.

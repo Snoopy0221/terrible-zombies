@@ -518,7 +518,8 @@ func _finish_reload() -> void:
 	_reload_left = -1.0
 	var take := mini(primary_weapon.magazine_size - ammo_in_magazine, ammo_reserve)
 	ammo_in_magazine += take
-	ammo_reserve -= take
+	if not Config.unlimited_ammo:
+		ammo_reserve -= take
 	var view := _current_view()
 	if view != null:
 		view.on_reload_finished()
