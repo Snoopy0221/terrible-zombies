@@ -1,0 +1,199 @@
+extends GunView
+## Susie viewmodel: a big kick per shot, the energy wave out of the muzzle, the
+## coil and vent glow flaring, then the pump racks back and forward. Reloads one
+## shell at a time (WeaponDef.reload_per_round): the gun tilts to show its
+## underside and the left hand pushes each shell into the loading port.
+##
+## Model parts (assets/models/weapons/susie.glb, art/weapons/susie_model.py):
+## Pump (slides back along +Z to rack), Glow (emissive strips), Muzzle (empty).
+
+@export var MODEL_ROOT := "Susie"
+
+# --- recoil (per shot, decays)
+const KICK_BACK := 0.07             ## metres back
+const KICK_UP := 0.16               ## radians muzzle climb
+const KICK_RECOVER := 4.5           ## per second
+const AIMED_KICK := 0.6
+
+# --- pump rack after each shot, seconds after the shot
+const RACK_DELAY := 0.14
+const RACK_BACK := 0.13             ## pump fully back
+const RACK_FORWARD := 0.13          ## and forward again
+const PUMP_TRAVEL := 0.3            ## model units
+const RACK_TILT := Vector3(0.0, 0.0, 0.1)   ## the gun rolls a little as it's racked
+
+# --- glow
+const GLOW_IDLE := 1.0
+const GLOW_FLASH := 6.0
+const GLOW_FADE := 5.0              ## per second
+
+# --- idle sway
+const IDLE_PERIOD := 2.8
+const IDLE_POS := Vector3(0.004, 0.006, 0.0)
+
+# --- shell reload, as fractions of one shell's load time
+const RELOAD_TILT_POS := Vector3(-0.08, 0.09, 0.02)
+const RELOAD_TILT_ROT := Vector3(0.25, 0.15, 0.35)   ## raised and rolled to show the loading port
+const TILT_SPEED := 5.0
+const S_REACH := 0.45               ## hand under the port
+const S_PUSH := 0.7                 ## shell pushed in
+## Loading port, in the model root's space (model units): under the receiver,
+## just behind the magazine tube.
+const PORT := Vector3(0.0, -0.06, -0.32)
+const HAND_ELBOW := Vector3(-0.3, -0.45, -0.12)   ## camera space
+const HAND_FROM := Vector3(-0.1, -0.26, -0.33)   ## camera space: where the hand picks up a shell
+const SHELL_COLOR := Color(0.75, 0.08, 0.06)
+
+var _root: Node3D
+var _pump: Node3D
+var _pump_rest := Vector3.ZERO
+var _glow_mat: StandardMaterial3D
+var _glow := GLOW_IDLE
+var _kick := 0.0
+var _rack_t := -1.0
+var _idle_t := 0.0
+var _tilt := 0.0
+var _reloading := false
+var _shell_t := 0.0
+var _shell_len := 0.47
+var _hand: ViewHand
+var _shell: MeshInstance3D
+
+
+func _ready() -> void:
+	_root = find_child(MODEL_ROOT, true, false) as Node3D
+	_pump = find_child("Pump", true, false) as Node3D
+	if _pump:
+		_pump_rest = _pump.position
+	var glow := find_child("Glow", true, false) as MeshInstance3D
+	if glow != null and glow.mesh != null:
+		var src := glow.get_active_material(0)
+		if src is StandardMaterial3D:
+			_glow_mat = (src as StandardMaterial3D).duplicate()
+			_glow_mat.emission_enabled = true
+			glow.set_surface_override_material(0, _glow_mat)
+	_hand = ViewHand.new()
+	_hand.name = "LeftHand"
+	_hand.visible = false
+	add_child(_hand)
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.011
+	cyl.bottom_radius = 0.011
+	cyl.height = 0.045
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = SHELL_COLOR
+	mat.roughness = 0.5
+	cyl.material = mat
+	_shell = MeshInstance3D.new()
+	_shell.mesh = cyl
+	_shell.top_level = true
+	_shell.visible = false
+	_shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_shell)
+
+
+func on_holstered() -> void:
+	_reloading = false
+	_rack_t = -1.0
+	_hand.visible = false
+	_shell.visible = false
+
+
+func on_fire(_target_point: Vector3) -> void:
+	_kick = 1.0
+	_rack_t = 0.0
+	_glow = GLOW_FLASH
+	var cam := get_parent() as Node3D
+	var parent: Node = get_tree().current_scene
+	if cam == null or parent == null or weapon == null:
+		return
+	# The wave runs straight down the aim line, starting at the muzzle.
+	var forward := -cam.global_basis.z
+	EnergyWave.spawn(parent, get_muzzle().global_position, forward, weapon.wave_range, weapon.wave_radius)
+
+
+func on_reload_started(duration: float) -> void:
+	_reloading = true
+	_shell_t = 0.0
+	_shell_len = maxf(duration, 0.1)
+
+
+func on_reload_cancelled() -> void:
+	_reloading = false
+
+
+func on_reload_finished() -> void:
+	_reloading = false   # the player starts the next shell straight away if there's room
+
+
+func _animate(delta: float) -> void:
+	var a := clampf(aim, 0.0, 1.0)
+	_kick = move_toward(_kick, 0.0, KICK_RECOVER * delta)
+	_idle_t = fmod(_idle_t + delta / IDLE_PERIOD, 1.0)
+	var phase := _idle_t * TAU
+	var pos := Vector3(IDLE_POS.x * sin(phase), IDLE_POS.y * sin(phase * 2.0), 0.0) * lerpf(1.0, 0.3, a)
+	var rot := Vector3.ZERO
+	var k := _kick * _kick * lerpf(1.0, AIMED_KICK, a)
+	pos.z += KICK_BACK * k
+	rot.x += KICK_UP * k
+
+	# pump rack
+	var pump_back := 0.0
+	if _rack_t >= 0.0:
+		_rack_t += delta
+		var t := _rack_t - RACK_DELAY
+		if t >= 0.0:
+			if t < RACK_BACK:
+				pump_back = smoothstep(0.0, RACK_BACK, t)
+			else:
+				pump_back = 1.0 - smoothstep(RACK_BACK, RACK_BACK + RACK_FORWARD, t)
+			rot += RACK_TILT * pump_back
+			if t > RACK_BACK + RACK_FORWARD:
+				_rack_t = -1.0
+	if _pump:
+		_pump.position = _pump_rest + Vector3(0.0, 0.0, PUMP_TRAVEL * pump_back)
+
+	# reload tilt holds through shell after shell
+	_tilt = move_toward(_tilt, 1.0 if _reloading else 0.0, TILT_SPEED * delta)
+	var tilt := smoothstep(0.0, 1.0, _tilt)
+	pos += RELOAD_TILT_POS * tilt
+	rot += RELOAD_TILT_ROT * tilt
+	if _reloading:
+		_shell_t += delta
+
+	_glow = move_toward(_glow, GLOW_IDLE, GLOW_FADE * delta)
+	if _glow_mat:
+		_glow_mat.emission_energy_multiplier = _glow
+
+	pose_offset = pos
+	pose_rotation = rot
+	_update_hand()
+
+
+## Left hand: brings a shell up under the loading port and pushes it in.
+func _update_hand() -> void:
+	var cam := get_parent() as Node3D
+	if not _reloading or cam == null or _root == null or _tilt < 0.6:
+		_hand.visible = false
+		_shell.visible = false
+		return
+	var u := clampf(_shell_t / _shell_len, 0.0, 1.0)
+	var cam_t := cam.global_transform
+	# The fist comes in from the left, just beside the port, so the gun body
+	# doesn't hide it.
+	var port := _root.to_global(PORT) - cam_t.basis.x * 0.045
+	var below := port - cam_t.basis.y * 0.05
+	var from := cam_t * HAND_FROM
+	var hand: Vector3
+	if u < S_REACH:
+		hand = from.lerp(below, smoothstep(0.0, S_REACH, u))
+	elif u < S_PUSH:
+		hand = below.lerp(port - cam_t.basis.y * 0.015, smoothstep(S_REACH, S_PUSH, u))
+	else:
+		hand = (port - cam_t.basis.y * 0.015).lerp(from, smoothstep(S_PUSH, 1.0, u))
+	_hand.visible = true
+	_hand.place(hand, hand + cam_t.basis.y * 0.1, cam_t * HAND_ELBOW)
+	# the shell rides on top of the fist until it's pushed in
+	_shell.visible = u < S_PUSH
+	_shell.global_transform = Transform3D(Basis(Quaternion(Vector3.UP, cam_t.basis.z.lerp(cam_t.basis.y, 0.3).normalized())),
+			hand + cam_t.basis.y * 0.05)

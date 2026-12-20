@@ -25,6 +25,18 @@ func _ready() -> void:
 		await get_tree().physics_frame
 		await get_tree().physics_frame
 		_nav_region.bake_navigation_mesh(false)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		_hand_navmesh_to_server()
+
+
+## The runtime bake fills in the region's NavigationMesh, but the navigation
+## server keeps the empty one it was given at load (even when handed over the
+## moment the bake finishes, hence the wait): every path query came back empty,
+## so zombies went straight at the player, through tables and walls, and
+## crawlers wedged themselves there. Hand the baked mesh over.
+func _hand_navmesh_to_server() -> void:
+	NavigationServer3D.region_set_navigation_mesh(_nav_region.get_rid(), _nav_region.navigation_mesh)
 	# Baking fills the mesh in place, which the region doesn't pick up on its
 	# own: without this the navigation server had no polygons at all and every
 	# zombie walked straight at the player.

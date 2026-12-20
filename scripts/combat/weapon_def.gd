@@ -59,3 +59,14 @@ enum Type { MELEE, GUN, THROWABLE }
 @export var falloff_start := 0.0
 @export var falloff_end := 0.0
 @export var falloff_min_fraction := 1.0
+## Shotguns that load one shell at a time (Susie): reload_time is per shell, the
+## reload keeps going until the magazine is full, and firing interrupts it.
+@export var reload_per_round := false
+## Energy wave (Susie): besides its pellets, each shot sends a wave straight
+## ahead that throws every zombie inside it. A column wave_radius metres around
+## the aim line, wave_range long; impulse fades to wave_edge_fraction at the end.
+@export var wave_range := 0.0             ## metres; 0 = no wave
+@export var wave_radius := 0.8
+@export var wave_impulse := 0.0           ## N·s, a BLAST hit (launches at Config.blast_launch_threshold and up)
+@export var wave_damage := 0.0            ## extra damage the wave itself does (pellets do the rest)
+@export var wave_edge_fraction := 0.4
