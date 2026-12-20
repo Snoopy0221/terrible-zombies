@@ -66,6 +66,8 @@ var _arm_damage := {}      # Hit.Region -> damage taken by that arm in all
 var _broken_legs := {}     # legs at 0 HP
 var _impulses := []        # Vector2(time, impulse) inside the knockdown window
 var _player: Node3D
+var _retarget_at := 0.0
+const RETARGET_TIME := 0.5   ## seconds between looks for the nearest player
 var _clock := 0.0
 var _timer := 0.0          # time spent in the current state
 var _repath_timer := 0.0
@@ -483,12 +485,30 @@ func _face(dir: Vector3) -> void:
 		body.desired_heading = atan2(-dir.x, -dir.z)
 
 
+## The player to go after: the nearest one still standing (there's more than
+## one in co-op), looked at again every RETARGET_TIME.
 func _get_player() -> Node3D:
-	if _player == null or not is_instance_valid(_player):
-		_player = get_tree().get_first_node_in_group("player") as Node3D
+	var lost: bool = _player == null or not is_instance_valid(_player) \
+			or (_player.has_method("is_alive") and not _player.is_alive())
+	if lost or _clock >= _retarget_at:
+		_retarget_at = _clock + RETARGET_TIME
+		_player = _nearest_player()
 	if _player and _player.has_method("is_alive") and not _player.is_alive():
 		return null
 	return _player
+
+
+func _nearest_player() -> Node3D:
+	var best: Node3D = null
+	var best_d := INF
+	for p: Node3D in get_tree().get_nodes_in_group("player"):
+		if p.has_method("is_alive") and not p.is_alive():
+			continue
+		var d := p.global_position.distance_squared_to(global_position)
+		if d < best_d:
+			best_d = d
+			best = p
+	return best
 
 
 func _ai_tick(distance: float) -> float:

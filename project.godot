@@ -23,6 +23,7 @@ Events="*res://scripts/autoload/events.gd"
 Combat="*res://scripts/autoload/combat.gd"
 DevTools="*res://scripts/dev/dev_tools.gd"
 RoundManager="*res://scripts/autoload/round_manager.gd"
+Net="*res://scripts/net/net.gd"
 
 [display]
 

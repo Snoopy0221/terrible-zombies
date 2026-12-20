@@ -252,7 +252,8 @@ func _update_weapons(delta: float) -> void:
 		# Not before the slash animation has finished, so it never restarts mid-swing.
 		_melee_cooldown = maxf(1.0 / melee_weapon.fire_rate, SWING_TIME)
 		cancel_reload()  # the slash interrupts a reload; press R again after
-		Combat.melee(self, origin, forward, melee_weapon, _exclude)
+		if not Net.relay_melee(self, origin, forward):   # co-op: the host swings it
+			Combat.melee(self, origin, forward, melee_weapon, _exclude)
 		_swing = 0.0
 
 
@@ -265,7 +266,7 @@ func _shoot(weapon: WeaponDef, origin: Vector3, forward: Vector3) -> void:
 	var view := _current_view()
 	if weapon.projectile_speed > 0.0:
 		_launch_projectile(weapon, origin, forward, target_point, spread_scale, view)
-	else:
+	elif not Net.relay_shot(self, weapon, origin, forward, spread_scale):   # co-op: the host fires it
 		Combat.fire_ray(self, origin, forward, weapon, _exclude, spread_scale)
 		Combat.energy_wave(self, origin, forward, weapon, _exclude)
 	if view != null:
@@ -307,6 +308,7 @@ func _launch_projectile(weapon: WeaponDef, origin: Vector3, forward: Vector3,
 	var parent: Node = get_tree().current_scene
 	if parent == null:
 		parent = get_parent()
+	Net.relay_projectile(self, weapon, from, dir * weapon.projectile_speed)   # co-op: the host's one does the damage
 	Meatball.launch(parent, from, dir * weapon.projectile_speed, weapon, self, _exclude)
 	Events.noise_emitted.emit(origin, weapon.noise_radius, self)
 
@@ -640,9 +642,26 @@ func _on_died() -> void:
 	Events.player_died.emit()
 	set_physics_process(false)
 	set_process_unhandled_input(false)
+	if Net.is_online():
+		_respawn_later()   # co-op: the game goes on; you're back after a wait
+		return
 	# Placeholder game over until the HUD in P6: restart after a moment.
 	await get_tree().create_timer(2.0).timeout
 	get_tree().reload_current_scene()
+
+
+## Co-op: back on your feet at the player spawn after Config.net_respawn_time.
+func _respawn_later() -> void:
+	await get_tree().create_timer(Config.net_respawn_time).timeout
+	if not is_inside_tree():
+		return
+	var spawn := get_tree().current_scene.get_node_or_null("PlayerSpawn") as Node3D
+	if spawn:
+		global_position = spawn.global_position
+	velocity = Vector3.ZERO
+	health.reset()
+	set_physics_process(true)
+	set_process_unhandled_input(true)
 
 
 ## Spread in degrees right now: hip or aimed, plus bloom from holding the trigger.

@@ -201,6 +201,8 @@ func _on_zombie_exiting(zombie: Node) -> void:
 
 
 func _on_player_died() -> void:
+	if Net.is_online():
+		return   # co-op: a downed player comes back (Player._respawn_later); the rounds go on
 	# The player script restarts the scene, which calls begin() again.
 	if phase != Phase.IDLE:
 		phase = Phase.GAME_OVER

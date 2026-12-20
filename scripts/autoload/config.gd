@@ -124,3 +124,6 @@ var mystery_box_spin_time := 4.5    ## seconds the guns cycle above the table be
 var mystery_box_take_time := 12.0   ## seconds to take it before it sinks back into the table
 var gun_slots := 2                  ## guns carried at once (the knife is extra)
 var player_carries_all_guns := false  ## true: start with every gun, as before the mystery box (testing)
+
+# --- Co-op (prototype, see scripts/net/net.gd) ----------------------------
+var net_respawn_time := 5.0         ## seconds a downed co-op player waits to come back

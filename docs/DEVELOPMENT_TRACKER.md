@@ -429,3 +429,16 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
   - Start room: the blackjack table and stools, one knocked over.
   - Outside: the sign on the building's north wall.
 - **Checks:** chase test still 10/10 in both rooms; `zombie_ragdoll_check` and `crawl_snag_check` pass; the windowed frame with 24 zombies is about 8.7 ms.
+
+## Co-op multiplayer prototype (branch `multiplayer-prototype`)
+- **Start it:** `godot --path . -- --host` to host, `godot --path . -- --join=<IP>` to join (UDP port 24680). With neither flag the game is single-player as before.
+- **`Net` autoload** (`scripts/net/net.gd`), ENet, up to 4 players. The host runs rounds, zombie AI and ragdolls, and every hit.
+  - Joining players send their shots, meatballs and knife swings to the host, which fires them from that player's figure.
+  - Zombie damage and points go back to the player they belong to.
+- **`PlayerPuppet`:** how other players appear (a simple figure, name tag, muzzle flash). It's in the "player" group, so zombies chase it.
+- **`ZombiePuppet`:** a joining player's copy of a host zombie, posed from 16-part snapshots sent 20 times a second and drawn 100 ms behind. Arms that come off are synced.
+- **Zombies** go after the nearest player still standing.
+- **Dying:** a downed co-op player respawns after `Config.net_respawn_time` (5 s).
+- **Not synced yet:** the mystery box, blood and hit effects on joining players, downs and revives, internet play beyond port forwarding or a virtual LAN such as Tailscale.
+- **Traffic:** about 67 KB/s for 10 zombies, about 270 KB/s for 40.
+- **Touches:** `player.gd` (shots, dying), `zombie.gd` (targeting), `points.gd`, `round_manager.gd`.
