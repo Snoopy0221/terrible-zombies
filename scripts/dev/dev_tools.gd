@@ -6,6 +6,8 @@ extends CanvasLayer
 ##   F4  restart the scene (back to round 1)
 ##   F5  skip to the next round   F6  skip ahead 5 rounds
 ##   F12 hide / show this overlay
+## In release builds (exported without debug) the overlay starts hidden and the
+## hotkeys are off, so players can't skip rounds or spawn zombies.
 
 const MAX_ZOMBIE_LINES := 8
 
@@ -17,6 +19,9 @@ var _last_hit := "-"
 
 func _ready() -> void:
 	layer = 100
+	if not OS.is_debug_build():
+		visible = false
+		set_process_unhandled_input(false)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_label = Label.new()
 	_label.position = Vector2(10, 8)

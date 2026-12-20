@@ -35,6 +35,15 @@ func _ready() -> void:
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_banner.modulate.a = 0.0
 
+	# Game version, top-right, so bug reports say which build they came from.
+	var version := _make_label(12, Color(1, 1, 1, 0.5))
+	version.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	version.offset_left = -200.0
+	version.offset_right = -10.0
+	version.offset_top = 6.0
+	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	version.text = "v%s" % ProjectSettings.get_setting("application/config/version", "0.0.0")
+
 	Events.round_started.connect(_on_round_started)
 	Events.round_ended.connect(_on_round_ended)
 

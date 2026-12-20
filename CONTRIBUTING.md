@@ -42,3 +42,22 @@ Then open a pull request on GitHub, have the other person look it over, and merg
 - Systems talk through signals on the `Events` autoload.
 - Commit the `.uid` files Godot creates next to scripts; they keep references working.
 - Large art and audio (png, glb, wav and so on) is stored with Git LFS automatically; see `.gitattributes`.
+
+## Builds and releases
+
+Make a playable Windows build (no Godot needed to run it) from the project folder in PowerShell:
+
+```
+.\tools\build.ps1
+```
+
+Each successful build lands in its own folder under `Builds\`, named `v<version>_<date>_<time>_<commit>`, with the game as a single `TerribleZombies.exe`, a `BUILD_INFO.txt`, and a zip ready for GitHub Releases. Failed exports never reach `Builds\`. `Builds\LATEST.txt` names the newest one. Builds stay on your PC (they're ~100 MB and ignored by Git).
+
+- The version lives in `project.godot` (Project Settings > Application > Config > Version) and shows in the game's top-right corner.
+- `.\tools\build.ps1 -Bump patch` (or `minor`, `major`) raises the version first; commit `project.godot` afterwards.
+- `.\tools\build.ps1 -Debug` makes a debug build with the dev overlay and hotkeys on. Release builds hide them so players can't skip rounds.
+- `.\tools\build.ps1 -Publish` also creates a GitHub Release `v<version>` with the zip attached. It refuses if there are uncommitted changes, unpushed commits, or the tag already exists. Without `-Publish`, nothing is uploaded.
+- If Windows says the script can't run, start PowerShell with `powershell -ExecutionPolicy Bypass -File .\tools\build.ps1`.
+- Godot is found at the Steam install path; elsewhere, pass `-Godot <path to godot exe>` or set `$env:GODOT`. Godot's Windows export templates for 4.8 must be installed (Editor > Manage Export Templates).
+
+To release by hand instead: on GitHub, Releases > Draft a new release, tag `v<version>`, and drag in the zip from the build folder.

@@ -17,7 +17,7 @@ Engine: **Godot 4.8** (standard build, GDScript, Jolt physics). Everything is gr
 |---|---|
 | P0 Graybox map and player | ✅ Done |
 | P1 First zombie (region HP, knockdowns, ragdolls, get-up) | ✅ Done |
-| P2 Weapons (ammo, reload, shotgun) | Mostly done: pistol with aim, ammo and reload, plus the bat; no shotgun yet |
+| P2 Weapons (ammo, reload, shotgun) | Mostly done: pistol with aim, ammo and reload, plus the combat knife; no shotgun yet |
 | P3 Physics verbs (shove, grab, throw, crush) | Not started; tunables exist in `Config` |
 | P4 Rounds | 🟡 Rounds and difficulty curves done; pooling, AI LOD, separation and noise still to do |
 | P5–P8 | Not started (barricades, HUD and shop, more zombie types, co-op) |
@@ -40,7 +40,7 @@ Day-by-day progress is in [DEVELOPMENT_TRACKER.md](DEVELOPMENT_TRACKER.md), and 
 | Left click | Pistol |
 | Right click (hold) | Aim down the sights: zoom in, tighter shots, slower walk, no sprint |
 | R | Reload (8-round magazine, 32 spare: 5 magazines in all) |
-| V | Bat (one swing knocks a zombie down) |
+| V | Combat knife (one stab kills a round-1 zombie with a head hit; two quick stabs knock one down) |
 | Esc | Free the mouse (click the window to capture it again) |
 
 ### Dev hotkeys (overlay in the top-left)
@@ -69,7 +69,8 @@ Day-by-day progress is in [DEVELOPMENT_TRACKER.md](DEVELOPMENT_TRACKER.md), and 
 | Player | `scripts/player/player.gd`, `scenes/player.tscn` |
 | Map and spawn points | `scenes/map.tscn` (`ZombieSpawns` markers, `PlayerSpawn`) |
 | Round HUD | `scenes/ui/round_hud.tscn`, `scripts/ui/round_hud.gd` |
-| Debug overlay and hotkeys | `scripts/dev/dev_tools.gd` (`DevTools`) |
+| Debug overlay and hotkeys | `scripts/dev/dev_tools.gd` (`DevTools`); hidden in release builds |
+| Playable builds | `tools/build.ps1` → `Builds\`; see "Builds and releases" in CONTRIBUTING.md |
 
 ### Current balance
 

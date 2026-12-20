@@ -9,3 +9,8 @@
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Playable builds: keep the folder and its README, not the builds themselves.
+/Builds/*
+!/Builds/.gdignore
+!/Builds/README.md

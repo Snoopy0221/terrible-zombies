@@ -66,3 +66,19 @@ Next (rest of P4):
 - New `reload` input (R) and `Events.ammo_changed(in_magazine, reserve, reloading)`.
 - Ammo refills to full at the start of every round (`Config.refill_ammo_each_round`), standing in for pickups and the shop until P6. Set it to false to make ammo scarce.
 - Verified in Godot: firing 8 shots emptied the magazine and auto-reloaded to 8 / 24 in 1.40 s; cancel, partial reserve (3 + 2 → 5 / 0), no-ammo and round refill all behaved.
+
+## 2026-12-20: Builds and versioning
+
+- `tools/build.ps1` exports a standalone Windows build (one `TerribleZombies.exe` with the game data embedded, ~100 MB) into `Builds\v<version>_<date>_<time>_<commit>\`, with `BUILD_INFO.txt` (version, date, commit, SHA-256, controls, recent changes) and `TerribleZombies-v<version>-windows-x64.zip` for GitHub Releases. Exports go to a temp folder and only move into `Builds\` on success. Options: `-Bump patch|minor|major`, `-Debug`, `-Publish` (creates the GitHub Release). See "Builds and releases" in CONTRIBUTING.md.
+- `export_presets.cfg` with a "Windows Desktop" preset (x86_64, embedded pck; docs, tools and the curve-check script left out).
+- Game version `0.4.0` in `project.godot`, shown in the top-right of the HUD.
+- Release builds hide the dev overlay and turn off its hotkeys.
+- `Builds/` is in the repo with a README and `.gdignore`; the builds themselves are ignored by Git.
+- Verified: the first build exported cleanly and the exe ran on its own for 900 frames with no errors.
+- The exe has Godot's default icon and no version metadata in its file properties: setting those needs rcedit (`application/modify_resources` is off).
+
+## 2026-12-20: Combat knife replaces the bat
+
+- New melee weapon `resources/weapons/knife.tres` (renamed from `bat.tres`): sharp, 50 damage, impulse 6, 2.5 slashes a second, 1.8 m reach. One stab to the head kills a round-1 zombie; a single stab only staggers, but two within the knockdown window (0.6 s) knock one down.
+- Graybox viewmodel in `scenes/player.tscn` (`KnifePivot/Knife`): steel drop-point blade with a bright edge bevel, finger guard, dark grip with two screws and a swell, angled steel pommel.
+- V slashes: the knife comes up from the bottom right, thrusts and cuts across towards the centre in 0.3 s, then drops away. It still cancels a reload and drops the aim.
