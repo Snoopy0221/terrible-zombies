@@ -94,7 +94,7 @@ func weapon_damage(weapon: WeaponDef) -> float:
 	if weapon.round_damage_scaling <= 0.0:
 		return weapon.damage
 	var mult := Config.rounds.health_multiplier(maxi(RoundManager.round_number, 1))
-	return weapon.damage * lerpf(1.0, mult, weapon.round_damage_scaling)
+	return weapon.damage * pow(mult, weapon.round_damage_scaling)
 
 
 func _hit_collider(attacker: Node, collider: Object, point: Vector3, dir: Vector3,

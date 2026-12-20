@@ -105,7 +105,9 @@ func _run() -> void:
 	await _frames(10)
 	_hits = 0
 	Input.action_press("fire")
-	await _seconds(1.0)
+	await _seconds(0.15)
+	await _shot("09a_acid_spray_start")
+	await _seconds(0.85)
 	await _shot("09_acid_stream")
 	_check(_player._bloom > 0.9, "holding the trigger blooms the spray to full (bloom %.2f)" % _player._bloom)
 	await _seconds(0.5)
@@ -154,7 +156,7 @@ func _run() -> void:
 		var mult: float = _config.rounds.health_multiplier(r)
 		print("  info  round %d: zombie health x%.2f  meatball %.0f  acid pellet %.1f  pistol %.0f" % [
 				r, mult, combat.weapon_damage(meat), combat.weapon_damage(acid), combat.weapon_damage(pistol)])
-		_check(is_equal_approx(combat.weapon_damage(meat), 150.0 * mult), "meatball damage keeps pace at round %d" % r)
+		_check(is_equal_approx(combat.weapon_damage(meat), 150.0 * pow(mult, 1.25)) and combat.weapon_damage(meat) >= 150.0 * mult, "meatball damage outpaces zombie health at round %d" % r)
 	_check(combat.weapon_damage(pistol) == 40.0, "pistol damage stays fixed")
 	_rounds.round_number = 0
 	_finish()

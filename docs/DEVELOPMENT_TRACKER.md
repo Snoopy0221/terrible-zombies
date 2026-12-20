@@ -106,3 +106,8 @@ Next (rest of P4):
 - **Left-hand reload:** after the empty canister is thrown off to the right, a gloved left hand (`scripts/weapons/view_hand.gd`, same graybox glove as the knife) brings the full canister up from the lower left and holds it until it locks on.
 - **Meatballs land on the crosshair:** the launch aims above the target by the drop over the flight time.
 - `weapons_check.gd` now also checks bloom, the R reloads and the round scaling. All checks pass.
+
+## 2026-12-20: Acid spray cone visuals, stronger wonder-weapon scaling
+
+- **Acid spray looks like a cone:** a main jet plus 6 thinner jets that fan out to the edge of the current spread, swirl, flicker in and out and break off at different lengths, inside a faint glowing mist cone. It widens on screen as the bloom builds.
+- **Wonder weapons outpace zombie health:** `round_damage_scaling` is now an exponent on the zombie health multiplier: damage × mult^1.25 for both wonder weapons. Meatball centre 150 / 897 / 2951 / 9714 and acid pellet 8 / 48 / 157 / 518 at rounds 1 / 10 / 20 / 30. Relative to zombie health that's 1.4× stronger at round 10, 1.8× at 20 and 2.3× at 30.
