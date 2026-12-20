@@ -181,3 +181,10 @@ Next (rest of P4):
 
 - The Meat Slinger reload now has the left hand (the same `ViewHand` glove as the Acid Spitter) bring each meatball in from the left, hold it just over the hopper, let it drop in, and pull back for the next one. The drop starts lower so the hand stays near the gun.
 - `weapons_check.gd` fires three meatballs before reloading so the hand drops three in one at a time (screenshots 07a–07c), and aims the meatball shot at the zombies' chests (aimed just over their heads, the shot sometimes flew on to the far wall).
+
+## 2026-12-20: Acid Spitter tuned to ~10 shots a kill (rounds 1-10)
+
+- **Target:** about 10 Acid Spitter shots kill a zombie up close through round 10. `weapons_check.gd` now measures it: 9 kills at 3 m (rounds 1, 5, 10), average 9.8-11.4 over two runs. Head hits kill sooner, arm hits later, so single kills range about 8-17.
+- **Acid stats:** 8 pellets of 2.3 at round 1 (was 5 x 8), spread 3° + 2° bloom (was 6° + 9°: at full bloom most pellets missed a zombie at 3 m). The drawn cone is 3x the pellet spread (`SPRAY_CONE_SCALE`), so it still looks wide and messy. Impulse 0.
+- **Scaling:** new `WeaponDef.outpace_from_round`. Damage keeps pace with zombie health up to that round (same shots to kill), then pulls ahead by `round_damage_scaling`. Acid Spitter: round 10, so 9.6 a pellet at round 10, 31.6 at 20 and 104.2 at 30. The Meat Slinger keeps the default (1), so it is unchanged.
+- **Acid bypasses zombie hit reactions (`zombie_body.gd` `on_hit`):** a hit with zero impulse now only bleeds. No shove, flinch, buckle or knee drop. Before this, every pellet shoved the zombie a little (`STAGGER_PUSH`, with energy floored at 0.3), so a stream of ~80 hits/s slid it out of the spray. Other weapons are unchanged, and `zombie_ragdoll_check.gd` still passes.

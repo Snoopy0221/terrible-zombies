@@ -93,8 +93,11 @@ func melee(attacker: Node3D, origin: Vector3, forward: Vector3, weapon: WeaponDe
 func weapon_damage(weapon: WeaponDef) -> float:
 	if weapon.round_damage_scaling <= 0.0:
 		return weapon.damage
-	var mult := Config.rounds.health_multiplier(maxi(RoundManager.round_number, 1))
-	return weapon.damage * pow(mult, weapon.round_damage_scaling)
+	var r := maxi(RoundManager.round_number, 1)
+	var mult := Config.rounds.health_multiplier(r)
+	# Keeps pace until outpace_from_round, then pulls ahead.
+	var pace := Config.rounds.health_multiplier(mini(r, maxi(weapon.outpace_from_round, 1)))
+	return weapon.damage * mult * pow(mult / pace, weapon.round_damage_scaling - 1.0)
 
 
 func _hit_collider(attacker: Node, collider: Object, point: Vector3, dir: Vector3,

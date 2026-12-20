@@ -68,7 +68,7 @@ const SPRAY_SIZE := 0.015
 const SPRAY_SPEED := Vector2(9.0, 15.0)
 const SPRAY_EMIT_RADIUS := 0.03
 const SPRAY_MIN_CONE := 4.0          ## degrees, even with no spread
-const SPRAY_CONE_SCALE := 1.15       ## visual cone / gameplay spread
+const SPRAY_CONE_SCALE := 3.0        ## visual cone / gameplay spread (pellets bunch toward the middle; the mist fans wider)
 ## Fan of jets around the main stream (the visible cone).
 const JET_COUNT := 6
 const JET_RADIUS_SCALE := 0.6       ## outer jets are thinner than the main one

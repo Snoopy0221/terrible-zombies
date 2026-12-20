@@ -1188,6 +1188,12 @@ func push(part: RigidBody3D, impulse: Vector3, point: Vector3) -> void:
 ## No gameplay effect: Zombie owns the damage.
 func on_hit(part: RigidBody3D, hit: Hit) -> void:
 	var energy := clampf(hit.damage / Config.blood_damage_per_energy, 0.3, 3.0) * Config.zombie_hit_reaction
+	if hit.impulse <= 0.0:
+		# No-impulse hits (the Acid Spitter's spray) bypass the hit reactions:
+		# no shove, flinch, buckle or knee drop, so a stream of them doesn't move
+		# the zombie. They still bleed.
+		_bleed(part, hit, energy)
+		return
 	var nm := _body_name(part)
 	var chain := "trunk"
 	for c in CHAINS:

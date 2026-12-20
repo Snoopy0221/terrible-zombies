@@ -155,6 +155,40 @@ func _run() -> void:
 	_player.cycle_weapon(1)
 	await _seconds(_config.weapon_switch_time + 0.2)
 	_check(_player.primary_weapon.display_name == "Acid Spitter", "wheel cycles to the next gun")
+	# Acid shots to kill a zombie up close, rounds 1-10 (target: about 10).
+	await _key(KEY_R)
+	await _seconds(_player.primary_weapon.reload_time + 0.3)
+	_free_all(zombies)
+	var kill_shots: Array[int] = []
+	for r in [1, 1, 1, 5, 5, 5, 10, 10, 10]:
+		_rounds.round_number = r
+		var z: Array[Node3D] = _line_up_zombies(1, 3.0, 0.0)
+		await _frames(10)
+		_player.head.rotation.x = deg_to_rad(-6.0)
+		_player.ammo_in_magazine = 100
+		_hits = 0
+		var before: int = _player.ammo_in_magazine
+		Input.action_press("fire")
+		var t := 0.0
+		while z[0].is_alive() and t < 5.0:
+			await physics_frame
+			t += 1.0 / 60.0
+		Input.action_release("fire")
+		var shots: int = before - _player.ammo_in_magazine
+		print("  info  round %d: acid shots to kill %d (speed tier %d, hits %d)" % [r, shots, int(z[0].get("speed_tier")), _hits])
+		_check(not z[0].is_alive(), "acid killed the round %d zombie (%d shots)" % [r, shots])
+		kill_shots.append(shots)
+		_player.head.rotation.x = 0.0
+		await _seconds(0.3)
+		_free_all(z)
+	var total := 0
+	for s in kill_shots:
+		total += s
+	var average := float(total) / float(maxi(kill_shots.size(), 1))
+	print("  info  acid shots to kill, rounds 1-10: %s (average %.1f)" % [str(kill_shots), average])
+	_check(average >= 7.5 and average <= 12.5, "acid kills in about 10 shots on average in rounds 1-10 (%.1f)" % average)
+	_rounds.round_number = 0
+
 	await _key(KEY_1)
 	await _seconds(_config.weapon_switch_time + 0.2)
 	_check(_player.primary_weapon.display_name == "Pistol", "1 goes back to the pistol")

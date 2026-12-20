@@ -44,3 +44,7 @@ enum Type { MELEE, GUN, THROWABLE }
 ## ahead every round (1.25: relative to zombie health, 1.4x at round 10,
 ## 1.8x at round 20, 2.3x at round 30).
 @export var round_damage_scaling := 0.0
+## Wonder weapons: damage only keeps pace with zombie health up to this round
+## (same shots to kill), and pulls ahead by round_damage_scaling after it.
+## 1 = pulls ahead from the start.
+@export var outpace_from_round := 1
