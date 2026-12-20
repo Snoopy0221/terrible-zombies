@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Terrible Zombies main menu</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Playfair+Display:wght@700&family=Oswald:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#07090b}
+a{color:#e8b64c}a:hover{color:#f5d27e}
+.tz-item:hover{color:#e8b64c !important}
+.tz-item:focus-visible,.tz-btn:focus-visible{outline:2px solid #e8b64c;outline-offset:4px}
+.tz-spin{animation:tz-turn 90s linear infinite}
+@keyframes tz-turn{to{transform:rotate(360deg)}}
+.tz-orbit{animation:tz-orbit 3.4s linear infinite}
+@keyframes tz-orbit{to{transform:rotate(-360deg)}}
+.tz-hop{animation:tz-hop .45s ease-in-out infinite alternate}
+@keyframes tz-hop{to{transform:translateY(7px)}}
+.tz-flicker{animation:tz-flicker 3.2s steps(1) infinite}
+@keyframes tz-flicker{0%{opacity:1}41%{opacity:.2}44%{opacity:1}46%{opacity:.35}48%{opacity:1}71%{opacity:.25}73%{opacity:1}}
+@media (prefers-reduced-motion: reduce){.tz-spin,.tz-orbit,.tz-hop,.tz-flicker{animation:none}}
+input[type=range]{accent-color:#e8b64c;width:100%}
+input[type=checkbox]{accent-color:#e8b64c;width:20px;height:20px}
+</style>
+</helmet>
+<div style="width: 1280px; height: 720px; position: relative; overflow: hidden; background: #07090b; font-family: Inter, system-ui, sans-serif; color: #ede6d6">
+
+  <!-- Background: a run-down casino front at night -->
+  <div aria-hidden="true" style="position: absolute; inset: 0">
+    <div style="position: absolute; inset: 0; background: linear-gradient(180deg, #060911 0%, #0e1220 40%, #241a1d 62%, #0b0b0c 100%)"></div>
+    <div style="position: absolute; left: 512px; top: 22px; width: 50px; height: 50px; border-radius: 50%; background: radial-gradient(circle at 35% 40%, #f3efe2 0 40%, #d9d3c2 70%, #bdb6a4 100%); box-shadow: 0 0 40px rgba(233, 228, 210, 0.35), 0 0 120px rgba(233, 228, 210, 0.12)"></div>
+    <!-- The building -->
+    <div style="position: absolute; left: 0; top: 150px; width: 1280px; height: 470px; background: #1c1814"></div>
+    <div style="position: absolute; left: 0; top: 150px; width: 1280px; height: 470px; background: repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.22) 0 3px, transparent 3px 37px, rgba(0, 0, 0, 0.12) 37px 41px, transparent 41px 83px), linear-gradient(180deg, rgba(0, 0, 0, 0.35), transparent 30%, rgba(0, 0, 0, 0.45))"></div>
+    <div style="position: absolute; left: 0; top: 150px; width: 1280px; height: 18px; background: #2a231d; border-bottom: 2px solid #120f0c"></div>
+    <sc-for list="{{ windows }}" as="w" hint-placeholder-count="14">
+      <div style="position: absolute; top: 192px; left: {{ w.x }}; width: 48px; height: 64px; border: 3px solid #2e261f; background: {{ w.bg }}; box-shadow: {{ w.glow }}"></div>
+    </sc-for>
+    <!-- The marquee over the doors: bulbs top and bottom, a few dead -->
+    <div style="position: absolute; left: 0; top: 318px; width: 1280px; height: 62px; background: #2b1d13; box-shadow: 0 18px 40px rgba(255, 180, 80, 0.12)"></div>
+    <div style="position: absolute; left: 0; top: 318px; width: 1280px; height: 10px; background: radial-gradient(circle, #ffe7a3 0 2.5px, #ffb94a 3.5px, transparent 5px) 0 0 / 18px 10px repeat-x; filter: drop-shadow(0 0 4px #ffb94a)"></div>
+    <div style="position: absolute; left: 0; top: 370px; width: 1280px; height: 10px; background: radial-gradient(circle, #ffe7a3 0 2.5px, #ffb94a 3.5px, transparent 5px) 9px 0 / 18px 10px repeat-x; filter: drop-shadow(0 0 4px #ffb94a)"></div>
+    <div style="position: absolute; left: 0; top: 318px; width: 1280px; height: 10px; background: radial-gradient(circle, #2b1d13 0 5px, transparent 5.5px) 54px 0 / 126px 10px repeat-x, radial-gradient(circle, #2b1d13 0 5px, transparent 5.5px) 90px 0 / 198px 10px repeat-x"></div>
+    <div style="position: absolute; left: 0; top: 370px; width: 1280px; height: 10px; background: radial-gradient(circle, #2b1d13 0 5px, transparent 5.5px) 27px 0 / 162px 10px repeat-x"></div>
+    <!-- Doors, light spilling out -->
+    <div style="position: absolute; left: 540px; top: 404px; width: 200px; height: 206px; background: linear-gradient(180deg, #6b4a22, #3a2914); box-shadow: 0 0 60px rgba(255, 170, 70, 0.35); border: 4px solid #2a1f15"></div>
+    <div style="position: absolute; left: 638px; top: 404px; width: 4px; height: 206px; background: #2a1f15"></div>
+    <div style="position: absolute; left: 560px; top: 430px; width: 64px; height: 26px; background: repeating-linear-gradient(-14deg, #4a3622 0 8px, #24190f 8px 10px)"></div>
+    <!-- Wet, cracked pavement -->
+    <div style="position: absolute; left: 0; top: 610px; width: 1280px; height: 110px; background: linear-gradient(180deg, #151515, #0b0b0c); border-top: 3px solid #2a2724"></div>
+    <div style="position: absolute; left: 470px; top: 630px; width: 340px; height: 40px; border-radius: 50%; background: radial-gradient(ellipse, rgba(255, 175, 80, 0.32), transparent 70%); filter: blur(4px)"></div>
+    <div style="position: absolute; left: 860px; top: 650px; width: 300px; height: 30px; border-radius: 50%; background: radial-gradient(ellipse, rgba(255, 70, 90, 0.22), transparent 70%); filter: blur(5px)"></div>
+    <svg style="position: absolute; left: 0; top: 610px" width="1280" height="110" viewBox="0 0 1280 110" fill="none" stroke="#000" stroke-opacity="0.7" stroke-width="1.5"><path d="M210 4 L236 30 L228 52 L262 88 L270 110"/><path d="M236 30 L290 40"/><path d="M820 2 L806 26 L842 58 L836 84"/><path d="M1050 6 L1090 34 L1080 70 L1120 110"/></svg>
+    <!-- The sign over the roof -->
+    <div style="position: absolute; left: 610px; top: 116px; width: 6px; height: 36px; background: #2a231d"></div>
+    <div style="position: absolute; left: 1200px; top: 116px; width: 6px; height: 36px; background: #2a231d"></div>
+    <div style="position: absolute; left: 590px; top: 30px; width: 640px; height: 88px; box-sizing: border-box; background: #120d0d; border: 3px solid #3a2a1a; transform: rotate(-1.2deg); display: flex; align-items: center; justify-content: center; gap: 18px; font-family: Bungee, Impact, sans-serif; font-size: 38px; line-height: 1">
+      <div style="position: absolute; left: 6px; right: 6px; top: 4px; height: 10px; background: radial-gradient(circle, #ffe7a3 0 2.5px, #ffb94a 3.5px, transparent 5px) 0 0 / 16px 10px repeat-x; filter: drop-shadow(0 0 4px #ffb94a)"></div>
+      <div style="position: absolute; left: 6px; right: 6px; bottom: 4px; height: 10px; background: radial-gradient(circle, #ffe7a3 0 2.5px, #ffb94a 3.5px, transparent 5px) 8px 0 / 16px 10px repeat-x, radial-gradient(circle, #120d0d 0 5px, transparent 5.5px) 40px 0 / 112px 10px repeat-x; filter: drop-shadow(0 0 4px #ffb94a)"></div>
+      <span style="display: flex"><sc-for list="{{ neon }}" as="l" hint-placeholder-count="11"><span class="{{ l.cls }}" style="color: {{ l.color }}; text-shadow: {{ l.shadow }}">{{ l.ch }}</span></sc-for></span>
+      <span style="display: flex"><sc-for list="{{ neonGold }}" as="l" hint-placeholder-count="6"><span class="{{ l.cls }}" style="color: {{ l.color }}; text-shadow: {{ l.shadow }}">{{ l.ch }}</span></sc-for></span>
+    </div>
+  </div>
+
+  <!-- The roulette wheel, turning slowly behind the menu -->
+  <div aria-hidden="true" style="position: absolute; left: 790px; top: 150px; width: 720px; height: 720px; border-radius: 50%; background: #23130a; box-shadow: 0 0 120px rgba(232, 182, 76, 0.18), inset 0 0 0 10px #5e4418, inset 0 0 0 14px #b08a3a">
+    <div class="tz-spin" style="position: absolute; inset: 60px; border-radius: 50%">
+      <div style="position: absolute; inset: 0; border-radius: 50%; background: repeating-conic-gradient(#7a1014 0deg 9.4737deg, #141414 9.4737deg 18.9474deg); box-shadow: inset 0 0 0 4px #b08a3a"></div>
+      <div style="position: absolute; inset: 4px; border-radius: 50%; background: conic-gradient(#146b33 0deg 9.4737deg, transparent 9.4737deg 180deg, #146b33 180deg 189.4737deg, transparent 189.4737deg)"></div>
+      <!-- Thin cream lines between the numbers on the outer band -->
+      <div style="position: absolute; inset: 4px; border-radius: 50%; background: repeating-conic-gradient(from -0.2deg, rgba(240, 230, 210, 0.55) 0deg 0.4deg, transparent 0.4deg 9.4737deg)"></div>
+      <!-- The pockets: a deeper ring under the number band, split by metal frets -->
+      <div style="position: absolute; inset: 34px; border-radius: 50%; box-shadow: 0 0 0 2px #d4b060, inset 0 0 0 2px #7a5d22, inset 0 10px 22px rgba(0, 0, 0, 0.55), inset 0 0 26px rgba(0, 0, 0, 0.6)"></div>
+      <div style="position: absolute; inset: 34px; border-radius: 50%; background: repeating-conic-gradient(from -0.45deg, #d9b766 0deg 0.9deg, transparent 0.9deg 9.4737deg)"></div>
+      <!-- Numbers on the band: a condensed serif, tops facing out, as on a real wheel -->
+      <sc-for list="{{ wheel }}" as="n" hint-placeholder-count="38">
+        <div style="position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: rotate({{ n.rot }})">
+          <span style="position: absolute; left: -15px; top: -291px; width: 30px; text-align: center; font-family: &quot;Playfair Display&quot;, &quot;Times New Roman&quot;, serif; font-size: 18px; font-weight: 700; line-height: 1; letter-spacing: -0.06em; color: #f6f1e4; transform: scaleX(0.78); text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6)">{{ n.label }}</span>
+        </div>
+      </sc-for>
+      <div style="position: absolute; inset: 90px; border-radius: 50%; background: #3a2112; box-shadow: inset 0 0 0 4px #b08a3a, inset 0 0 60px rgba(0, 0, 0, 0.6)"></div>
+      <div style="position: absolute; left: 50%; top: 50%; width: 260px; height: 10px; margin: -5px 0 0 -130px; background: #b08a3a; border-radius: 5px"></div>
+      <div style="position: absolute; left: 50%; top: 50%; width: 10px; height: 260px; margin: -130px 0 0 -5px; background: #b08a3a; border-radius: 5px"></div>
+      <div style="position: absolute; left: 50%; top: 50%; width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%; background: #d4a548; box-shadow: inset 0 -8px 16px rgba(0, 0, 0, 0.35)"></div>
+    </div>
+    <!-- The ball, rolling round the track the other way -->
+    <div class="tz-orbit" style="position: absolute; inset: 0; border-radius: 50%">
+      <div class="tz-hop" style="position: absolute; left: 50%; top: 28px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: #f4f1ea; box-shadow: inset -3px -4px 6px rgba(0, 0, 0, 0.35), 0 0 10px rgba(255, 255, 255, 0.35)"></div>
+    </div>
+  </div>
+  <!-- Night fog over the wheel, darkest behind the menu -->
+  <div aria-hidden="true" style="position: absolute; inset: 0; background: linear-gradient(90deg, rgba(7, 9, 11, 0.9) 0%, rgba(7, 9, 11, 0.8) 38%, rgba(7, 9, 11, 0.3) 58%, rgba(7, 9, 11, 0.05) 100%)"></div>
+  <div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 0; height: 220px; background: linear-gradient(0deg, rgba(150, 165, 160, 0.16), rgba(150, 165, 160, 0))"></div>
+
+  <!-- Title and menu -->
+  <div style="position: absolute; left: 96px; top: 84px; width: 520px; display: flex; flex-direction: column; gap: 44px">
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <p style="margin: 0; font-family: Oswald, sans-serif; font-size: 16px; font-weight: 500; letter-spacing: 0.32em; color: #e8b64c">ROUND-BASED ZOMBIE SURVIVAL</p>
+      <h1 style="margin: 0; font-family: Bungee, Impact, sans-serif; font-weight: 400; font-size: 84px; line-height: 0.95; color: #ede6d6; text-shadow: 4px 4px 0 #7a1014">TERRIBLE<br>ZOMBIES</h1>
+    </div>
+    <nav aria-label="Main menu" style="display: flex; flex-direction: column; gap: 2px">
+      <sc-for list="{{ items }}" as="item" hint-placeholder-count="5">
+        <button class="tz-item" onClick="{{ item.pick }}" aria-current="{{ item.current }}" style="display: flex; align-items: center; gap: 16px; min-height: 52px; padding: 0; background: none; border: 0; cursor: pointer; text-align: left; font-family: Oswald, sans-serif; font-size: 34px; font-weight: 500; letter-spacing: 0.06em; color: {{ item.color }}">
+          <span aria-hidden="true" style="width: 18px; height: 18px; border-radius: 50%; box-sizing: border-box; border: 4px dashed #ede6d6; background: #7a1014; opacity: {{ item.marker }}"></span>
+          {{ item.label }}
+        </button>
+      </sc-for>
+    </nav>
+  </div>
+
+  <!-- The panel for the selected item -->
+  <section aria-live="polite" style="position: absolute; left: 640px; top: 176px; width: 540px; box-sizing: border-box; padding: 32px 36px; background: rgba(9, 12, 14, 0.9); border: 1px solid #2b3236; border-radius: 6px; display: flex; flex-direction: column; gap: 20px">
+
+    <sc-if value="{{ showPlay }}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; flex-direction: column; gap: 20px">
+        <h2 style="margin: 0; font-family: Oswald, sans-serif; font-size: 28px; font-weight: 600; letter-spacing: 0.04em">SOLO · THE CASINO</h2>
+        <p style="margin: 0; font-size: 16px; line-height: 1.55; color: #b9c0c4">You wake up with a pistol, a knife and 500 points. Earn more by putting zombies down, then spin the roulette table for a better gun. Hold out as long as you can.</p>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+          <div style="padding: 12px 14px; border: 1px solid #2b3236; border-radius: 4px"><p style="margin: 0; font-size: 12px; letter-spacing: 0.12em; color: #9aa3a8">START POINTS</p><p style="margin: 4px 0 0; font-family: Oswald, sans-serif; font-size: 26px; color: #e8b64c">500</p></div>
+          <div style="padding: 12px 14px; border: 1px solid #2b3236; border-radius: 4px"><p style="margin: 0; font-size: 12px; letter-spacing: 0.12em; color: #9aa3a8">ROULETTE SPIN</p><p style="margin: 4px 0 0; font-family: Oswald, sans-serif; font-size: 26px; color: #e8b64c">950</p></div>
+          <div style="padding: 12px 14px; border: 1px solid #2b3236; border-radius: 4px"><p style="margin: 0; font-size: 12px; letter-spacing: 0.12em; color: #9aa3a8">BEST ROUND</p><p style="margin: 4px 0 0; font-family: Oswald, sans-serif; font-size: 26px; color: #ede6d6">[—]</p></div>
+        </div>
+        <button class="tz-btn" style="align-self: flex-start; min-height: 52px; padding: 0 32px; border: 0; border-radius: 4px; background: #a3161b; color: #fff; cursor: pointer; font-family: Oswald, sans-serif; font-size: 22px; font-weight: 600; letter-spacing: 0.1em">START ROUND 1</button>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ showControls }}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; flex-direction: column; gap: 18px">
+        <h2 style="margin: 0; font-family: Oswald, sans-serif; font-size: 28px; font-weight: 600; letter-spacing: 0.04em">CONTROLS</h2>
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; font-size: 15px; color: #d5d9db">
+          <sc-for list="{{ keys }}" as="k" hint-placeholder-count="12">
+            <div style="display: flex; align-items: center; gap: 12px">
+              <kbd style="min-width: 54px; box-sizing: border-box; padding: 4px 8px; text-align: center; border: 1px solid #4a5357; border-bottom-width: 3px; border-radius: 4px; font-family: Inter, sans-serif; font-size: 13px; font-weight: 600; color: #ede6d6">{{ k.key }}</kbd>
+              <span>{{ k.action }}</span>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ showSettings }}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; flex-direction: column; gap: 18px">
+        <h2 style="margin: 0; font-family: Oswald, sans-serif; font-size: 28px; font-weight: 600; letter-spacing: 0.04em">SETTINGS</h2>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 15px; color: #d5d9db">Mouse sensitivity<input type="range" min="1" max="10" value="4"></label>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 15px; color: #d5d9db">Field of view<input type="range" min="60" max="110" value="80"></label>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 15px; color: #d5d9db">Master volume<input type="range" min="0" max="100" value="80"></label>
+        <label style="display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 15px; color: #d5d9db"><input type="checkbox">Show FPS counter</label>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ showCredits }}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; flex-direction: column; gap: 16px">
+        <h2 style="margin: 0; font-family: Oswald, sans-serif; font-size: 28px; font-weight: 600; letter-spacing: 0.04em">CREDITS</h2>
+        <p style="margin: 0; font-size: 16px; line-height: 1.6; color: #d5d9db">Snoopy0221 — game lead, zombies, points and the mystery box<br>ItzNimo — the player and the guns<br>ArcTicRaze — zombie bodies, lighting and fog</p>
+        <p style="margin: 0; font-size: 14px; color: #9aa3a8">Made with Godot and Blender.</p>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ showQuit }}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; flex-direction: column; gap: 20px">
+        <h2 style="margin: 0; font-family: Oswald, sans-serif; font-size: 28px; font-weight: 600; letter-spacing: 0.04em">LEAVE THE CASINO?</h2>
+        <p style="margin: 0; font-size: 16px; color: #b9c0c4">The zombies will still be here when you get back.</p>
+        <div style="display: flex; gap: 12px">
+          <button class="tz-btn" style="min-height: 48px; padding: 0 28px; border: 0; border-radius: 4px; background: #a3161b; color: #fff; cursor: pointer; font-family: Oswald, sans-serif; font-size: 20px; font-weight: 600; letter-spacing: 0.1em">QUIT</button>
+          <button class="tz-btn" onClick="{{ backToPlay }}" style="min-height: 48px; padding: 0 28px; border: 1px solid #4a5357; border-radius: 4px; background: none; color: #ede6d6; cursor: pointer; font-family: Oswald, sans-serif; font-size: 20px; font-weight: 500; letter-spacing: 0.1em">STAY</button>
+        </div>
+      </div>
+    </sc-if>
+  </section>
+
+  <!-- Footer -->
+  <div style="position: absolute; left: 96px; right: 96px; bottom: 32px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; letter-spacing: 0.08em; color: #8f989d">
+    <span>v0.4.0</span>
+    <span style="white-space: pre">W / S  SELECT     ENTER  CONFIRM     ESC  BACK</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { picked: 'play' };
+  }
+  renderVals() {
+    const picked = this.state.picked;
+    const labels = [['play', 'PLAY'], ['controls', 'CONTROLS'], ['settings', 'SETTINGS'], ['credits', 'CREDITS'], ['quit', 'QUIT']];
+    const items = labels.map(([id, label]) => ({
+      label,
+      color: id === picked ? '#e8b64c' : '#ede6d6',
+      marker: id === picked ? 1 : 0,
+      current: id === picked ? 'true' : 'false',
+      pick: () => this.setState({ picked: id }),
+    }));
+    const keys = [
+      ['W A S D', 'Move'], ['Shift', 'Sprint'], ['Space', 'Jump'], ['Left click', 'Fire'],
+      ['Right click', 'Aim'], ['R', 'Reload'], ['V', 'Knife'], ['1 / 2', 'Switch gun'],
+      ['Wheel', 'Cycle guns'], ['E', 'Roulette table'], ['F', 'Flashlight'], ['Esc', 'Free the mouse'],
+    ].map(([key, action]) => ({ key, action }));
+    // American wheel order, clockwise from the top; pocket i is centred on (i + 0.5) * 360/38 degrees.
+    const order = ['0', '28', '9', '26', '30', '11', '7', '20', '32', '17', '5', '22', '34', '15', '3', '24', '36', '13', '1',
+      '00', '27', '10', '25', '29', '12', '8', '19', '31', '18', '6', '21', '33', '16', '4', '23', '35', '14', '2'];
+    const wheel = order.map((label, i) => ({ label, rot: ((i + 0.5) * 360 / 38).toFixed(3) + 'deg' }));
+    // Upper-floor windows, run down: dark, boarded, broken, the odd one still lit.
+    const looks = {
+      dark: ['#0c0e12', 'inset 0 0 10px #000'],
+      lit: ['#6b4a1e', 'inset 0 0 18px #c98a2e, 0 0 18px rgba(201, 138, 46, 0.35)'],
+      boarded: ['repeating-linear-gradient(-12deg, #4a3622 0 9px, #2b1f14 9px 11px)', 'none'],
+      broken: ['linear-gradient(135deg, #0c0e12 0 38%, #3a434b 38% 42%, #0c0e12 42% 63%, #2a3036 63% 66%, #0c0e12 66%)', 'inset 0 0 10px #000'],
+    };
+    const pattern = ['dark', 'boarded', 'lit', 'dark', 'broken', 'boarded', 'dark', 'lit', 'boarded', 'dark', 'broken', 'dark', 'boarded', 'lit'];
+    const windows = pattern.map((k, i) => ({ x: (30 + i * 92) + 'px', bg: looks[k][0], glow: looks[k][1] }));
+    // Neon: "LAST CHANCE" in red with the H burnt out, "CASINO" in gold with a flickering S.
+    const glow = (c) => `0 0 4px ${c}, 0 0 14px ${c}, 0 0 34px ${c}`;
+    const neonLetters = (word, color, dead, flicker) => word.split('').map((ch, i) => ({
+      ch: ch === ' ' ? '\u00a0' : ch,
+      color: i === dead ? '#3a1a1e' : color,
+      shadow: i === dead ? 'none' : glow(color),
+      cls: i === flicker ? 'tz-flicker' : '',
+    }));
+    const neon = neonLetters('LAST CHANCE', '#ff4d5e', 6, 2);
+    const neonGold = neonLetters('CASINO', '#ffc94d', -1, 2);
+    return {
+      items,
+      wheel,
+      windows,
+      neon,
+      neonGold,
+      keys,
+      showPlay: picked === 'play',
+      showControls: picked === 'controls',
+      showSettings: picked === 'settings',
+      showCredits: picked === 'credits',
+      showQuit: picked === 'quit',
+      backToPlay: () => this.setState({ picked: 'play' }),
+    };
+  }
+}
+</script>
+</body>
+</html>
