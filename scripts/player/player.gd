@@ -20,6 +20,7 @@ extends CharacterBody3D
 	preload("res://resources/weapons/acid_spitter.tres"),
 	preload("res://resources/weapons/mpl.tres"),
 	preload("res://resources/weapons/ak74u.tres"),
+	preload("res://resources/weapons/susie.tres"),
 ]
 @export var melee_weapon: WeaponDef = preload("res://resources/weapons/knife.tres")
 
@@ -215,6 +216,10 @@ func _update_weapons(delta: float) -> void:
 	if Input.is_action_just_pressed("reload"):
 		start_reload()
 	var weapon := primary_weapon
+	# Shell-by-shell reloads (Susie): pulling the trigger with a shell loaded stops the reload.
+	if weapon != null and weapon.reload_per_round and is_reloading() and ammo_in_magazine > 0 \
+			and Input.is_action_just_pressed("fire"):
+		cancel_reload()
 	if weapon != null and _fire_cooldown <= 0.0 and not is_reloading() and not is_switching():
 		var pulled := Input.is_action_pressed("fire") if weapon.automatic \
 				else Input.is_action_just_pressed("fire")
@@ -256,6 +261,7 @@ func _shoot(weapon: WeaponDef, origin: Vector3, forward: Vector3) -> void:
 		_launch_projectile(weapon, origin, forward, target_point, spread_scale, view)
 	else:
 		Combat.fire_ray(self, origin, forward, weapon, _exclude, spread_scale)
+		Combat.energy_wave(self, origin, forward, weapon, _exclude)
 	if view != null:
 		view.on_fire(target_point)
 	else:
@@ -523,6 +529,8 @@ func cancel_reload() -> void:
 func _finish_reload() -> void:
 	_reload_left = -1.0
 	var take := mini(primary_weapon.magazine_size - ammo_in_magazine, ammo_reserve)
+	if primary_weapon.reload_per_round:
+		take = mini(take, 1)
 	ammo_in_magazine += take
 	if not Config.unlimited_ammo:
 		ammo_reserve -= take
@@ -530,6 +538,8 @@ func _finish_reload() -> void:
 	if view != null:
 		view.on_reload_finished()
 	_emit_ammo()
+	if primary_weapon.reload_per_round:
+		start_reload()   # next shell, until full (start_reload stops when it is)
 
 
 ## Every gun gets a full magazine and full reserve (game start, and each round
