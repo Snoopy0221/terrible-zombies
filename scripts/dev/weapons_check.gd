@@ -67,6 +67,9 @@ func _run() -> void:
 
 	var zombies := _line_up_zombies(3, 7.0, 0.9)
 	await _frames(10)
+	# Aim at their chests: just over their heads the meatball flies on to the far wall.
+	_player.head.rotation.x = deg_to_rad(-4.0)
+	await _frames(2)
 	_hits = 0
 	_blast_hits = 0
 	await _press("fire")
@@ -79,6 +82,7 @@ func _run() -> void:
 	print("  info  meatball burst after %.2f s" % (0.12 + waited))
 	await _seconds(0.25)
 	await _shot("05_meatball_burst")
+	_player.head.rotation.x = 0.0
 	_check(_player.ammo_in_magazine == 3, "one meatball used (3 left, got %d)" % _player.ammo_in_magazine)
 	_check(_blast_hits >= 2, "meatball blast hit several zombies (%d blast hits)" % _blast_hits)
 	_report_zombies(zombies, "after one meatball")
@@ -86,13 +90,23 @@ func _run() -> void:
 	await _shot("06_sauce_puddle")
 
 	# Reload: R tops it up, balls drop in one by one.
+	# Two more shots, so the reload drops 3 meatballs in one at a time by hand.
+	for shot in 2:
+		await _seconds(1.0 / _player.primary_weapon.fire_rate + 0.05)
+		await _press("fire")
+	await _seconds(0.9)
+	_check(_player.ammo_in_magazine == 1, "three meatballs used (1 left, got %d)" % _player.ammo_in_magazine)
 	var reserve_before: int = _player.ammo_reserve
 	await _key(KEY_R)
-	await _seconds(_player.primary_weapon.reload_time * 0.55)
-	await _shot("07_meat_slinger_reload")
-	await _seconds(_player.primary_weapon.reload_time * 0.6)
+	await _seconds(0.2)
+	await _shot("07a_hand_brings_meatball")
+	await _seconds(0.16)
+	await _shot("07b_meatball_drops")
+	await _seconds(0.39)
+	await _shot("07c_hand_brings_next_meatball")
+	await _seconds(_player.primary_weapon.reload_time)
 	_check(_player.ammo_in_magazine == 4, "Meat Slinger reloaded to 4 (got %d)" % _player.ammo_in_magazine)
-	_check(_player.ammo_reserve == reserve_before - 1, "reload took 1 from the reserve")
+	_check(_player.ammo_reserve == reserve_before - 3, "reload took 3 from the reserve")
 
 	# --- Acid Spitter (gun 3) --------------------------------------------
 	await _key(KEY_3)
