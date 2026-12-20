@@ -37,7 +37,7 @@ const PISTOL_REST := Vector3(0.18, -0.16, -0.36)
 ## Aimed: the sight line (rear and front dots sit 0.0235 above the pistol's
 ## origin, at x = 0) lies on the camera's centre line, rear sight 0.17 m out.
 const PISTOL_ADS := Vector3(0.0, -0.0235, -0.24)
-const SWING_TIME := 0.3     # knife slash, seconds
+const SWING_TIME := 0.38    # knife slash, seconds
 const SLIDE_TRAVEL := 0.022
 const MAG_DROP := 0.12      # how far the magazine falls out during a reload
 var _recoil := 0.0
@@ -145,11 +145,12 @@ func _process(delta: float) -> void:
 	_crosshair.modulate.a = 1.0 - aim
 
 	# Pistol kicks back and up, then settles (less when aimed, so the sights
-	# stay readable). It dips while the knife slashes.
+	# stay readable). It drops out of view while the knife slashes.
 	_recoil = move_toward(_recoil, 0.0, delta * 6.0)
 	var dip := 0.0
 	if _swing >= 0.0:
-		dip = sin(minf(_swing, 1.0) * PI) * 0.15
+		var k := minf(_swing, 1.0)
+		dip = smoothstep(0.0, 0.2, k) * (1.0 - smoothstep(0.75, 1.0, k)) * 0.35
 	var kick := lerpf(1.0, 0.4, aim)
 	# Reload: tilt the gun in and down, drop the magazine, seat a new one, raise it.
 	var reload := _reload_progress()
@@ -173,16 +174,21 @@ func _process(delta: float) -> void:
 	_flash_time -= delta
 	_muzzle_flash.visible = _flash_time > 0.0
 
-	# Knife comes up from the bottom right, thrusts and slashes across towards
-	# the centre, then drops away.
+	# Quick knife: the gun drops away, the fist comes in low from the right edge,
+	# sweeps hard right-to-left across the lower third (knuckles leading, edge
+	# first), then snaps back out down and to the right.
 	if _swing >= 0.0:
 		_swing += delta / SWING_TIME
 		var t := minf(_swing, 1.0)
-		var thrust := sin(t * PI)
-		var slash := smoothstep(0.15, 0.7, t)
+		var enter := smoothstep(0.0, 0.22, t)
+		var sweep := ease(clampf((t - 0.22) / 0.3, 0.0, 1.0), 0.6)  # fast start, slows at the end
+		var leave := smoothstep(0.62, 1.0, t)
 		_knife_pivot.visible = true
-		_knife_pivot.position = Vector3(lerpf(0.2, -0.02, slash), -0.19 + 0.08 * thrust, -0.22 - 0.16 * thrust)
-		_knife_pivot.rotation = Vector3(0.15 * thrust, lerpf(0.5, -0.2, slash), lerpf(-1.2, 0.3, slash))
+		_knife_pivot.position = Vector3(
+				lerpf(lerpf(0.6, 0.32, enter), -0.2, sweep) + 0.25 * leave,
+				-0.32 + 0.1 * enter - 0.3 * leave,
+				-0.25 - 0.1 * sweep + 0.1 * leave)
+		_knife_pivot.rotation = Vector3(0.12, lerpf(-0.45, 0.85, sweep), lerpf(0.25, -0.2, sweep))
 		if _swing >= 1.0:
 			_swing = -1.0
 			_knife_pivot.visible = false

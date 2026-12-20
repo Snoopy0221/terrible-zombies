@@ -82,3 +82,9 @@ Next (rest of P4):
 - New melee weapon `resources/weapons/knife.tres` (renamed from `bat.tres`): sharp, 50 damage, impulse 6, 2.5 slashes a second, 1.8 m reach. One stab to the head kills a round-1 zombie; a single stab only staggers, but two within the knockdown window (0.6 s) knock one down.
 - Graybox viewmodel in `scenes/player.tscn` (`KnifePivot/Knife`): steel drop-point blade with a bright edge bevel, finger guard, dark grip with two screws and a swell, angled steel pommel.
 - V slashes: the knife comes up from the bottom right, thrusts and cuts across towards the centre in 0.3 s, then drops away. It still cancels a reload and drops the aim.
+
+## 2026-12-20: Quick-knife animation
+
+- Reworked the knife slash after a reference clip of a quick-knife attack. Now the pistol drops out of view, and a gloved fist and sleeved forearm come in low from the right edge. The fist sweeps hard right-to-left across the lower third (edge first, fast start, slowing at the end), then snaps back out down and to the right. 0.38 s in all (`SWING_TIME` in `player.gd`).
+- Added a graybox glove (fist, knuckle pad, thumb, wrist) and forearm to `KnifePivot` in `scenes/player.tscn`. The knife sits in the fist in a hammer grip.
+- Only the timing and look changed: damage still lands the moment V is pressed.
