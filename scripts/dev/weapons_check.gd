@@ -1,0 +1,240 @@
+extends SceneTree
+## Plays the three guns against frozen zombies and checks they work: switching,
+## per-gun ammo, the Meat Slinger's meatball blast, the Acid Spitter's
+## continuous fire and both reloads. Needs a window (the player only fires
+## with the mouse captured), so run it without --headless:
+##   godot --path . --script res://scripts/dev/weapons_check.gd -- [screenshot_dir]
+## With a screenshot folder it also saves PNGs of each gun at key moments.
+## Exits with code 1 if a check fails.
+
+const MAP := "res://scenes/map.tscn"
+
+var _failures := PackedStringArray()
+var _hits := 0
+var _blast_hits := 0
+var _shots_dir := ""
+var _player: Node
+# Autoloads, looked up at runtime (a --script main loop can't name them at compile time).
+var _config: Node
+var _dev: Node
+var _rounds: Node
+var _events: Node
+
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() > 0:
+		_shots_dir = args[0]
+	_run()
+
+
+func _run() -> void:
+	await process_frame
+	_config = root.get_node("/root/Config")
+	_dev = root.get_node("/root/DevTools")
+	_rounds = root.get_node("/root/RoundManager")
+	_events = root.get_node("/root/Events")
+	_config.rounds_autostart = false
+	_config.refill_ammo_each_round = false
+	_dev.ai_frozen = true
+	change_scene_to_file(MAP)
+	await _frames(30)
+	_player = get_first_node_in_group("player")
+	_check(_player != null, "player found")
+	if _player == null:
+		_finish()
+		return
+	_events.hit_applied.connect(_on_hit)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	await _frames(20)
+	_check(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "mouse captured (needed to fire)")
+
+	# --- Pistol (gun 1) still works --------------------------------------
+	_check(_player.primary_weapon.display_name == "Pistol", "starts on the pistol")
+	await _shot("01_pistol_hip")
+
+	# --- Meat Slinger (gun 2) --------------------------------------------
+	await _key(KEY_2)
+	await _seconds(_config.weapon_switch_time + 0.2)
+	_check(_player.primary_weapon.display_name == "Meat Slinger", "2 selects the Meat Slinger")
+	_check(_player.ammo_in_magazine == 4, "Meat Slinger has 4 meatballs (got %d)" % _player.ammo_in_magazine)
+	await _shot("02_meat_slinger_hip")
+	Input.action_press("aim")
+	await _seconds(0.4)
+	await _shot("03_meat_slinger_aimed")
+	Input.action_release("aim")
+	await _seconds(0.3)
+
+	var zombies := _line_up_zombies(3, 7.0, 0.9)
+	await _frames(10)
+	_hits = 0
+	_blast_hits = 0
+	await _press("fire")
+	await _seconds(0.12)
+	await _shot("04_meat_slinger_fired")
+	await _seconds(0.8)
+	await _shot("05_meatball_burst")
+	_check(_player.ammo_in_magazine == 3, "one meatball used (3 left, got %d)" % _player.ammo_in_magazine)
+	_check(_blast_hits >= 2, "meatball blast hit several zombies (%d blast hits)" % _blast_hits)
+	_report_zombies(zombies, "after one meatball")
+	await _seconds(1.5)
+	await _shot("06_sauce_puddle")
+
+	# Reload: R tops it up, balls drop in one by one.
+	var reserve_before: int = _player.ammo_reserve
+	await _press("reload")
+	await _seconds(_player.primary_weapon.reload_time * 0.55)
+	await _shot("07_meat_slinger_reload")
+	await _seconds(_player.primary_weapon.reload_time * 0.6)
+	_check(_player.ammo_in_magazine == 4, "Meat Slinger reloaded to 4 (got %d)" % _player.ammo_in_magazine)
+	_check(_player.ammo_reserve == reserve_before - 1, "reload took 1 from the reserve")
+
+	# --- Acid Spitter (gun 3) --------------------------------------------
+	await _key(KEY_3)
+	await _seconds(_config.weapon_switch_time + 0.2)
+	_check(_player.primary_weapon.display_name == "Acid Spitter", "3 selects the Acid Spitter")
+	_check(_player.ammo_in_magazine == 100, "Acid Spitter has 100 shots (got %d)" % _player.ammo_in_magazine)
+	await _shot("08_acid_spitter_hip")
+	_free_all(zombies)
+	zombies = _line_up_zombies(1, 5.0, 0.0)
+	await _frames(10)
+	_hits = 0
+	Input.action_press("fire")
+	await _seconds(1.0)
+	await _shot("09_acid_stream")
+	await _seconds(0.5)
+	Input.action_release("fire")
+	var used: int = 100 - _player.ammo_in_magazine
+	_check(used >= 12 and used <= 18, "holding fire for 1.5 s used ~15 acid shots (used %d)" % used)
+	_check(_hits >= 5, "acid stream hit the zombie (%d hits)" % _hits)
+	_report_zombies(zombies, "after the acid burst")
+	await _seconds(0.25)
+	await _shot("10_acid_released")
+
+	# Fire until the tank is empty: it reloads by itself (capsule swap).
+	Input.action_press("fire")
+	await _seconds(9.0)
+	Input.action_release("fire")
+	_check(_player.is_reloading(), "empty tank starts the capsule-swap reload")
+	await _seconds(_player.primary_weapon.reload_time * 0.3)
+	await _shot("11_capsule_thrown")
+	await _seconds(_player.primary_weapon.reload_time * 0.25)
+	await _shot("12_capsule_coming_on")
+	await _seconds(_player.primary_weapon.reload_time * 0.6)
+	_check(_player.ammo_in_magazine == 100, "Acid Spitter reloaded to 100 (got %d)" % _player.ammo_in_magazine)
+
+	# --- Per-gun ammo is kept ---------------------------------------------
+	await _key(KEY_2)
+	await _seconds(_config.weapon_switch_time + 0.2)
+	_check(_player.ammo_in_magazine == 4, "Meat Slinger kept its own ammo (got %d)" % _player.ammo_in_magazine)
+	_player.cycle_weapon(1)
+	await _seconds(_config.weapon_switch_time + 0.2)
+	_check(_player.primary_weapon.display_name == "Acid Spitter", "wheel cycles to the next gun")
+	await _key(KEY_1)
+	await _seconds(_config.weapon_switch_time + 0.2)
+	_check(_player.primary_weapon.display_name == "Pistol", "1 goes back to the pistol")
+	_check(_player.ammo_in_magazine == 8, "pistol kept its own ammo (got %d)" % _player.ammo_in_magazine)
+	_finish()
+
+
+func _finish() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if _failures.is_empty():
+		print("WEAPONS CHECK: all passed")
+		quit(0)
+	else:
+		print("WEAPONS CHECK: %d failed" % _failures.size())
+		for f in _failures:
+			print("  FAIL: ", f)
+		quit(1)
+
+
+func _check(ok: bool, what: String) -> void:
+	print(("  ok    " if ok else "  FAIL  ") + what)
+	if not ok:
+		_failures.append(what)
+
+
+## Untyped on purpose: naming Hit or Zombie here would compile scripts that use
+## autoloads before they exist.
+const KIND_BLAST := 3   # Hit.Kind.BLAST
+
+
+func _on_hit(target: Node, hit: Object) -> void:
+	if target != null and target.is_in_group("zombies"):
+		_hits += 1
+		if int(hit.get("kind")) == KIND_BLAST:
+			_blast_hits += 1
+
+
+## Puts count zombies in front of the player, dist metres out, spacing apart sideways.
+func _line_up_zombies(count: int, dist: float, spacing: float) -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	var cam: Camera3D = _player.camera
+	var fwd := -cam.global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var side := fwd.cross(Vector3.UP).normalized()
+	for i in count:
+		var z: Node3D = _rounds.spawn_extra()
+		if z == null:
+			continue
+		var offset := (float(i) - float(count - 1) * 0.5) * spacing
+		z.global_position = _player.global_position + fwd * dist + side * offset
+		z.look_at(_player.global_position, Vector3.UP, true)
+		out.append(z)
+	_check(out.size() == count, "spawned %d test zombies" % count)
+	return out
+
+
+func _report_zombies(zombies: Array[Node3D], when: String) -> void:
+	var states := PackedStringArray()
+	for z in zombies:
+		if not is_instance_valid(z):
+			states.append("gone")
+		else:
+			states.append(str(z.get("state")))
+	print("  info  zombie states %s: %s" % [when, ", ".join(states)])
+
+
+func _free_all(zombies: Array[Node3D]) -> void:
+	for z in zombies:
+		if is_instance_valid(z):
+			z.queue_free()
+
+
+func _press(action: String) -> void:
+	Input.action_press(action)
+	await physics_frame
+	await physics_frame
+	Input.action_release(action)
+	await physics_frame
+
+
+func _shot(name: String) -> void:
+	await process_frame
+	await process_frame
+	if _shots_dir == "":
+		return
+	var img := root.get_texture().get_image()
+	img.save_png(_shots_dir.path_join(name + ".png"))
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+
+func _seconds(s: float) -> void:
+	await create_timer(s).timeout
+
+
+## A real key press and release (number keys switch guns through input events).
+func _key(code: Key) -> void:
+	for down in [true, false]:
+		var ev := InputEventKey.new()
+		ev.physical_keycode = code
+		ev.keycode = code
+		ev.pressed = down
+		Input.parse_input_event(ev)
+		await physics_frame

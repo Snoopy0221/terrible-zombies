@@ -24,3 +24,14 @@ enum Type { MELEE, GUN, THROWABLE }
 @export var stamina_cost := 0.0        ## melee swings and throws
 @export var noise_radius := 30.0
 @export var price := 0                 ## for the between-round shop
+## Hold the trigger to keep firing at fire_rate (Acid Spitter). false = one shot per click.
+@export var automatic := false
+## > 0: fires a projectile at this speed (m/s) instead of a hitscan ray (Meat Slinger).
+@export var projectile_speed := 0.0
+@export var projectile_gravity := 9.8    ## m/s² pulling the projectile down
+## > 0: the projectile bursts on impact and hits everything within this radius (metres).
+@export var blast_radius := 0.0
+## Damage and impulse at the blast's edge, as a fraction of the centre (1 = no falloff).
+@export var blast_edge_fraction := 0.3
+## Viewmodel for guns with their own scene (a GunView); null = built into player.tscn (pistol).
+@export var viewmodel: PackedScene

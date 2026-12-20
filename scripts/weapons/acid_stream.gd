@@ -1,0 +1,452 @@
+class_name AcidStream
+extends Node3D
+## The Acid Spitter's continuous stream, built in code: a glowing tube (solid core
+## plus translucent sheath) from the muzzle to the latest impact point, drooping
+## in a slight arc, wobbling and pulsing once per shot. While it's on: a splash of
+## droplets and rising vapor at the impact, sizzling puddles (Splat) and a green
+## glow at the muzzle. On release the stream detaches from the nozzle, thins out
+## and the nozzle drips. Purely visual: damage is the player's Combat.fire_ray.
+##
+## Owned by AcidSpitterView, which calls setup(), shot(), set_trigger(), update()
+## and stop_now(). Every visible child is top_level (world space), so the gun's
+## jitter doesn't drag the stream or the particles around.
+
+# ---------------------------------------------------------------- look
+const ACID_COLOR := Color(0.18, 0.95, 0.04)
+const CORE_EMISSION := 2.0
+const SHEATH_ALPHA := 0.28
+const SHEATH_SCALE := 2.0          ## sheath radius / core radius
+const VAPOR_COLOR := Color(0.72, 1.0, 0.62, 0.32)
+
+# ---------------------------------------------------------------- stream shape (metres)
+const STREAM_RADIUS := 0.011       ## core radius at the nozzle
+const STREAM_SWELL := 0.006        ## extra radius mid-stream
+const STREAM_RINGS := 12           ## tube segments along the stream
+const STREAM_SIDES := 6
+const STREAM_LEAD := 0.45          ## arc control point along the barrel (fraction of length)
+const STREAM_SAG := 0.06           ## droop at the middle (fraction of length)
+const STREAM_WOBBLE := 0.012       ## sideways wander (fraction of length)
+const STREAM_WOBBLE_SPEED := 7.0
+const STREAM_PULSE := 0.22         ## radius pulse per shot, travelling down the stream
+const STREAM_SPEED := 14.0         ## m/s the shot pulses travel
+const STREAM_TAPER := 0.1          ## fraction of the stream that tapers at an open end
+const STREAM_MIN_LENGTH := 0.2
+const STREAM_GROW_TIME := 0.08     ## head reaches the target this fast after the first shot
+const STREAM_FADE_TIME := 0.3      ## tail leaves the nozzle and thins out after release
+const STREAM_RELEASE_THIN := 0.6
+const STREAM_HOLD_TIME := 0.25     ## stream stays on this long after the latest shot
+const TARGET_FOLLOW := 18.0        ## how fast the stream end follows new impact points
+
+# ---------------------------------------------------------------- muzzle glow
+const LIGHT_ENERGY := 1.6
+const LIGHT_RANGE := 2.2
+const LIGHT_FLICKER := 0.2
+const LIGHT_FORWARD := 0.05
+
+# ---------------------------------------------------------------- particles
+const SPLASH_AMOUNT := 24
+const SPLASH_LIFETIME := 0.45
+const SPLASH_SIZE := 0.014
+const SPLASH_SPREAD := 55.0
+const SPLASH_SPEED := Vector2(1.2, 2.8)
+const SPLASH_EMIT_RADIUS := 0.04
+const VAPOR_AMOUNT := 10
+const VAPOR_LIFETIME := 1.3
+const VAPOR_SIZE := 0.16
+const VAPOR_SPEED := Vector2(0.25, 0.55)
+const VAPOR_LIFT := 0.3
+const VAPOR_EMIT_RADIUS := 0.1
+const DRIP_AMOUNT := 6
+const DRIP_LIFETIME := 0.7
+const DRIP_SIZE := 0.007
+const DRIP_TIME := 0.35            ## nozzle drips this long after release
+const GRAVITY := 9.8
+
+# ---------------------------------------------------------------- puddles
+const PUDDLE_INTERVAL := 0.25
+const PUDDLE_MAX := 12
+const PUDDLE_LIFETIME := 4.0
+const PUDDLE_RADIUS := Vector2(0.12, 0.22)
+const PUDDLE_ALPHA := 0.85
+const PUDDLE_EMISSION := 1.5
+const PUDDLE_DROP := 2.5           ## look this far down for a floor under a zombie / mid-air hit
+const SURFACE_PROBE_BACK := 0.25   ## surface ray around the target, along the stream
+const SURFACE_PROBE_AHEAD := 0.35
+
+var _muzzle: Node3D
+var _mesh: ImmediateMesh
+var _mesh_instance: MeshInstance3D
+var _core_mat: StandardMaterial3D
+var _sheath_mat: StandardMaterial3D
+var _light: OmniLight3D
+var _splash: CPUParticles3D
+var _vapor: CPUParticles3D
+var _drips: CPUParticles3D
+
+var _held := false
+var _live := false         # stream exists (firing or fading after release)
+var _age := 0.0            # seconds since the stream started
+var _release_age := -1.0   # seconds since release; < 0 while firing
+var _shot_age := 999.0
+var _clock := 0.0
+var _rate := 10.0
+var _drip_left := 0.0
+var _puddle_cooldown := 0.0
+var _target := Vector3.ZERO
+var _target_goal := Vector3.ZERO
+var _normal := Vector3.UP
+var _puddles: Array = []
+
+# Reused every frame (no per-frame allocation).
+var _ring_center := PackedVector3Array()
+var _ring_side := PackedVector3Array()
+var _ring_up := PackedVector3Array()
+var _ring_radius := PackedFloat32Array()
+var _cos := PackedFloat32Array()
+var _sin := PackedFloat32Array()
+
+
+func _ready() -> void:
+	_ring_center.resize(STREAM_RINGS + 1)
+	_ring_side.resize(STREAM_RINGS + 1)
+	_ring_up.resize(STREAM_RINGS + 1)
+	_ring_radius.resize(STREAM_RINGS + 1)
+	_cos.resize(STREAM_SIDES + 1)
+	_sin.resize(STREAM_SIDES + 1)
+	for s in STREAM_SIDES + 1:
+		var a := TAU * float(s) / float(STREAM_SIDES)
+		_cos[s] = cos(a)
+		_sin[s] = sin(a)
+
+	_core_mat = StandardMaterial3D.new()
+	_core_mat.albedo_color = ACID_COLOR
+	_core_mat.roughness = 0.15
+	_core_mat.emission_enabled = true
+	_core_mat.emission = ACID_COLOR
+	_core_mat.emission_energy_multiplier = CORE_EMISSION
+	_core_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_sheath_mat = StandardMaterial3D.new()
+	_sheath_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_sheath_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_sheath_mat.albedo_color = Color(ACID_COLOR.r, ACID_COLOR.g, ACID_COLOR.b, SHEATH_ALPHA)
+	_sheath_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	_mesh = ImmediateMesh.new()
+	_mesh_instance = MeshInstance3D.new()
+	_mesh_instance.name = "Stream"
+	_mesh_instance.top_level = true
+	_mesh_instance.mesh = _mesh
+	_mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_mesh_instance)
+	_mesh_instance.global_transform = Transform3D.IDENTITY
+
+	_light = OmniLight3D.new()
+	_light.name = "MuzzleGlow"
+	_light.top_level = true
+	_light.light_color = ACID_COLOR
+	_light.omni_range = LIGHT_RANGE
+	_light.light_energy = LIGHT_ENERGY
+	_light.shadow_enabled = false
+	_light.visible = false
+	add_child(_light)
+
+	_splash = _make_particles("Splash", SPLASH_AMOUNT, SPLASH_LIFETIME,
+			_drop_mesh(SPLASH_SIZE, SPLASH_SIZE * 2.0, ACID_COLOR))
+	_splash.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	_splash.emission_sphere_radius = SPLASH_EMIT_RADIUS
+	_splash.direction = Vector3.UP
+	_splash.spread = SPLASH_SPREAD
+	_splash.initial_velocity_min = SPLASH_SPEED.x
+	_splash.initial_velocity_max = SPLASH_SPEED.y
+	_splash.gravity = Vector3(0.0, -GRAVITY, 0.0)
+	_splash.scale_amount_min = 0.5
+	_splash.scale_amount_max = 1.3
+	_splash.color_ramp = _fade_ramp(Color(ACID_COLOR.r, ACID_COLOR.g, ACID_COLOR.b, 1.0))
+
+	var vapor_mat := StandardMaterial3D.new()
+	vapor_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	vapor_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	vapor_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	vapor_mat.vertex_color_use_as_albedo = true
+	vapor_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	var quad := QuadMesh.new()
+	quad.size = Vector2(VAPOR_SIZE, VAPOR_SIZE)
+	quad.material = vapor_mat
+	_vapor = _make_particles("Vapor", VAPOR_AMOUNT, VAPOR_LIFETIME, quad)
+	_vapor.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	_vapor.emission_sphere_radius = VAPOR_EMIT_RADIUS
+	_vapor.direction = Vector3.UP
+	_vapor.spread = 25.0
+	_vapor.initial_velocity_min = VAPOR_SPEED.x
+	_vapor.initial_velocity_max = VAPOR_SPEED.y
+	_vapor.gravity = Vector3(0.0, VAPOR_LIFT, 0.0)
+	_vapor.damping_min = 0.2
+	_vapor.damping_max = 0.5
+	_vapor.scale_amount_min = 0.8
+	_vapor.scale_amount_max = 1.4
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.35))
+	grow.add_point(Vector2(1.0, 1.0))
+	_vapor.scale_amount_curve = grow
+	_vapor.color_ramp = _fade_ramp(VAPOR_COLOR)
+
+	_drips = _make_particles("Drips", DRIP_AMOUNT, DRIP_LIFETIME,
+			_drop_mesh(DRIP_SIZE, DRIP_SIZE * 4.0, ACID_COLOR))
+	_drips.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	_drips.emission_sphere_radius = DRIP_SIZE
+	_drips.direction = Vector3.DOWN
+	_drips.spread = 8.0
+	_drips.initial_velocity_min = 0.05
+	_drips.initial_velocity_max = 0.3
+	_drips.gravity = Vector3(0.0, -GRAVITY, 0.0)
+
+
+func setup(muzzle: Node3D) -> void:
+	_muzzle = muzzle
+
+
+func set_trigger(held: bool) -> void:
+	_held = held
+
+
+## One shot arrived (physics frame): find the surface for the splash and puddles.
+func shot(target_point: Vector3, rate: float) -> void:
+	_rate = rate
+	_shot_age = 0.0
+	var from := _muzzle_position()
+	var span := target_point - from
+	var dir := span.normalized() if span.length_squared() > 0.0001 else -global_basis.z
+	var impact := target_point
+	var normal := -dir
+	var puddle_at := Vector3.ZERO
+	var puddle_normal := Vector3.UP
+	var has_puddle := false
+	if is_inside_tree():
+		var space := get_world_3d().direct_space_state
+		var hit := _ray(space, target_point - dir * SURFACE_PROBE_BACK,
+				target_point + dir * SURFACE_PROBE_AHEAD)
+		if not hit.is_empty():
+			impact = hit.position
+			normal = hit.normal
+			puddle_at = impact
+			puddle_normal = normal
+			has_puddle = true
+		else:
+			# Hit a zombie or nothing: the acid runs down to the floor below.
+			var down := _ray(space, target_point, target_point + Vector3.DOWN * PUDDLE_DROP)
+			if not down.is_empty():
+				puddle_at = down.position
+				puddle_normal = down.normal
+				has_puddle = true
+	_target_goal = impact
+	_normal = normal
+	if not _live or _release_age >= 0.0:
+		_live = true
+		_age = 0.0
+		_release_age = -1.0
+		_target = impact
+	if has_puddle and _puddle_cooldown <= 0.0:
+		_puddle_cooldown = PUDDLE_INTERVAL
+		_spawn_puddle(puddle_at, puddle_normal)
+
+
+## Every frame, after the gun is posed. gun_forward = the barrel direction.
+func update(delta: float, gun_forward: Vector3) -> void:
+	_clock += delta
+	_shot_age += delta
+	_puddle_cooldown -= delta
+	_drip_left -= delta
+	if _live:
+		if _held and _shot_age < STREAM_HOLD_TIME:
+			_release_age = -1.0
+			_age += delta
+		else:
+			if _release_age < 0.0:
+				_release_age = 0.0
+				_drip_left = DRIP_TIME
+			_release_age += delta
+			if _release_age >= STREAM_FADE_TIME:
+				_live = false
+	_target = _target.lerp(_target_goal, 1.0 - exp(-delta * TARGET_FOLLOW))
+
+	var firing := _live and _release_age < 0.0
+	_set_emitting(_splash, firing)
+	_set_emitting(_vapor, firing)
+	if firing:
+		_splash.global_transform = Transform3D(_basis_with_up(_normal), _target)
+		_vapor.global_position = _target
+	var muzzle_pos := _muzzle_position()
+	_drips.global_position = muzzle_pos
+	_set_emitting(_drips, _drip_left > 0.0)
+
+	_light.visible = _live
+	if _live:
+		var fade := 1.0 - clampf(_release_age / STREAM_FADE_TIME, 0.0, 1.0) if _release_age >= 0.0 else 1.0
+		_light.global_position = muzzle_pos + gun_forward * LIGHT_FORWARD
+		_light.light_energy = LIGHT_ENERGY * fade * (1.0 + LIGHT_FLICKER * sin(TAU * _rate * _age))
+	_rebuild(muzzle_pos, gun_forward)
+
+
+## Everything off at once (holster).
+func stop_now() -> void:
+	_held = false
+	_live = false
+	_release_age = -1.0
+	_drip_left = 0.0
+	_set_emitting(_splash, false)
+	_set_emitting(_vapor, false)
+	_set_emitting(_drips, false)
+	_light.visible = false
+	if _mesh.get_surface_count() > 0:
+		_mesh.clear_surfaces()
+
+
+# ---------------------------------------------------------------- stream mesh
+func _rebuild(p0: Vector3, forward: Vector3) -> void:
+	if _mesh.get_surface_count() > 0:
+		_mesh.clear_surfaces()
+	if not _live:
+		return
+	var span := _target - p0
+	var length := span.length()
+	if length < STREAM_MIN_LENGTH:
+		return
+	var u1 := clampf(_age / STREAM_GROW_TIME, 0.0, 1.0)
+	var fade := clampf(_release_age / STREAM_FADE_TIME, 0.0, 1.0) if _release_age >= 0.0 else 0.0
+	var u0 := fade
+	if u1 - u0 < 0.01:
+		return
+	var thin := 1.0 - fade * STREAM_RELEASE_THIN
+	var dir := span / length
+	var fwd := forward.normalized() if forward.length_squared() > 0.0001 else dir
+	var p1 := p0 + fwd * (length * STREAM_LEAD) + Vector3.DOWN * (length * STREAM_SAG)
+	var lateral := dir.cross(Vector3.UP)
+	lateral = lateral.normalized() if lateral.length_squared() > 0.0001 else Vector3.RIGHT
+	var travel := length / STREAM_SPEED
+	for i in STREAM_RINGS + 1:
+		var u := lerpf(u0, u1, float(i) / float(STREAM_RINGS))
+		var bell := sin(PI * u)
+		var wob := (sin(_clock * STREAM_WOBBLE_SPEED - u * 5.0)
+				+ 0.6 * sin(_clock * STREAM_WOBBLE_SPEED * 2.3 + u * 3.0)) * STREAM_WOBBLE * length * bell
+		_ring_center[i] = _bezier(p0, p1, _target, u) + lateral * wob
+		var tangent := _bezier_tangent(p0, p1, _target, u)
+		var side := tangent.cross(Vector3.UP)
+		side = side.normalized() if side.length_squared() > 0.000001 else Vector3.RIGHT
+		_ring_side[i] = side
+		_ring_up[i] = side.cross(tangent).normalized()
+		var r := (STREAM_RADIUS + STREAM_SWELL * sin(u * PI * 0.8)) * thin
+		r *= 1.0 + STREAM_PULSE * sin(TAU * _rate * (_age - u * travel))
+		if fade > 0.0:
+			r *= lerpf(0.2, 1.0, smoothstep(0.0, STREAM_TAPER, u - u0))
+		if u1 < 1.0:
+			r *= lerpf(0.2, 1.0, smoothstep(0.0, STREAM_TAPER, u1 - u))
+		_ring_radius[i] = r
+	_add_tube(_core_mat, 1.0)
+	_add_tube(_sheath_mat, SHEATH_SCALE)
+
+
+func _add_tube(material: Material, radius_scale: float) -> void:
+	_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, material)
+	for i in STREAM_RINGS:
+		for s in STREAM_SIDES:
+			_vertex(i, s, radius_scale)
+			_vertex(i + 1, s, radius_scale)
+			_vertex(i + 1, s + 1, radius_scale)
+			_vertex(i, s, radius_scale)
+			_vertex(i + 1, s + 1, radius_scale)
+			_vertex(i, s + 1, radius_scale)
+	_mesh.surface_end()
+
+
+func _vertex(ring: int, s: int, radius_scale: float) -> void:
+	var n := _ring_side[ring] * _cos[s] + _ring_up[ring] * _sin[s]
+	_mesh.surface_set_normal(n)
+	_mesh.surface_add_vertex(_ring_center[ring] + n * (_ring_radius[ring] * radius_scale))
+
+
+static func _bezier(p0: Vector3, p1: Vector3, p2: Vector3, u: float) -> Vector3:
+	var v := 1.0 - u
+	return p0 * (v * v) + p1 * (2.0 * v * u) + p2 * (u * u)
+
+
+static func _bezier_tangent(p0: Vector3, p1: Vector3, p2: Vector3, u: float) -> Vector3:
+	return (p1 - p0) * (2.0 * (1.0 - u)) + (p2 - p1) * (2.0 * u)
+
+
+# ---------------------------------------------------------------- helpers
+func _muzzle_position() -> Vector3:
+	return _muzzle.global_position if _muzzle != null else global_position
+
+
+func _spawn_puddle(at: Vector3, normal: Vector3) -> void:
+	var parent := get_tree().current_scene
+	if parent == null:
+		return
+	for i in range(_puddles.size() - 1, -1, -1):
+		if not is_instance_valid(_puddles[i]):
+			_puddles.remove_at(i)
+	while _puddles.size() >= PUDDLE_MAX:
+		var oldest: Node = _puddles.pop_front()
+		oldest.queue_free()
+	var color := Color(ACID_COLOR.r, ACID_COLOR.g, ACID_COLOR.b, PUDDLE_ALPHA)
+	var splat := Splat.spawn(parent, at, normal, randf_range(PUDDLE_RADIUS.x, PUDDLE_RADIUS.y),
+			color, PUDDLE_LIFETIME, PUDDLE_EMISSION)
+	_puddles.append(splat)
+
+
+func _ray(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(from, to, Combat.LAYER_WORLD)
+	return space.intersect_ray(query)
+
+
+func _make_particles(node_name: String, amount: int, lifetime: float, mesh: Mesh) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.name = node_name
+	p.top_level = true
+	p.emitting = false
+	p.amount = amount
+	p.lifetime = lifetime
+	p.local_coords = false
+	p.mesh = mesh
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(p)
+	return p
+
+
+## A small glowing droplet whose alpha follows the particle colour ramp.
+static func _drop_mesh(radius: float, height: float, color: Color) -> SphereMesh:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color.WHITE
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.roughness = 0.15
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = CORE_EMISSION
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = height
+	mesh.radial_segments = 6
+	mesh.rings = 3
+	mesh.material = mat
+	return mesh
+
+
+static func _fade_ramp(color: Color) -> Gradient:
+	var g := Gradient.new()
+	g.set_color(0, color)
+	g.set_color(1, Color(color.r, color.g, color.b, 0.0))
+	return g
+
+
+static func _set_emitting(p: CPUParticles3D, on: bool) -> void:
+	if p != null and p.emitting != on:
+		p.emitting = on
+
+
+static func _basis_with_up(up: Vector3) -> Basis:
+	var y := up.normalized() if up.length_squared() > 0.0001 else Vector3.UP
+	var ref := Vector3.FORWARD if absf(y.dot(Vector3.FORWARD)) < 0.99 else Vector3.RIGHT
+	var x := ref.cross(y).normalized()
+	var z := x.cross(y).normalized()
+	return Basis(x, y, z)
