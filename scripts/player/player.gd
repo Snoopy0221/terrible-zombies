@@ -60,7 +60,7 @@ const PISTOL_REST := Vector3(0.18, -0.16, -0.36)
 ## Aimed: the sight line (rear and front dots sit 0.0235 above the pistol's
 ## origin, at x = 0) lies on the camera's centre line, rear sight 0.17 m out.
 const PISTOL_ADS := Vector3(0.0, -0.0235, -0.24)
-const SWING_TIME := 0.38    # knife slash, seconds
+const SWING_TIME := 0.88    # knife slash, seconds (was 0.38)
 const SLIDE_TRAVEL := 0.022
 const MAG_DROP := 0.12      # how far the magazine falls out during a reload
 ## Weapon switch: how far the old gun dips out and the new one rises from (metres).
@@ -238,7 +238,8 @@ func _update_weapons(delta: float) -> void:
 	if view != null:
 		view.spread_now = _current_spread(weapon)
 	if melee_weapon and _melee_cooldown <= 0.0 and Input.is_action_just_pressed("melee"):
-		_melee_cooldown = 1.0 / melee_weapon.fire_rate
+		# Not before the slash animation has finished, so it never restarts mid-swing.
+		_melee_cooldown = maxf(1.0 / melee_weapon.fire_rate, SWING_TIME)
 		cancel_reload()  # the slash interrupts a reload; press R again after
 		Combat.melee(self, origin, forward, melee_weapon, _exclude)
 		_swing = 0.0

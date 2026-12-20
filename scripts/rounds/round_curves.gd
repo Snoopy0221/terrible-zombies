@@ -55,9 +55,8 @@ enum Speed { WALK, JOG, RUN }
 @export var spawn_delay_floor := 0.25
 
 # --- Breaks -------------------------------------------------------------
-@export var break_base := 10.0           ## seconds after round 1
-@export var break_per_round := 0.25      ## longer breaks as rounds get long
-@export var break_max := 20.0
+@export var break_min := 5.0             ## shortest break between rounds, seconds
+@export var break_max := 8.0             ## longest; each break is random in between
 @export var first_round_delay := 3.0     ## seconds from map load to round 1
 
 
@@ -124,10 +123,11 @@ func spawn_delay(round_number: int) -> float:
 	return maxf(spawn_delay_start * pow(spawn_delay_decay, float(r - 1)), spawn_delay_floor)
 
 
-## Seconds of break after clearing this round.
-func break_time(round_number: int) -> float:
-	var r := maxi(round_number, 1)
-	return minf(break_base + break_per_round * float(r - 1), break_max)
+## Seconds of break after clearing a round: anywhere from break_min to
+## break_max. roll is a random 0..1 (the round manager rolls it); the
+## default gives the middle, for the docs and the curve check.
+func break_time(_round_number: int, roll: float = 0.5) -> float:
+	return lerpf(break_min, break_max, clampf(roll, 0.0, 1.0))
 
 
 static func _ramp(x: float, from: int, to: int) -> float:

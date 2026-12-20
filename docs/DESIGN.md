@@ -80,19 +80,19 @@ They follow the familiar shape of round-based survival: a gentle ramp over the f
 | Health | Multiplier on `ZombieDef.base_health`, applied to every body region. +0.35 per round through round 9 (linear), then ×1.1 per round from round 10 (compounding). |
 | Speed tiers | Walk 1.0×, jog 1.6×, run 2.35× the archetype's `move_speed` (shambler 1.59 / 2.54 / 3.74 m/s, ±8% per zombie). Jog-or-faster share ramps 0 → 100% over rounds 3–10, run share 0 → 100% over rounds 7–18. Run stays well under the player's walk (5 m/s) and sprint (8 m/s). |
 | Spawn delay | 2.0 s × 0.95 per round, floor 0.25 s. |
-| Break | 10 s + 0.25 s per round, max 20 s (longer rounds, more to do between them once there's a shop). |
+| Break | Random 5–8 s after every round (`break_min` / `break_max`), then the next round starts on its own. |
 
 Values (shambler; from `scripts/dev/round_curves_check.gd`):
 
 | Round | Zombies (1p) | Zombies (4p) | Health × | Shambler torso / head HP | Walk / jog / run | Spawn delay | Break after |
 |---|---|---|---|---|---|---|---|
-| 1 | 6 | 11 | 1.00 | 100 / 35 | 100% / 0% / 0% | 2.00 s | 10.0 s |
-| 5 | 14 | 24 | 2.40 | 240 / 84 | 71% / 29% / 0% | 1.63 s | 11.0 s |
-| 10 | 24 | 42 | 4.18 | 418 / 146 | 0% / 73% / 27% | 1.26 s | 12.3 s |
-| 15 | 42 | 74 | 6.73 | 673 / 236 | 0% / 27% / 73% | 0.98 s | 13.5 s |
-| 20 | 60 | 105 | 10.84 | 1084 / 379 | 0% / 0% / 100% | 0.75 s | 14.8 s |
-| 30 | 96 | 168 | 28.12 | 2812 / 984 | 0% / 0% / 100% | 0.45 s | 17.3 s |
-| 50 | 168 | 294 | 189.18 | 18918 / 6621 | 0% / 0% / 100% | 0.25 s | 20.0 s |
+| 1 | 6 | 11 | 1.00 | 100 / 35 | 100% / 0% / 0% | 2.00 s | 5–8 s |
+| 5 | 14 | 24 | 2.40 | 240 / 84 | 71% / 29% / 0% | 1.63 s | 5–8 s |
+| 10 | 24 | 42 | 4.18 | 418 / 146 | 0% / 73% / 27% | 1.26 s | 5–8 s |
+| 15 | 42 | 74 | 6.73 | 673 / 236 | 0% / 27% / 73% | 0.98 s | 5–8 s |
+| 20 | 60 | 105 | 10.84 | 1084 / 379 | 0% / 0% / 100% | 0.75 s | 5–8 s |
+| 30 | 96 | 168 | 28.12 | 2812 / 984 | 0% / 0% / 100% | 0.45 s | 5–8 s |
+| 50 | 168 | 294 | 189.18 | 18918 / 6621 | 0% / 0% / 100% | 0.25 s | 5–8 s |
 
 Notes for tuning:
 - The pistol does 40 damage, so a headshot kills through round 1, takes 3 shots by round 5 and 4 by round 10. The health curve assumes the shop, better guns and upgrades (P6) arrive; until then rounds past ~8 are a slog by design of the curve, not a bug.

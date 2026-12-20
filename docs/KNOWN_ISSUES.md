@@ -16,3 +16,4 @@
 - Blood decals: the very first shot of a session can leave no marks for about a quarter of a second while `Gore` draws its textures on a worker thread. Decals on a skinned zombie are boxes in a body part's space, so a hole near a joint can smear a little onto the next part when it bends hard.
 - A zombie whose legs gave out falls flat for a moment before it pushes up onto hands and knees; it doesn't land kneeling. Holding the hips up while the knees fold under them kept locking the legs straight.
 - `zombie_body.gd` overrides `Subject._physics_process`, so the plugin's own reaction loop (and its staged recovery and Impaled state) never runs for zombies; ZombieBody calls its own versions. If the plugin changes again, its new behaviour has to be wired in by hand.
+- The lighting (`scenes/world_lighting.tscn`) is tuned for a desktop GPU. On weaker hardware set its `quality` to LOW. There's no in-game graphics menu yet.

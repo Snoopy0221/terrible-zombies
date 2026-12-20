@@ -1,0 +1,136 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/world/world_lighting.gd" id="1_script"]
+[ext_resource type="Environment" path="res://resources/environment/world_environment.tres" id="2_env"]
+[ext_resource type="Shader" path="res://shaders/post_process.gdshader" id="3_post"]
+
+[sub_resource type="ShaderMaterial" id="PostMat"]
+shader = ExtResource("3_post")
+
+[sub_resource type="StandardMaterial3D" id="SodiumGlow"]
+albedo_color = Color(0.2, 0.12, 0.06, 1)
+emission_enabled = true
+emission = Color(1, 0.62, 0.3, 1)
+emission_energy_multiplier = 6.0
+
+[sub_resource type="StandardMaterial3D" id="TubeGlow"]
+albedo_color = Color(0.3, 0.3, 0.3, 1)
+emission_enabled = true
+emission = Color(0.85, 0.95, 1, 1)
+emission_energy_multiplier = 5.0
+
+[sub_resource type="BoxMesh" id="SodiumMesh"]
+material = SubResource("SodiumGlow")
+size = Vector3(0.35, 0.12, 0.2)
+
+[sub_resource type="BoxMesh" id="TubeMesh"]
+material = SubResource("TubeGlow")
+size = Vector3(1.2, 0.06, 0.08)
+
+[node name="WorldLighting" type="Node3D"]
+script = ExtResource("1_script")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = ExtResource("2_env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-24, -62, 0)
+light_color = Color(1, 0.8, 0.64, 1)
+light_energy = 1.6
+light_angular_distance = 1.2
+light_volumetric_fog_energy = 1.6
+shadow_enabled = true
+shadow_blur = 1.2
+directional_shadow_max_distance = 60.0
+
+[node name="Lamps" type="Node3D" parent="."]
+
+[node name="SodiumW" type="OmniLight3D" parent="Lamps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -23.85, 3.4, -8)
+light_color = Color(1, 0.6, 0.3, 1)
+light_energy = 3.0
+light_volumetric_fog_energy = 2.5
+shadow_enabled = true
+omni_range = 13.0
+omni_attenuation = 1.4
+
+[node name="Fixture" type="MeshInstance3D" parent="Lamps/SodiumW"]
+cast_shadow = 0
+mesh = SubResource("SodiumMesh")
+
+[node name="SodiumE" type="OmniLight3D" parent="Lamps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 23.85, 3.4, 10)
+light_color = Color(1, 0.6, 0.3, 1)
+light_energy = 3.0
+light_volumetric_fog_energy = 2.5
+shadow_enabled = true
+omni_range = 13.0
+omni_attenuation = 1.4
+
+[node name="Fixture" type="MeshInstance3D" parent="Lamps/SodiumE"]
+cast_shadow = 0
+mesh = SubResource("SodiumMesh")
+
+[node name="SodiumN" type="OmniLight3D" parent="Lamps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 3.4, -23.85)
+light_color = Color(1, 0.6, 0.3, 1)
+light_energy = 3.0
+light_volumetric_fog_energy = 2.5
+shadow_enabled = true
+omni_range = 13.0
+omni_attenuation = 1.4
+
+[node name="Fixture" type="MeshInstance3D" parent="Lamps/SodiumN"]
+cast_shadow = 0
+mesh = SubResource("SodiumMesh")
+
+[node name="SodiumS" type="OmniLight3D" parent="Lamps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 3.4, 23.85)
+light_color = Color(1, 0.6, 0.3, 1)
+light_energy = 3.0
+light_volumetric_fog_energy = 2.5
+shadow_enabled = true
+omni_range = 13.0
+omni_attenuation = 1.4
+
+[node name="Fixture" type="MeshInstance3D" parent="Lamps/SodiumS"]
+cast_shadow = 0
+mesh = SubResource("SodiumMesh")
+
+[node name="TubeFront" type="OmniLight3D" parent="Lamps" groups=["flicker_lamp"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 2.6, -4.7)
+light_color = Color(0.85, 0.95, 1, 1)
+light_energy = 2.2
+light_volumetric_fog_energy = 1.5
+shadow_enabled = true
+omni_range = 9.0
+omni_attenuation = 1.2
+
+[node name="Fixture" type="MeshInstance3D" parent="Lamps/TubeFront"]
+cast_shadow = 0
+mesh = SubResource("TubeMesh")
+
+[node name="TubeBack" type="OmniLight3D" parent="Lamps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2.6, -4.7)
+light_color = Color(0.85, 0.95, 1, 1)
+light_energy = 2.2
+light_volumetric_fog_energy = 1.5
+shadow_enabled = true
+omni_range = 9.0
+omni_attenuation = 1.2
+
+[node name="Fixture" type="MeshInstance3D" parent="Lamps/TubeBack"]
+cast_shadow = 0
+mesh = SubResource("TubeMesh")
+
+[node name="PostProcess" type="CanvasLayer" parent="."]
+layer = 1
+
+[node name="Screen" type="ColorRect" parent="PostProcess"]
+material = SubResource("PostMat")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2

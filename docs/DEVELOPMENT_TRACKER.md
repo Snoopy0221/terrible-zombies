@@ -229,3 +229,57 @@ Next (rest of P4):
 - **Rear leaf** is now one plate with rounded top corners and a real U notch (`_plate` in `ak74u_model.py` extrudes an outline), plus a range slider block behind it.
 - **Front ears** are straight, then hook in over the post.
 - **AK-only test:** `weapons_check.gd -- <screenshot_dir> ak` runs only the AK-74u checks; they're in `_test_ak()`. Without `ak` it runs everything as before.
+## 2026-12-20: Shorter breaks between rounds
+
+- When a round's last zombie dies, the next round now starts after a random 5–8 s break (was 10 s + 0.25 s per round, up to 20 s). `RoundCurves.break_min` / `break_max` set the range; `RoundManager` rolls a new break each round. `docs/DESIGN.md` is updated to match.
+
+## 2026-12-20: Blood on the screen when zombies hurt you
+
+- New `DamageOverlay` (`scenes/ui/damage_overlay.tscn`, `scripts/ui/damage_overlay.gd`, `scripts/ui/damage_overlay.gdshader`), instanced in the map. When a zombie hits the player, a cloudy dark-red stain floods in from the screen edges, blurring and draining the colour under it, then fades over about a second. Bigger hits cover more of the screen. Below half health a fainter stain stays at the edges and throbs like a heartbeat.
+- It listens to `Events.hit_applied` and `Events.player_health_changed`, so the player script is unchanged. Strength, fade speed and the low-health threshold are exports on the overlay script; colour, blotch size and blur are shader uniforms.
+
+## 2026-12-20: Three zombie hits kill the player
+
+- Every zombie hit now takes a third of the player's max health (34 of 100, rounded up so the third hit always kills), whatever the zombie and however many arms it has left. `Config.player_hits_to_die` (3) sets it; `ZombieDef.attack_damage` is no longer used. The screen-blood overlay's low-health stain shows after the second hit.
+
+## 2026-12-20: Zombies trip over bodies, severed arms clench, head hits daze
+
+All in `scripts/zombies/zombie_body.gd` (tunables at the top: `TRIP_*`, `LOOSE_ARM_*`, `DAZE_*`); nothing outside the zombie lane.
+- **Tripping:** a walking zombie whose swinging foot catches a body on the floor (a corpse, a crawler, a downed zombie, a severed arm) snags it there: that leg buckles, the trunk lurches on and it catches itself with the other leg. At a walk it stumbles and keeps going; running (or on hurt legs) it usually goes down over the body and gets up through hands and knees. Corpses and crawlers in a doorway now slow the horde behind them. One small sphere query per swinging foot, every other physics frame.
+- **Severed arms clench:** an arm that comes off keeps clenching at the elbow and wrist and jerks now and then, fading out over 4 seconds.
+- **Head-shot daze:** a head or neck hit that doesn't kill rings its bell for up to 3 seconds: the neck goes weak and the head lolls, it reels off its line, slows, and its knees sag on alternate sides as it staggers. Pistol head shots usually kill outright early on; this shows in later rounds as head health grows, and with weaker hits.
+- New check: the cut-off arm keeps clenching. All checks pass; 24 zombies about 4.2 ms per physics frame.
+
+## 2026-12-20: Lighting, GI, volumetric fog and post-processing
+
+- New `scenes/world_lighting.tscn` (instanced in `map.tscn`, replacing its old inline sky, sun and environment) with `scripts/world/world_lighting.gd` and `resources/environment/world_environment.tres`:
+  - **Dusk sky and a low warm sun** with soft shadows (`light_angular_distance`), long shadows across the yard.
+  - **Global illumination:** SDFGI (real-time, no baking), so sunlit walls bounce light into shadowed rooms; plus SSAO and SSIL for contact shadows and short-range bounce.
+  - **Volumetric fog:** light haze the sun and lamps scatter through (light shafts in doorways and windows), on top of thin distance fog.
+  - **Practical lamps:** four sodium wall lamps on the boundary walls and two cold tube lights inside the building, one of which flickers. All cast shadows.
+  - **Post-processing:** AgX tonemapping, bloom, a little contrast, a full-screen vignette with faint film grain and chromatic aberration (`shaders/post_process.gdshader`, drawn under the HUD), TAA + FXAA.
+- Surfaces got a subtle concrete grime (`resources/materials/grime_noise.tres`, world-space triplanar) and proper roughness, so light has something to read on.
+- `WorldLighting.quality = LOW` (or launching with the `lighting_low` feature tag) drops SDFGI, volumetric fog and SSIL for weaker GPUs.
+- Cost on an RX 9070 XT at 1600x900: about 2.2 ms GPU per frame (was 0.5). With 24 zombies the whole frame goes from about 6.0 to 7.4 ms.
+
+## 2026-12-20: Tripping is a slim chance
+
+- A zombie whose foot catches a body now trips only 8% of the time (`ZombieBody.TRIP_CHANCE`); otherwise it steps over and keeps walking. It rolls once per catch, then waits out `TRIP_COOLDOWN` before it can roll again. Once it does trip, the stumble-or-fall rules are unchanged. In a test, 8 zombies walking over a row of corpses caught a foot 29 times and tripped once.
+
+## 2026-12-20: Zombies push themselves up with their hands
+
+- Getting up, the arms now do the work instead of staying in the zombie's arms-out pose: on hands and knees they push off the floor under the shoulders; kneeling up, the hands stay on the floor in front of the knees until the trunk is nearly upright, then move to the thighs and press there as it rises onto its feet. Each arm is posed by IK toward where its hand is pushing and held stiff enough to bear weight (`GETUP_ARM_TONE`, `GETUP_HANDS_OFF_FLOOR`, `_getup_hand_goal` in `zombie_body.gd`).
+- Kneeling after its legs gave out, its hands rest on its thighs rather than reaching forward.
+- Once standing, the arms hang at its sides a moment and then come back up in front (`ARM_SETTLE_TIME`).
+
+## 2026-12-20: Blasts throw the whole zombie
+
+- A blast hit (the Meat Slinger's meatball, kind `BLAST`) used to push only the body part nearest the burst, which yanked that limb and dropped the zombie where it stood. Now `ZombieBody.blast()` throws every part at once, out and up from the burst (about 30 degrees), with the nearest part tumbling. It flies limp and has to get up from where it lands. Measured with a real meatball: 5.2 m from 0.4 m away, 3.3 m from 1.2 m, 2.1 m at the edge. Tunables appended to `Config`: `blast_launch_per_impulse`, `blast_launch_threshold`, `blast_spin_per_impulse`, `blast_launch_lift`. No weapon files changed; it works for any future `BLAST` weapon too.
+
+## 2026-12-20: Player health regen
+
+- Once the player has gone 8 s without taking damage, they heal 5 HP a second until full (`Config.player_regen_delay`, `Config.player_regen_per_sec`, appended to the Player section). Any damage restarts the wait. It lives in a new `scripts/combat/player_regen.gd` node instanced in `map.tscn`, which finds the player's `Health` by group, so the player script is unchanged. From one hit (66 HP) back to full takes 8 s + about 7 s.
+
+## 2026-12-20: Slower knife slash
+
+- The quick-knife slash animation now takes 0.88 s (was 0.38; `SWING_TIME` in `player.gd`). The knife can't slash again until the animation has finished (`_melee_cooldown` is at least `SWING_TIME`), so a second press never restarts it mid-swing; that makes knifing one slash per 0.88 s instead of per 0.4 s. The hit still lands at the start of the slash, as before.
