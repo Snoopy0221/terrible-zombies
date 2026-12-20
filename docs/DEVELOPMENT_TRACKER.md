@@ -328,3 +328,10 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - The player starts with 500 points and earns +10 for every hit on a living zombie, and on the killing hit +50 for a body kill, +100 for a headshot kill or +130 for a knife kill (blasts count as body kills). Shooting a corpse or hits not by the player earn nothing. Values are in `Config` (new Points section at the end).
 - `scripts/combat/points.gd` (`Points`, instanced in `map.tscn`) listens to `Events.zombie_killed` and `Events.hit_applied`, and emits the new `Events.points_changed(total, delta, reason)`. `Points.find(tree).spend(amount)` is ready for doors, wall buys and perks: it returns false if the player can't afford it.
 - `scenes/ui/points_hud.tscn`: the score bottom-left above the round number; each change pops out of it as a yellow "+10" / "+100" (red when spent) that drifts up and right and fades.
+
+## 2026-12-20: Walk and run styles
+
+- Every zombie now gets its own walk style and run style when it's built (`scripts/zombies/zombie_gait_style.gd`, `ZombieBody.gait`), plus a little random jitter so two of the same style still differ:
+  - Walks: **reacher** (both arms out ahead), **dangler** (arms hanging dead, head down, heavier stoop), **one-arm** (one arm reaching, the other hanging, head cocked), **lurcher** (rolls side to side over each step), **shuffler** (upright, feet barely leave the floor), **limper** (one foot drags, lists to that side).
+  - Runs: **sprinter** (arms pumping), **flailer** (arms thrown up and out), **lunger** (arms out ahead, reaching for you), **hunched** (bent over, arms swinging low, head up).
+- Only the pose targets change (arm, stoop, head, foot lift, a sway, a slightly different step rate): speed, balance, attacks and hit reactions are as before. `zombie_ragdoll_check` passes (run twice, as the styles are random).

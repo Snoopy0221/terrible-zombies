@@ -105,7 +105,7 @@ const ARM_BOB := 0.05          ## arms swing a touch with the steps, opposite th
 const ARM_SWAY := 0.05         ## slow, out-of-step drift of each arm
 const ARM_RAISE := 0.7         ## how high the arms come up for an attack
 const FOREARM_FLEX := 0.12   ## elbows bend a little, slowly
-const ARM_LIFT := 0.22       ## arms held up against the stoop, so they reach out ahead
+const ARM_LIFT := 0.22       ## (unused: each zombie's arm_lift comes from its ZombieGaitStyle)
 # Hit reactions.
 const HIT_SLACK_TIME := 0.45   ## a hit chain goes slack this long
 const HIT_SLACK := 0.12        ## muscle tone left in it at the moment of the hit
@@ -269,6 +269,7 @@ var _slack := {}                 ## chain -> seconds of hit slack left
 var _kick := Vector3.ZERO        ## trunk kick, axis * angle (world)
 var _time := 0.0
 var _seed := 0.0
+var gait := ZombieGaitStyle.new()   ## this zombie's walk and run style (picked in _build)
 var _crawling := false
 var _hand_plant := {"l": Vector3.ZERO, "r": Vector3.ZERO}
 var _hand_reaching := {"l": false, "r": false}
@@ -322,6 +323,7 @@ func _build() -> void:
 	heading = owner_zombie.global_rotation.y if owner_zombie else global_rotation.y
 	desired_heading = heading
 	_seed = randf() * 100.0
+	gait = ZombieGaitStyle.pick()
 	var origin: Transform3D = owner_zombie.global_transform if owner_zombie else global_transform
 	origin.basis = Basis(Vector3.UP, heading)
 
@@ -576,6 +578,7 @@ func _place_anchors() -> void:
 	if _kick.length() > 0.001:
 		kick = Basis(_kick.normalized(), _kick.length())
 	var stoop := HUNCH + LEAN_PER_MPS * speed + RUN_LEAN * _run + _wound_hunch + _sag * 0.18   # leans a little over the folding knee
+	stoop += lerpf(gait.hunch, gait.run_lean, _run)
 	var pelvis_basis := face
 	var torso_basis := kick * face * Basis(Vector3.RIGHT, -stoop)
 	if _getup_t >= 0.0:
@@ -588,6 +591,9 @@ func _place_anchors() -> void:
 	else:
 		var roll := (float(_leg_buckle.l) - float(_leg_buckle.r)) * BUCKLE_ROLL   # hips sag to the buckled side
 		pelvis_basis = Basis(-face.z, roll) * face
+		# This zombie's walk: a roll over each step, or a list to one side.
+		var walking := clampf(speed / 0.6, 0.0, 1.0) * (1.0 - _run)
+		roll += (sin(_phase * TAU) * gait.roll * walking + gait.lean_side) * (1.0 - _run)
 		torso_basis = Basis(-face.z, roll * 0.6) * torso_basis
 		if _kick.length() > 0.001:
 			pelvis_basis = Basis(_kick.normalized(), _kick.length() * 0.4) * pelvis_basis
@@ -686,6 +692,11 @@ func _drive_muscles(tone: float, limp := false) -> void:
 					t *= 1.0 - (1.0 - HIT_SLACK) * trunk_slack
 				if _crawling and (nm == "neck" or nm == "head"):
 					target = Vector3(-CRAWL_HEAD_UP * (0.6 if nm == "neck" else 0.4), 0.0, 0.0)
+				elif (nm == "neck" or nm == "head") and not _crawling and _getup_t < 0.0:
+					# How this zombie carries its head (ZombieGaitStyle).
+					var share := 0.6 if nm == "neck" else 0.4
+					target = Vector3(lerpf(gait.head_drop, gait.run_head_drop, _run) * share, 0.0,
+							gait.head_tilt * 0.5 * (1.0 - _run))
 		if _daze > 0.0 and (nm == "neck" or nm == "head"):
 			# Rung bell: the neck goes weak and the head lolls side to side.
 			var d := _daze_share()
@@ -701,13 +712,17 @@ func _arm_target(nm: String, side: String, bob: float) -> Vector3:
 	var step := sin(TAU * (_phase + (0.5 if side == "l" else 0.0)))   # each arm swings with the opposite leg
 	var drift := _seed + (0.0 if side == "l" else 7.3)
 	if nm.begins_with("arm"):
-		var walk_x := step * bob + sin(_time * 1.3 + drift) * ARM_SWAY - ARM_LIFT
-		var run_x := step * RUN_ARM_PUMP - RUN_ARM_FORWARD
+		# Held where this zombie's style holds them (ZombieGaitStyle), out of the way of an attack.
+		var walk_x := step * bob * gait.arm_bob + sin(_time * 1.3 + drift) * ARM_SWAY * gait.arm_sway \
+				- float(gait.arm_lift[side])
+		var run_x := step * RUN_ARM_PUMP * gait.pump - RUN_ARM_FORWARD - gait.run_arm_lift
+		var walk_z := s * (sin(_time * 0.9 + drift * 1.7) * ARM_SWAY * gait.arm_sway + float(gait.arm_out[side]))
+		var run_z := s * gait.run_arm_out
 		return Vector3(lerpf(walk_x, run_x, _run) - reach * ARM_RAISE,
-				0.0, s * sin(_time * 0.9 + drift * 1.7) * ARM_SWAY * (1.0 - _run))
+				0.0, lerpf(walk_z, run_z, _run) * (1.0 - reach))
 	if nm.begins_with("forearm"):
-		var walk_f := -FOREARM_FLEX * (0.5 + 0.5 * sin(_time * 1.7 + drift))
-		return Vector3(lerpf(walk_f, -RUN_ELBOW, _run) * (1.0 - reach), 0.0, 0.0)
+		var walk_f := minf(-FOREARM_FLEX * (0.5 + 0.5 * sin(_time * 1.7 + drift)) + float(gait.elbow[side]), 0.0)
+		return Vector3(lerpf(walk_f, -RUN_ELBOW * gait.run_elbow, _run) * (1.0 - reach), 0.0, 0.0)
 	return Vector3.ZERO
 
 
@@ -910,7 +925,7 @@ func _drive_gait(delta: float, cons: float, be: float) -> void:
 	# body covers in a stride, then stays put while the body passes over it.
 	_run = move_toward(_run, smoothstep(RUN_FROM, RUN_FULL, speed), delta * 2.0)
 	var period := clampf(STRIDE_TIME_BASE - STRIDE_TIME_PER_MPS * speed, MIN_STEP_PERIOD * 2.0, STRIDE_TIME_BASE)
-	period = lerpf(period, RUN_STRIDE_TIME, _run)
+	period = lerpf(period * gait.cadence, RUN_STRIDE_TIME, _run)
 	_phase = fposmod(_phase + delta / period, 1.0)
 	var dir := desired_vel.normalized() if speed > 0.05 else -pelvis.global_basis.z
 	# Each foot lands ahead of the hip by half the ground the body covers while
@@ -951,7 +966,7 @@ func _drive_gait(delta: float, cons: float, be: float) -> void:
 			var tgt := base.lerp(landing, t)
 			# Running, the heel kicks up early behind and the knee drives through.
 			var arc := lerpf(sin(t * PI), sin(pow(t, 0.7) * PI), _run)
-			tgt.y = ground_y + arc * lerpf(SWING_LIFT, RUN_SWING_LIFT, _run) * clampf(speed / 0.6, 0.3, 1.0)
+			tgt.y = ground_y + arc * lerpf(SWING_LIFT * float(gait.foot_lift[side]), RUN_SWING_LIFT, _run) * clampf(speed / 0.6, 0.3, 1.0)
 			_foot_goal[side] = tgt
 			_drive_swing_foot(side, tgt, cons * power * lerpf(0.6, 1.0, _run), delta)
 		else:
