@@ -1,0 +1,273 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="1_player"]
+
+[sub_resource type="NavigationMesh" id="NavMesh_1"]
+agent_height = 1.8
+agent_radius = 0.4
+agent_max_climb = 0.3
+
+[sub_resource type="StandardMaterial3D" id="Mat_ground"]
+albedo_color = Color(0.32, 0.36, 0.3, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_wall"]
+albedo_color = Color(0.72, 0.72, 0.7, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_boundary"]
+albedo_color = Color(0.45, 0.42, 0.4, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_cover"]
+albedo_color = Color(0.78, 0.5, 0.22, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_interior"]
+albedo_color = Color(0.5, 0.46, 0.42, 1)
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMat_1"]
+sky_top_color = Color(0.32, 0.36, 0.42, 1)
+sky_horizon_color = Color(0.6, 0.58, 0.55, 1)
+ground_bottom_color = Color(0.15, 0.14, 0.13, 1)
+ground_horizon_color = Color(0.6, 0.58, 0.55, 1)
+
+[sub_resource type="Sky" id="Sky_1"]
+sky_material = SubResource("SkyMat_1")
+
+[sub_resource type="Environment" id="Env_1"]
+background_mode = 2
+sky = SubResource("Sky_1")
+ambient_light_source = 3
+tonemap_mode = 2
+ssao_enabled = true
+fog_enabled = true
+fog_light_color = Color(0.5, 0.52, 0.55, 1)
+fog_density = 0.008
+
+[node name="Map" type="Node3D"]
+
+[node name="NavigationRegion3D" type="NavigationRegion3D" parent="."]
+navigation_mesh = SubResource("NavMesh_1")
+
+[node name="Geometry" type="CSGCombiner3D" parent="NavigationRegion3D"]
+use_collision = true
+
+[node name="Ground" type="CSGBox3D" parent="NavigationRegion3D/Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+size = Vector3(48, 1, 48)
+material = SubResource("Mat_ground")
+
+[node name="InteriorFloor" type="CSGBox3D" parent="NavigationRegion3D/Geometry"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.01, 0)
+size = Vector3(20, 0.02, 10)
+material = SubResource("Mat_interior")
+
+[node name="Boundary" type="CSGCombiner3D" parent="NavigationRegion3D/Geometry"]
+
+[node name="North" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Boundary"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -24.25)
+size = Vector3(49, 4, 0.5)
+material = SubResource("Mat_boundary")
+
+[node name="South" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Boundary"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 24.25)
+size = Vector3(49, 4, 0.5)
+material = SubResource("Mat_boundary")
+
+[node name="West" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Boundary"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24.25, 2, 0)
+size = Vector3(0.5, 4, 48)
+material = SubResource("Mat_boundary")
+
+[node name="East" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Boundary"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24.25, 2, 0)
+size = Vector3(0.5, 4, 48)
+material = SubResource("Mat_boundary")
+
+[node name="Building" type="CSGCombiner3D" parent="NavigationRegion3D/Geometry"]
+
+[node name="WallNorth" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Building"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 1.5, -5)
+size = Vector3(20.3, 3, 0.3)
+material = SubResource("Mat_wall")
+
+[node name="WallSouth" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Building"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 1.5, 5)
+size = Vector3(20.3, 3, 0.3)
+material = SubResource("Mat_wall")
+
+[node name="WallWest" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Building"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 1.5, 0)
+size = Vector3(0.3, 3, 10.3)
+material = SubResource("Mat_wall")
+
+[node name="WallEast" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Building"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 1.5, 0)
+size = Vector3(0.3, 3, 10.3)
+material = SubResource("Mat_wall")
+
+[node name="WallDivider" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Building"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 1.5, 0)
+size = Vector3(0.3, 3, 10)
+material = SubResource("Mat_wall")
+
+[node name="DoorStartNorth" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Building"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 1.1, -5)
+operation = 2
+size = Vector3(1.4, 2.2, 1)
+
+[node name="DoorStartSouth" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Building"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 1.1, 5)
+operation = 2
+size = Vector3(1.4, 2.2, 1)
+
+[node name="DoorStartWest" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Building"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 1.1, 0)
+operation = 2
+size = Vector3(1, 2.2, 1.4)
+
+[node name="DoorDividerA" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Building"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 1.1, -3)
+operation = 2
+size = Vector3(1, 2.2, 1.4)
+
+[node name="DoorDividerB" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Building"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 1.1, 3)
+operation = 2
+size = Vector3(1, 2.2, 1.4)
+
+[node name="DoorBackEast" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Building"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 1.1, 0)
+operation = 2
+size = Vector3(1, 2.2, 1.4)
+
+[node name="WindowStartNorth" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Building"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 1.5, -5)
+operation = 2
+size = Vector3(2, 1, 1)
+
+[node name="WindowBackSouth" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Building"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 1.5, 5)
+operation = 2
+size = Vector3(2, 1, 1)
+
+[node name="Cover" type="CSGCombiner3D" parent="NavigationRegion3D/Geometry"]
+
+[node name="StartTable" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Cover"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0.45, -2)
+size = Vector3(1, 0.9, 2.4)
+material = SubResource("Mat_cover")
+
+[node name="BackShelf" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Cover"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 1, 0)
+size = Vector3(3, 2, 0.6)
+material = SubResource("Mat_cover")
+
+[node name="BackCrate" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Cover"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.5, 0.5, -3.5)
+size = Vector3(1, 1, 1)
+material = SubResource("Mat_cover")
+
+[node name="LowWallNW" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Cover"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 0.5, -12)
+size = Vector3(8, 1, 0.5)
+material = SubResource("Mat_cover")
+
+[node name="WallSW" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Cover"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 1.5, 13)
+size = Vector3(10, 3, 0.5)
+material = SubResource("Mat_wall")
+
+[node name="LowWallNE" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Cover"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0.5, -13)
+size = Vector3(6, 1, 0.5)
+material = SubResource("Mat_cover")
+
+[node name="CrateA" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Cover"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 0.75, -6)
+size = Vector3(1.5, 1.5, 1.5)
+material = SubResource("Mat_cover")
+
+[node name="CrateB" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Cover"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, -14)
+size = Vector3(1.5, 1.5, 1.5)
+material = SubResource("Mat_cover")
+
+[node name="CrateC" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Cover"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.75, 14)
+size = Vector3(1.5, 1.5, 1.5)
+material = SubResource("Mat_cover")
+
+[node name="CrateD" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Cover"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.75, 10)
+size = Vector3(1.5, 1.5, 1.5)
+material = SubResource("Mat_cover")
+
+[node name="PillarN" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Cover"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 1.5, -5)
+size = Vector3(1, 3, 1)
+material = SubResource("Mat_wall")
+
+[node name="PillarS" type="CSGBox3D" parent="NavigationRegion3D/Geometry/Cover"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 1.5, 5)
+size = Vector3(1, 3, 1)
+material = SubResource("Mat_wall")
+
+[node name="EastFence" type="CSGCombiner3D" parent="NavigationRegion3D/Geometry"]
+
+[node name="Fence1" type="CSGBox3D" parent="NavigationRegion3D/Geometry/EastFence"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 19, 1.5, -19)
+size = Vector3(0.4, 3, 10)
+material = SubResource("Mat_boundary")
+
+[node name="Fence2" type="CSGBox3D" parent="NavigationRegion3D/Geometry/EastFence"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 19, 1.5, -6)
+size = Vector3(0.4, 3, 8)
+material = SubResource("Mat_boundary")
+
+[node name="Fence3" type="CSGBox3D" parent="NavigationRegion3D/Geometry/EastFence"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 19, 1.5, 6)
+size = Vector3(0.4, 3, 8)
+material = SubResource("Mat_boundary")
+
+[node name="Fence4" type="CSGBox3D" parent="NavigationRegion3D/Geometry/EastFence"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 19, 1.5, 19)
+size = Vector3(0.4, 3, 10)
+material = SubResource("Mat_boundary")
+
+[node name="ZombieSpawns" type="Node3D" parent="."]
+
+[node name="SpawnNW" type="Marker3D" parent="ZombieSpawns"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -22, 0, -22)
+
+[node name="SpawnN" type="Marker3D" parent="ZombieSpawns"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -22)
+
+[node name="SpawnNE" type="Marker3D" parent="ZombieSpawns"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 0, -22)
+
+[node name="SpawnE" type="Marker3D" parent="ZombieSpawns"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 0, 0)
+
+[node name="SpawnSE" type="Marker3D" parent="ZombieSpawns"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 0, 22)
+
+[node name="SpawnS" type="Marker3D" parent="ZombieSpawns"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 22)
+
+[node name="SpawnSW" type="Marker3D" parent="ZombieSpawns"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -22, 0, 22)
+
+[node name="SpawnW" type="Marker3D" parent="ZombieSpawns"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -22, 0, 0)
+
+[node name="PlayerSpawn" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, 0)
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, 0, -0.5, -0.383022, 0.642788, -0.663414, 0.321394, 0.766044, 0.55667, 0, 10, 0)
+light_energy = 0.9
+shadow_enabled = true
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_1")
+
+[node name="Player" parent="." instance=ExtResource("1_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, 0)

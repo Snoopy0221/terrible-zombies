@@ -1,0 +1,63 @@
+extends Node
+## All gameplay tunables in one place (autoload: Config).
+## Change numbers here, not in individual scripts. The game is all feel, so
+## expect to tweak these a lot.
+
+# --- Player -------------------------------------------------------------
+var player_max_health := 100.0
+var stamina_max := 100.0
+var stamina_regen_per_sec := 20.0
+var sprint_stamina_per_sec := 15.0
+var shove_stamina_cost := 25.0
+var shove_cooldown := 0.8
+var shove_impulse := 9.0
+var grab_max_mass := 40.0          # kg; heavier props can't be picked up
+var throw_max_speed := 14.0        # m/s at full charge
+
+# --- Zombie body model --------------------------------------------------
+## Per-region HP as a fraction of the archetype's base HP.
+var region_hp_fraction := {
+	Hit.Region.HEAD: 0.35,
+	Hit.Region.TORSO: 1.0,
+	Hit.Region.ARM_L: 0.4,
+	Hit.Region.ARM_R: 0.4,
+	Hit.Region.LEG_L: 0.5,
+	Hit.Region.LEG_R: 0.5,
+}
+## Impulse summed over this window decides knockdowns.
+var knockdown_window := 0.6
+## Base impulse needed to ragdoll a 1.0x-mass zombie (scaled by mass).
+var knockdown_threshold := 10.0
+var stagger_threshold := 4.0
+var ragdoll_min_time := 1.2        # seconds down before get-up can start
+var getup_time := 1.4
+
+# --- Damage model -------------------------------------------------------
+var crush_min_speed := 3.0         # m/s; slower impacts deal no crush damage
+var crush_damage_scale := 0.6      # damage = mass * relative speed * scale
+var crush_damage_cap := 120.0      # stops tiny fast objects one-shotting
+var blast_line_of_sight := true
+
+# --- Rounds / director --------------------------------------------------
+var first_round_zombies := 6
+var zombies_added_per_round := 3
+var time_between_rounds := 8.0
+var spawn_interval := 1.0
+var min_spawn_distance_from_player := 12.0
+
+# --- Budgets (hard limits) ----------------------------------------------
+var max_active_zombies := 40
+var max_simultaneous_ragdolls := 8
+var max_loose_debris := 120
+var debris_lifetime := 8.0
+
+# --- AI level of detail -------------------------------------------------
+var ai_near_distance := 15.0       # full-rate AI inside this
+var ai_mid_distance := 35.0
+var ai_mid_tick := 0.2             # seconds between AI updates
+var ai_far_tick := 0.6
+
+# --- Noise --------------------------------------------------------------
+var noise_gunshot_radius := 30.0
+var noise_melee_radius := 4.0
+var noise_explosion_radius := 50.0
