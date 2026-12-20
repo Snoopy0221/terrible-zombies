@@ -1,6 +1,6 @@
 extends SceneTree
-## Crawlers (both legs broken) dragging themselves at the player past the start
-## room's table and along its walls: checks no body part gets pulled away from
+## Crawlers (both legs broken) dragging themselves at the player past the lobby's
+## front desk, fountain and walls: checks no body part gets pulled away from
 ## the joint that holds it to the rest of the body (that stretches the model
 ## into a long spike). Runs windowed or headless:
 ##   godot --fixed-fps 60 --path . --script res://scripts/dev/crawl_snag_check.gd -- [screenshot_dir]
@@ -13,10 +13,12 @@ const LEG_L := 4
 const LEG_R := 5
 const MAX_STRETCH := 0.12      ## m a joint may open before the model visibly tears
 const CRAWL_TIME := 12.0       ## s each crawler gets
-# Start spots (x, z) around the start room: behind the table, along the west
-# wall, in the north-west corner, out in the open. The player stands at (-2, 0).
-const STARTS := [Vector2(-6.4, -2.0), Vector2(-6.0, -2.6), Vector2(-7.4, 3.8), Vector2(-7.4, -4.3),
-		Vector2(-5.0, 0.3), Vector2(-4.8, -3.6), Vector2(-6.5, 0.0)]
+# Start spots (x, z) in the casino lobby: right behind the front desk, at its
+# ends, along the west wall, in the south-west corner, beside the fountain and
+# out in the open. The player stands north of the desk at PLAYER_AT.
+const PLAYER_AT := Vector3(0.0, 0.0, 1.5)
+const STARTS := [Vector2(0.0, 5.5), Vector2(-2.0, 5.0), Vector2(3.0, 5.2), Vector2(-7.2, 3.5),
+		Vector2(-6.0, 12.5), Vector2(-3.5, 9.5), Vector2(6.0, 10.0)]
 
 var _failures := PackedStringArray()
 var _shots_dir := ""
@@ -47,6 +49,7 @@ func _run() -> void:
 	await _frames(30)
 	_player = get_first_node_in_group("player")
 	_player.set_physics_process(false)
+	_player.global_position = PLAYER_AT
 	if _shots_dir != "":
 		_cam = Camera3D.new()
 		current_scene.add_child(_cam)

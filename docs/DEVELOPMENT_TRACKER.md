@@ -413,3 +413,7 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - `scripts/casino_map.gd` extends `map.gd`: hides WorldLighting's old street lamps (the casino has its own under `CasinoLamps`, in the same flicker/dying/alarm groups) and stretches the ground mist over the casino.
 - Doorways are open for now; gold floor strips mark where buyable doors go. Mystery box and power switch are placeholders.
 - Dev checks now load the casino. `zombie_ragdoll_check` passes. `weapons_check` and `crawl_snag_check` place things relative to the old map's open space and still need new positions.
+
+## 2026-12-20: Dev checks moved to the casino
+- `weapons_check.gd`: the player is moved to the garage's middle lane (`TEST_SPOT`), facing east, so every line-up and the Susie wave have open floor. Full run and `susie` mode pass.
+- `crawl_snag_check.gd`: crawlers now start around the lobby's front desk and fountain, with the player north of the desk (`PLAYER_AT`). All 7 stay in one piece. Two of them (directly behind the desk, and out in the open at (6, 10)) barely close in: they get stuck instead of crawling around.

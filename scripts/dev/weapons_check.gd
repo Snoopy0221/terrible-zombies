@@ -9,6 +9,7 @@ extends SceneTree
 ## Exits with code 1 if a check fails.
 
 const MAP := "res://scenes/casino.tscn"
+const TEST_SPOT := Vector3(-11.5, 0.0, 21.0)   ## garage lane, see _run()
 
 var _failures := PackedStringArray()
 var _hits := 0
@@ -49,6 +50,10 @@ func _run() -> void:
 	if _player == null:
 		_finish()
 		return
+	# The casino garage's middle lane, between the pillar rows: about 20 m clear
+	# to the east, so every test line-up and the Susie wave have open floor.
+	_player.global_position = TEST_SPOT
+	_player.rotation.y = -PI * 0.5   # face east (+X)
 	_events.hit_applied.connect(_on_hit)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	await _frames(20)
