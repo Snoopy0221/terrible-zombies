@@ -43,11 +43,13 @@ var crush_damage_cap := 120.0      # stops tiny fast objects one-shotting
 var blast_line_of_sight := true
 
 # --- Rounds / director --------------------------------------------------
-var first_round_zombies := 6
-var zombies_added_per_round := 3
-var time_between_rounds := 8.0
-var spawn_interval := 1.0
+## Round difficulty curves (zombie count, health, speed tiers, spawn delay,
+## breaks). Edit the defaults in scripts/rounds/round_curves.gd; the table
+## in docs/DESIGN.md shows what they produce.
+var rounds := RoundCurves.new()
+## Spawn points closer than this to the player are skipped (unless all are).
 var min_spawn_distance_from_player := 12.0
+var rounds_autostart := true       # false: the map loads with no rounds (testing)
 
 # --- Budgets (hard limits) ----------------------------------------------
 var max_active_zombies := 40

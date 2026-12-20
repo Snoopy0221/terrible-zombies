@@ -26,3 +26,21 @@ Done:
 
 Next (P2):
 - Weapon node with ammo and reload, a shotgun, impact effects and a better swing arc.
+
+## 2026-12-19: P4 (part) Rounds and difficulty curves
+
+Done:
+- `RoundManager` autoload (`scripts/autoload/round_manager.gd`): rounds start automatically when the map loads (3 s, then round 1). Each round spawns a fixed number of zombies at the `ZombieSpawns` markers, one per spawn delay, up to a max-alive cap; the round ends when every one is dead, then a break, then the next round. Zombies that leave the scene alive are re-queued. Player death stops spawning; the restart begins again at round 1.
+- `RoundCurves` (`scripts/rounds/round_curves.gd`, live as `Config.rounds`): pure functions for zombie count (with a player-count hook), max alive, health (linear to round 9, then ×1.1 per round), walk/jog/run speed tiers, spawn delay and break time. The table and formulas are in `docs/DESIGN.md` under "Rounds and difficulty curves". The old `first_round_zombies` / `zombies_added_per_round` / `time_between_rounds` / `spawn_interval` tunables are gone.
+- `scripts/dev/round_curves_check.gd`: prints the table and checks the curves (`godot --headless --path . --script res://scripts/dev/round_curves_check.gd`).
+- Zombies take per-round scaling through `Zombie.setup_for_round(health_multiplier, speed_multiplier, tier)` before entering the scene. Health scales every body region; the debug line shows the speed tier.
+- `Events`: new `round_ended(round, next_in)` and `round_progress(remaining, alive)`; `round_cleared` replaced by `round_ended`.
+- Round HUD (`scenes/ui/round_hud.tscn` + `scripts/ui/round_hud.gd`, instanced in the map): the round number in red in the bottom-left, "Zombies left" / "Next round in" under it, and a "Round N" / "Round N survived" banner.
+- Dev tools: the overlay shows the round, phase, remaining/alive/queued, cap, health multiplier and speed mix, and lists at most 8 zombies. F1 spawns a zombie with this round's stats that counts toward the round. F4 restarts at round 1. New: F5 skips to the next round, F6 skips ahead 5 rounds.
+- The test zombie placed in `map.tscn` is removed; rounds spawn all zombies now.
+
+Verified with a headless run of the map: rounds 1–4 had 6/8/10/12 zombies with health ×1.00/1.35/1.70/2.05 and advanced on kills; a jump to round 20 spawned 60 zombies, all runners at ×10.84 health, never more than 24 alive; player death restarted at round 1. No script errors.
+
+Next (rest of P4):
+- Pool zombies instead of instancing them mid-round, AI LOD, separation steering, noise.
+- Check 40 alive at 60 FPS (raise `alive_base` to test, since solo caps at 24).

@@ -15,7 +15,10 @@ signal player_died
 
 # Rounds
 signal round_started(round_number: int, zombie_count: int)
-signal round_cleared(round_number: int)
+## A round ended: every zombie in it is dead. next_in = seconds of break.
+signal round_ended(round_number: int, next_in: float)
+## Kills, alive count or remaining count changed (for the HUD).
+signal round_progress(remaining: int, alive: int)
 
 # World
 ## Loud actions call this; zombies inside the radius go Alert and path to it.

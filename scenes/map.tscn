@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/map.gd" id="0_map"]
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="1_player"]
-[ext_resource type="PackedScene" path="res://scenes/zombie.tscn" id="2_zombie"]
+[ext_resource type="PackedScene" path="res://scenes/ui/round_hud.tscn" id="2_round_hud"]
 
 [sub_resource type="NavigationMesh" id="NavMesh_1"]
 agent_height = 1.8
@@ -275,5 +275,4 @@ environment = SubResource("Env_1")
 [node name="Player" parent="." instance=ExtResource("1_player")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, 0)
 
-[node name="Zombie" parent="." instance=ExtResource("2_zombie")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 0, -16)
+[node name="RoundHud" parent="." instance=ExtResource("2_round_hud")]

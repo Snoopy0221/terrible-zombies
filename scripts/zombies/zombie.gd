@@ -21,6 +21,14 @@ static var _materials := {}
 
 @export var def: ZombieDef
 
+## Per-round scaling, set by RoundManager through setup_for_round() before the
+## zombie enters the tree. 1.0 = the archetype as written in its ZombieDef.
+var health_multiplier := 1.0
+var speed_multiplier := 1.0
+var speed_tier: RoundCurves.Speed = RoundCurves.Speed.WALK
+## Chase speed in m/s: def.move_speed * speed_multiplier, worked out in _ready().
+var move_speed := 0.0
+
 var state: State = State.IDLE
 
 var _layout := {}          # Hit.Region -> part description (see _make_layout)
@@ -73,10 +81,20 @@ func _ready() -> void:
 		def = load("res://resources/zombies/shambler.tres")
 	add_to_group("zombies")
 	_layout = _make_layout()
+	move_speed = def.move_speed * speed_multiplier
 	for region in _layout:
-		_region_hp[region] = def.base_health * float(Config.region_hp_fraction[region])
+		_region_hp[region] = def.base_health * health_multiplier \
+				* float(Config.region_hp_fraction[region])
 	_build_body()
 	_build_ragdoll()
+
+
+## Round scaling: call before adding the zombie to the scene.
+func setup_for_round(p_health_multiplier: float, p_speed_multiplier: float,
+		p_tier: RoundCurves.Speed = RoundCurves.Speed.WALK) -> void:
+	health_multiplier = p_health_multiplier
+	speed_multiplier = p_speed_multiplier
+	speed_tier = p_tier
 
 
 func _exit_tree() -> void:
@@ -254,7 +272,7 @@ func _update_chase(delta: float) -> void:
 	if dir.length() < 0.05:
 		dir = to_player  # no navmesh yet, or path finished: walk straight at the player
 	dir = dir.normalized()
-	var speed := def.move_speed * (CRAWL_SPEED_FACTOR if not _broken_legs.is_empty() else 1.0)
+	var speed := move_speed * (CRAWL_SPEED_FACTOR if not _broken_legs.is_empty() else 1.0)
 	velocity.x = dir.x * speed
 	velocity.z = dir.z * speed
 	_face_towards(global_position + dir, minf(1.0, 8.0 * delta))
@@ -500,7 +518,8 @@ func get_debug_text() -> String:
 	var hp := PackedStringArray()
 	for region in _region_hp:
 		hp.append("%s %d" % [Hit.Region.keys()[region], maxf(float(_region_hp[region]), 0.0)])
-	return "%s  %s  [%s]  impulse %.1f/%.1f" % [def.display_name, State.keys()[state],
+	return "%s %s  %s  [%s]  impulse %.1f/%.1f" % [def.display_name,
+			RoundCurves.Speed.keys()[speed_tier], State.keys()[state],
 			", ".join(hp), _last_impulse, Config.knockdown_threshold * def.mass_multiplier]
 
 

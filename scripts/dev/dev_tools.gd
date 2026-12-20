@@ -1,12 +1,13 @@
 extends CanvasLayer
 ## Dev tools (autoload: DevTools). An on-screen readout plus hotkeys:
-##   F1  spawn a zombie at a random spawn point away from the player
+##   F1  spawn an extra zombie with this round's stats (it counts toward the round)
 ##   F2  freeze / unfreeze zombie AI
 ##   F3  slow motion on / off
-##   F4  restart the scene
+##   F4  restart the scene (back to round 1)
+##   F5  skip to the next round   F6  skip ahead 5 rounds
 ##   F12 hide / show this overlay
 
-const ZOMBIE_SCENE_PATH := "res://scenes/zombie.tscn"
+const MAX_ZOMBIE_LINES := 8
 
 var ai_frozen := false
 
@@ -37,10 +38,14 @@ func _process(_delta: float) -> void:
 	var player := get_tree().get_first_node_in_group("player")
 	if player and player.get("health"):
 		lines.append("Player HP %d / %d" % [player.health.current, player.health.max_health])
+	lines.append(_round_text())
 	lines.append("Last hit: " + _last_hit)
-	for zombie in get_tree().get_nodes_in_group("zombies"):
-		lines.append(zombie.get_debug_text())
-	lines.append("[F1] spawn zombie  [F2] freeze AI  [F3] slow-mo  [F4] restart  [F12] hide")
+	var zombies := get_tree().get_nodes_in_group("zombies")
+	for i in mini(zombies.size(), MAX_ZOMBIE_LINES):
+		lines.append(zombies[i].get_debug_text())
+	if zombies.size() > MAX_ZOMBIE_LINES:
+		lines.append("(+%d more)" % (zombies.size() - MAX_ZOMBIE_LINES))
+	lines.append("[F1] spawn zombie  [F2] freeze AI  [F3] slow-mo  [F4] restart  [F5] next round  [F6] +5 rounds  [F12] hide")
 	_label.text = "\n".join(lines)
 
 
@@ -56,31 +61,29 @@ func _unhandled_input(event: InputEvent) -> void:
 			Engine.time_scale = 1.0 if Engine.time_scale < 1.0 else 0.25
 		KEY_F4:
 			Engine.time_scale = 1.0
-			get_tree().reload_current_scene()
+			get_tree().reload_current_scene()  # the map restarts the rounds
+		KEY_F5:
+			RoundManager.skip_rounds(1)
+		KEY_F6:
+			RoundManager.skip_rounds(5)
 		KEY_F12:
 			visible = not visible
 
 
 func spawn_zombie() -> Node3D:
-	var scene_root := get_tree().current_scene
-	if scene_root == null:
-		return null
-	var spawns := scene_root.get_node_or_null("ZombieSpawns")
-	if spawns == null or spawns.get_child_count() == 0:
-		return null
-	var player := get_tree().get_first_node_in_group("player") as Node3D
-	var candidates: Array[Node3D] = []
-	for marker: Node3D in spawns.get_children():
-		if player == null or marker.global_position.distance_to(player.global_position) \
-				>= Config.min_spawn_distance_from_player:
-			candidates.append(marker)
-	if candidates.is_empty():
-		for marker: Node3D in spawns.get_children():
-			candidates.append(marker)
-	var zombie: Node3D = load(ZOMBIE_SCENE_PATH).instantiate()
-	zombie.position = candidates.pick_random().global_position
-	scene_root.add_child(zombie)
-	return zombie
+	return RoundManager.spawn_extra()
+
+
+func _round_text() -> String:
+	var rm := RoundManager
+	var curves := Config.rounds
+	var r := maxi(rm.round_number, 1)
+	var w := curves.speed_weights(r)
+	return "Round %d %s  left %d (alive %d, queued %d, cap %d)  HP x%.2f  walk/jog/run %d/%d/%d%%  spawn %.2fs" % [
+			rm.round_number, RoundManager.Phase.keys()[rm.phase], rm.remaining, rm.alive_count(),
+			rm.to_spawn, curves.max_alive(rm.player_count(), Config.max_active_zombies),
+			curves.health_multiplier(r), roundi(w[0] * 100.0), roundi(w[1] * 100.0),
+			roundi(w[2] * 100.0), curves.spawn_delay(r)]
 
 
 func _on_hit_applied(target: Node, hit: Hit) -> void:
