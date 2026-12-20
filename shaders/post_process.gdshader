@@ -8,7 +8,9 @@ uniform sampler2D screen : hint_screen_texture, filter_linear;
 uniform float vignette_strength : hint_range(0.0, 1.0) = 0.62;
 uniform float vignette_softness : hint_range(0.1, 1.5) = 0.85;
 uniform float edge_desaturate : hint_range(0.0, 1.0) = 0.55;
-uniform float grain_strength : hint_range(0.0, 0.3) = 0.07;
+// Fine and faint: per screen pixel, averaged from two hashes so it is soft,
+// and only a touch stronger in the dark. Heavier grain reads as dots in fog.
+uniform float grain_strength : hint_range(0.0, 0.3) = 0.018;
 uniform float aberration : hint_range(0.0, 0.02) = 0.0035;
 uniform float distortion : hint_range(-0.2, 0.2) = 0.035;
 uniform float breathing : hint_range(0.0, 0.1) = 0.025;
@@ -33,7 +35,8 @@ void fragment() {
 	col *= mix(1.0 - vignette_strength, 1.0, v);
 	col *= 1.0 + breathing * sin(TIME * 0.7) * sin(TIME * 0.31);
 
-	float g = hash(floor(SCREEN_UV * vec2(1600.0, 900.0)) + fract(TIME * 7.13) * 97.0) - 0.5;
-	col += g * grain_strength * (1.0 - smoothstep(0.0, 0.6, luma) * 0.7);
+	vec2 px = FRAGCOORD.xy + fract(TIME * 7.13) * 97.0;
+	float g = (hash(px) + hash(px + 31.7)) * 0.5 - 0.5;
+	col += g * grain_strength * (1.0 - smoothstep(0.0, 0.6, luma) * 0.4);
 	COLOR = vec4(max(col, vec3(0.0)), 1.0);
 }

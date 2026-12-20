@@ -29,6 +29,8 @@ const FLASHLIGHT_ANGLE := 26.0
 const FLASHLIGHT_LAG := 14.0   ## how quickly it catches up with the view, 1/s
 ## The mist drifts this far back and forth, slowly.
 const MIST_DRIFT := 3.0
+## Volumetric fog cells across the screen and in depth (Godot's default is 64).
+const FOG_GRID := 96
 ## Input action for the flashlight, added on F unless project.godot has it.
 const FLASHLIGHT_ACTION := "flashlight"
 const FLASHLIGHT_KEY := KEY_F
@@ -65,6 +67,10 @@ func _ready() -> void:
 	vp.use_taa = quality == Quality.HIGH
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 	_mist_home = _mist.position
+	if quality == Quality.HIGH:
+		# Finer fog cells, blurred together: smooth fog instead of a blotchy grid.
+		RenderingServer.environment_set_volumetric_fog_volume_size(FOG_GRID, FOG_GRID)
+		RenderingServer.environment_set_volumetric_fog_filter_active(true)
 	_register_flashlight_action()
 	_flash_level = 1.0 if flashlight_enabled else 0.0
 	for kind in [FLICKER_GROUP, DYING_GROUP, ALARM_GROUP]:

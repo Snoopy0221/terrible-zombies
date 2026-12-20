@@ -382,3 +382,9 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 
 - **F** turns the flashlight on and off. It's the `flashlight` input action, added at runtime by `world_lighting.gd` unless `project.godot` defines it (same pattern as the weapon keys), so it can be rebound there. It snaps off and comes back on with a short stutter. Code can call `WorldLighting.set_flashlight(on)`.
 - The beam is stronger and carries further (energy 9, slower falloff, softer edge). Before, it barely lit a zombie 5 m away: centre-of-screen brightness was 0.11 off vs 0.13 on, and is now 0.13 vs 0.19.
+
+## 2026-12-20: Smooth fog (no more dots)
+
+- The fog looked dotty. Almost all of it was the film grain in `post_process.gdshader`. It was laid on a fixed 1600x900 grid, so at other resolutions each grain dot covered a clump of pixels, and it was strong (0.07) and strongest in the dark, which is most of the fog. Now the grain is per screen pixel, soft (two hashes averaged), faint (0.018), and only slightly stronger in the dark.
+- The volumetric fog also uses finer cells (96 instead of Godot's default 64) with its smoothing filter on (`FOG_GRID` in `world_lighting.gd`, HIGH quality only), set at runtime so `project.godot` is untouched.
+- Measured speckle in a fog region (mean difference of each pixel from its 5x5 neighbourhood, x1000): 10.75 before, 3.07 now at 1600x900, 2.79 at 2560x1440. GPU time is unchanged at about 3 ms.
