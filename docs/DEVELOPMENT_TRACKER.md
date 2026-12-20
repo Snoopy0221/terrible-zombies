@@ -228,3 +228,7 @@ All in `scripts/zombies/zombie_body.gd` (tunables at the top: `TRIP_*`, `LOOSE_A
 ## 2026-12-20: Blasts throw the whole zombie
 
 - A blast hit (the Meat Slinger's meatball, kind `BLAST`) used to push only the body part nearest the burst, which yanked that limb and dropped the zombie where it stood. Now `ZombieBody.blast()` throws every part at once, out and up from the burst (about 30 degrees), with the nearest part tumbling. It flies limp and has to get up from where it lands. Measured with a real meatball: 5.2 m from 0.4 m away, 3.3 m from 1.2 m, 2.1 m at the edge. Tunables appended to `Config`: `blast_launch_per_impulse`, `blast_launch_threshold`, `blast_spin_per_impulse`, `blast_launch_lift`. No weapon files changed; it works for any future `BLAST` weapon too.
+
+## 2026-12-20: Player health regen
+
+- Once the player has gone 8 s without taking damage, they heal 5 HP a second until full (`Config.player_regen_delay`, `Config.player_regen_per_sec`, appended to the Player section). Any damage restarts the wait. It lives in a new `scripts/combat/player_regen.gd` node instanced in `map.tscn`, which finds the player's `Health` by group, so the player script is unchanged. From one hit (66 HP) back to full takes 8 s + about 7 s.

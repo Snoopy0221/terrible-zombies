@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/damage_overlay.tscn" id="4_damage_overlay"]
 [ext_resource type="PackedScene" path="res://scenes/world_lighting.tscn" id="5_lighting"]
 [ext_resource type="Texture2D" path="res://resources/materials/grime_noise.tres" id="6_grime"]
+[ext_resource type="Script" path="res://scripts/combat/player_regen.gd" id="7_regen"]
 
 [sub_resource type="NavigationMesh" id="NavMesh_1"]
 agent_height = 1.8
@@ -284,3 +285,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, 0)
 [node name="AmmoHud" parent="." instance=ExtResource("3_ammo_hud")]
 
 [node name="DamageOverlay" parent="." instance=ExtResource("4_damage_overlay")]
+
+[node name="PlayerRegen" type="Node" parent="."]
+script = ExtResource("7_regen")

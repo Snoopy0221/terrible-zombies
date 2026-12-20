@@ -23,6 +23,10 @@ var weapon_switch_time := 0.35
 ## Zombie hits it takes to kill the player. Every zombie hit takes this share
 ## of max health (rounded up, so the last hit always kills).
 var player_hits_to_die := 3
+## Health regen: after this many seconds without taking damage, the player
+## heals player_regen_per_sec HP a second until full.
+var player_regen_delay := 8.0
+var player_regen_per_sec := 5.0
 
 # --- Zombie body model --------------------------------------------------
 ## Per-region HP as a fraction of the archetype's base HP.
