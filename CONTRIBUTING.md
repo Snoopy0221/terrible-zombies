@@ -1,6 +1,6 @@
 # Working on Terrible Zombies together
 
-Godot 4.8 (standard build, GDScript, Jolt physics). The design lives in [docs/DESIGN.md](docs/DESIGN.md), progress in [docs/DEVELOPMENT_TRACKER.md](docs/DEVELOPMENT_TRACKER.md), and known problems in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+Godot 4.8 (standard build, GDScript, Jolt physics). New to the project? Read [docs/HANDOFF.md](docs/HANDOFF.md) first. The design lives in [docs/DESIGN.md](docs/DESIGN.md), progress in [docs/DEVELOPMENT_TRACKER.md](docs/DEVELOPMENT_TRACKER.md), and known problems in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 
 ## First-time setup
 
