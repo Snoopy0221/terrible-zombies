@@ -160,6 +160,25 @@ const GUARD_REACH := 0.14      ## m in front of the wound the guarding hand cove
 const BRACE_REACH := 0.35      ## m ahead along the fall a bracing hand goes for the floor
 const DEATH_TWITCH_TIME := 2.2 ## s a head-shot body keeps spasming
 const DEATH_TWITCH_KICK := 0.9 ## m/s per spasm, fading out
+# Dazed: a head or neck hit that doesn't kill rings its bell for a moment.
+const DAZE_PER_ENERGY := 1.6   ## s of daze per unit hit energy
+const DAZE_MAX := 3.0          ## s
+const DAZE_DRIFT := 0.9        ## rad it reels off its line at worst
+const DAZE_SLOW := 0.45        ## share of speed it loses at worst
+const DAZE_WOBBLE := 0.45      ## how far the knees sag as it staggers
+const DAZE_NECK_SLACK := 0.75  ## share of neck strength lost at worst
+const DAZE_LOLL := 0.3         ## rad the head lolls side to side
+const LOOSE_ARM_TIME := 4.0    ## s a severed arm keeps clenching and twitching
+const LOOSE_ARM_RATE := 5.0    ## rad/s of the clench cycle
+const LOOSE_ARM_TONE := 0.6    ## muscle tone of the clench at first, fading to 0
+const LOOSE_ARM_KICK := 0.6    ## m/s of the odd jerk it gives
+# Tripping: a swinging foot that catches a body on the floor (a corpse, a
+# crawler, a severed arm) snags there and the zombie lurches over it.
+const TRIP_PROBE := 0.09       ## m radius checked around a swinging foot
+const TRIP_LURCH := 1.1        ## m/s the trunk is thrown on along the walk
+const TRIP_COOLDOWN := 1.2     ## s before it can trip again
+const TRIP_FALL_FROM := 0.8    ## m/s: slower than this it only stumbles
+const TRIP_FALL_PER_MPS := 0.45 ## chance to go down per m/s above that (wounded legs add more)
 const WOUND_HUNCH := 0.08      ## extra stoop per unit of wound energy to the trunk
 const MAX_WOUND_HUNCH := 0.45
 # Getting up: hands and knees, then kneeling, then standing (seconds each).
@@ -256,6 +275,10 @@ var _foot_goal := {}             ## side -> where the gait wants that foot this 
 var _wound_hunch := 0.0          ## extra stoop from trunk wounds
 var _clutch := {}                ## {side, part, local, t}: a hand held to a wound
 var _death_twitch := 0.0         ## s of spasms left after a head kill
+var _trip_cd := 0.0              ## s until it can trip again
+var _daze := 0.0                 ## s left dazed after a head hit
+var _loose_arm := {}             ## side -> s left of a severed arm's twitching
+var _own_rids: Array[RID] = []   ## its own bodies, left out of the trip probe
 var _head_hit := false           ## the last hit was to the head or neck
 var _getup_t := -1.0             ## seconds since it started getting up, -1 = not getting up
 var _getup_stage := 0            ## 0 to hands and knees, 1 kneeling up, 2 standing
@@ -426,6 +449,9 @@ func _physics_process(delta: float) -> void:
 	for side: String in _leg_trauma:
 		_leg_trauma[side] = maxf(0.0, float(_leg_trauma[side]) - LEG_TRAUMA_FADE * delta)
 	_struggle_t = maxf(0.0, _struggle_t - delta)
+	_trip_cd = maxf(0.0, _trip_cd - delta)
+	_tick_loose_arms(delta)
+	_daze = maxf(0.0, _daze - delta)
 	_pain = move_toward(_pain, 0.0, PAIN_DECAY * delta)
 	if not _clutch.is_empty():
 		_clutch.t = float(_clutch.t) - delta
@@ -459,7 +485,15 @@ func _physics_process(delta: float) -> void:
 		_tick_getup(tone)
 	elif active:
 		var slow := 0.75 if not _clutch.is_empty() else 1.0
-		var want := travel_dir * walk_speed * slow * (1.0 - 0.6 * _sag)
+		var dazed := _daze_share()
+		var heading_off := sin(_time * 1.3) * DAZE_DRIFT * dazed   # reels off its line
+		var want := travel_dir.rotated(Vector3.UP, heading_off) * walk_speed * slow \
+				* (1.0 - 0.6 * _sag) * (1.0 - DAZE_SLOW * dazed)
+		if dazed > 0.0:
+			# The knees go now and then: a sag on alternate sides as it staggers.
+			var wob := sin(_time * 2.6)
+			var side := "l" if wob > 0.0 else "r"
+			_leg_buckle[side] = maxf(float(_leg_buckle[side]), absf(wob) * DAZE_WOBBLE * dazed)
 		desired_vel = desired_vel.move_toward(want, MOVE_ACCEL * delta)
 		state = State.WALK if desired_vel.length() > 0.15 else State.STAND
 		_drive_root(delta, tone)
@@ -559,6 +593,12 @@ func _drive_muscles(tone: float) -> void:
 			"arm":
 				if severed.has(nm):
 					t = 0.0
+					if float(_loose_arm.get(side, 0.0)) > 0.0:
+						# Cut off, the nerves still fire: the elbow and wrist clench and let go.
+						var left := float(_loose_arm[side]) / LOOSE_ARM_TIME
+						var clench := 0.5 + 0.5 * sin(_time * LOOSE_ARM_RATE + (0.0 if side == "l" else 1.7))
+						t = LOOSE_ARM_TONE * left
+						target = Vector3(-clench * (1.4 if nm.begins_with("forearm") else 0.7), 0.0, 0.0)
 				elif broken_arms.has(side):
 					t *= BROKEN_TONE
 				elif _crawling:
@@ -601,6 +641,11 @@ func _drive_muscles(tone: float) -> void:
 					t *= 1.0 - (1.0 - HIT_SLACK) * trunk_slack
 				if _crawling and (nm == "neck" or nm == "head"):
 					target = Vector3(-CRAWL_HEAD_UP * (0.6 if nm == "neck" else 0.4), 0.0, 0.0)
+		if _daze > 0.0 and (nm == "neck" or nm == "head"):
+			# Rung bell: the neck goes weak and the head lolls side to side.
+			var d := _daze_share()
+			t *= 1.0 - DAZE_NECK_SLACK * d
+			target.z += sin(_time * 1.9) * DAZE_LOLL * d
 		_spring(joints[nm], MUSCLES[nm], t, target)
 
 
@@ -837,6 +882,12 @@ func _drive_gait(delta: float, cons: float, be: float) -> void:
 		var landing := hip + dir * step_len * power
 		landing.y = ground_y
 		var swinging := local_ph < 0.5 and (speed > 0.05 or be > CATCH_LINE)
+		if swinging and _trip_cd <= 0.0 and (Engine.get_physics_frames() + get_instance_id()) % 2 == 0:
+			var snag = _snagged_on(side)
+			if snag != null:
+				_trip(side, snag, speed, dir)
+				_was_swinging[side] = false
+				continue
 		if swinging:
 			var t := local_ph / 0.5
 			var base: Vector3 = _plant[leg]
@@ -857,6 +908,78 @@ func _drive_gait(delta: float, cons: float, be: float) -> void:
 			_foot_goal[side] = tgt
 			_drive_foot(leg, tgt, cons)
 		_was_swinging[side] = swinging
+
+
+## How dazed it is, 0..1: full for most of it, easing off over the last second.
+func _daze_share() -> float:
+	return clampf(_daze, 0.0, 1.0)
+
+
+## A cut-off arm jerks now and then while it clenches, less and less.
+func _tick_loose_arms(delta: float) -> void:
+	for side: String in _loose_arm.keys():
+		var left := float(_loose_arm[side]) - delta
+		var hand: RigidBody3D = bodies["hand_" + side]
+		if left <= 0.0 or not is_instance_valid(hand):
+			_loose_arm.erase(side)
+			continue
+		_loose_arm[side] = left
+		if randf() < delta * 2.5:
+			var nm: String = ["arm_", "forearm_", "hand_"][randi() % 3] + side
+			var b: RigidBody3D = bodies[nm]
+			if is_instance_valid(b):
+				b.apply_central_impulse(Vector3(randf_range(-1, 1), randf_range(0.2, 1.0), randf_range(-1, 1)).normalized()
+						* b.mass * LOOSE_ARM_KICK * (left / LOOSE_ARM_TIME))
+
+
+## A body on the floor (a downed or dead zombie's part, or a severed limb)
+## touching this swinging foot, or null.
+func _snagged_on(side: String):
+	var foot: RigidBody3D = bodies["foot_" + side]
+	if _own_rids.is_empty():
+		for nm in bodies:
+			_own_rids.append((bodies[nm] as RigidBody3D).get_rid())
+	var q := PhysicsShapeQueryParameters3D.new()
+	var ball := SphereShape3D.new()
+	ball.radius = TRIP_PROBE
+	q.shape = ball
+	q.transform = Transform3D(Basis.IDENTITY, foot.global_position)
+	q.collision_mask = Combat.LAYER_RAGDOLL
+	q.exclude = _own_rids
+	for hit in get_world_3d().direct_space_state.intersect_shape(q, 4):
+		var other := hit.collider as RigidBody3D
+		if other == null:
+			continue
+		var z = other.get_meta("zombie", null)
+		if z == null or not is_instance_valid(z):
+			return other   # a severed limb or a body part with no owner left
+		var ob = z.get("body")
+		if ob != null and not ob.is_standing():
+			return other   # someone lying on the floor
+	return null
+
+
+## Caught a foot on a body: that foot stops where it is and the leg buckles, the
+## trunk carries on and it has to catch itself with the other leg. Moving fast,
+## or on legs already hurt, it goes down over the body instead.
+func _trip(side: String, snag: RigidBody3D, speed: float, dir: Vector3) -> void:
+	_trip_cd = TRIP_COOLDOWN
+	var foot: Node3D = bodies["foot_" + side]
+	_plant["leg_" + side] = Vector3(foot.global_position.x, foot.global_position.y, foot.global_position.z)
+	_phase = 0.5 if side == "l" else 0.0   # that foot is planted now; the other one swings
+	_leg_buckle[side] = minf(1.0, float(_leg_buckle[side]) + 0.6)
+	_buckle_hold = BUCKLE_HOLD
+	var torso: RigidBody3D = bodies["torso"]
+	var flat := Vector3(dir.x, 0.0, dir.z).normalized()
+	torso.apply_central_impulse(flat * torso.mass * TRIP_LURCH)
+	_root += flat * 0.25
+	var light := snag.get_meta("zombie", null) == null   # a loose arm: less to fall over
+	var chance := maxf(0.0, speed - TRIP_FALL_FROM) * TRIP_FALL_PER_MPS \
+			+ (float(_leg_trauma.l) + float(_leg_trauma.r)) * 0.3
+	if light:
+		chance *= 0.4
+	if randf() < chance:
+		_drop_to_knees()   # goes over it: down onto hands and knees, then gets up
 
 
 ## Both legs broken: face down, hands take turns reaching ahead, planting and
@@ -1251,6 +1374,8 @@ func _jolt(part: RigidBody3D, point: Vector3, dir: Vector3, energy: float, chain
 func _seed_reactions(nm: String, hit: Hit, energy: float) -> void:
 	_pain = minf(maxf(_pain, 0.0) + _kind_pain(_wound_kind(hit.kind)) * clampf(energy, 0.3, 2.0) * PAIN_PER_HIT, 1.5)
 	_head_hit = nm == "head" or nm == "neck"
+	if _head_hit:
+		_daze = minf(DAZE_MAX, _daze + DAZE_PER_ENERGY * energy)
 	var flat := Vector3(hit.direction.x, 0.0, hit.direction.z)
 	if flat.length() > 0.01:
 		_reel += flat.normalized() * REEL_FORCE * clampf(energy, 0.2, 3.0) * (1.4 if _head_hit else 1.0)
@@ -1468,6 +1593,7 @@ func sever_arm(hit_region: int) -> Array:
 			var at := (bodies[top] as Node3D).global_position
 			gore.spray(at, (at - stump_part.global_position).normalized() + Vector3.UP * 0.3, 30, 1.5, 4.5, 0.5)
 	_update_mass()
+	_loose_arm[top.right(1)] = LOOSE_ARM_TIME
 	limb_severed.emit(top, (bodies[top] as Node3D).global_position)
 	return parts
 

@@ -190,3 +190,11 @@ Next (rest of P4):
 
 - New `DamageOverlay` (`scenes/ui/damage_overlay.tscn`, `scripts/ui/damage_overlay.gd`, `scripts/ui/damage_overlay.gdshader`), instanced in the map. When a zombie hits the player, a cloudy dark-red stain floods in from the screen edges, blurring and draining the colour under it, then fades over about a second. Bigger hits cover more of the screen. Below half health a fainter stain stays at the edges and throbs like a heartbeat.
 - It listens to `Events.hit_applied` and `Events.player_health_changed`, so the player script is unchanged. Strength, fade speed and the low-health threshold are exports on the overlay script; colour, blotch size and blur are shader uniforms.
+
+## 2026-12-20: Zombies trip over bodies, severed arms clench, head hits daze
+
+All in `scripts/zombies/zombie_body.gd` (tunables at the top: `TRIP_*`, `LOOSE_ARM_*`, `DAZE_*`); nothing outside the zombie lane.
+- **Tripping:** a walking zombie whose swinging foot catches a body on the floor (a corpse, a crawler, a downed zombie, a severed arm) snags it there: that leg buckles, the trunk lurches on and it catches itself with the other leg. At a walk it stumbles and keeps going; running (or on hurt legs) it usually goes down over the body and gets up through hands and knees. Corpses and crawlers in a doorway now slow the horde behind them. One small sphere query per swinging foot, every other physics frame.
+- **Severed arms clench:** an arm that comes off keeps clenching at the elbow and wrist and jerks now and then, fading out over 4 seconds.
+- **Head-shot daze:** a head or neck hit that doesn't kill rings its bell for up to 3 seconds: the neck goes weak and the head lolls, it reels off its line, slows, and its knees sag on alternate sides as it staggers. Pistol head shots usually kill outright early on; this shows in later rounds as head health grows, and with weaker hits.
+- New check: the cut-off arm keeps clenching. All checks pass; 24 zombies about 4.2 ms per physics frame.
