@@ -1,3 +1,11 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+
+# Exports and OS junk
+/build/
+/export/
+*.tmp
+.DS_Store
+Thumbs.db
+desktop.ini
