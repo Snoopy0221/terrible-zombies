@@ -9,6 +9,8 @@
 [ext_resource type="Texture2D" path="res://resources/materials/grime_noise.tres" id="6_grime"]
 [ext_resource type="Texture2D" path="res://resources/materials/wet_roughness.tres" id="7_wet"]
 [ext_resource type="Script" path="res://scripts/combat/player_regen.gd" id="7_regen"]
+[ext_resource type="Script" path="res://scripts/combat/points.gd" id="8_points"]
+[ext_resource type="PackedScene" path="res://scenes/ui/points_hud.tscn" id="9_points_hud"]
 
 [sub_resource type="NavigationMesh" id="NavMesh_1"]
 cell_size = 0.1
@@ -293,3 +295,8 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, 0)
 
 [node name="PlayerRegen" type="Node" parent="."]
 script = ExtResource("7_regen")
+
+[node name="Points" type="Node" parent="."]
+script = ExtResource("8_points")
+
+[node name="PointsHud" parent="." instance=ExtResource("9_points_hud")]

@@ -52,6 +52,57 @@ func fire_ray(attacker: Node3D, origin: Vector3, forward: Vector3, weapon: Weapo
 	Events.noise_emitted.emit(origin, weapon.noise_radius, attacker)
 
 
+
+## Energy wave (WeaponDef.wave_range > 0): every zombie, damageable thing and
+## loose prop with a part inside a column wave_radius around the aim line, up to
+## wave_range ahead, is hit once with a BLAST (launched if strong enough), the
+## impulse fading with distance. Walls block it.
+func energy_wave(attacker: Node3D, origin: Vector3, forward: Vector3, weapon: WeaponDef,
+		exclude: Array[RID] = []) -> void:
+	if weapon.wave_range <= 0.0:
+		return
+	var space := attacker.get_world_3d().direct_space_state
+	var fwd := forward.normalized()
+	var sphere := SphereShape3D.new()
+	sphere.radius = weapon.wave_range * 0.5 + weapon.wave_radius
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = sphere
+	query.transform = Transform3D(Basis.IDENTITY, origin + fwd * weapon.wave_range * 0.5)
+	query.collision_mask = LAYER_HITBOX | LAYER_RAGDOLL | LAYER_PROPS
+	query.collide_with_areas = true
+	query.exclude = exclude
+	var targets := {}   # target -> [along, point, region]; the part nearest the line wins
+	var props: Array[RigidBody3D] = []
+	for result in space.intersect_shape(query, 256):
+		var node := result.collider as Node3D
+		if node == null:
+			continue
+		var rel := node.global_position - origin
+		var along := rel.dot(fwd)
+		var off := (rel - fwd * along).length()
+		if along < 0.0 or along > weapon.wave_range or off > weapon.wave_radius:
+			continue
+		var resolved := resolve(node)
+		var target: Node = resolved[0]
+		if target != null:
+			if not targets.has(target) or off < float(targets[target][3]):
+				targets[target] = [along, node.global_position, resolved[1], off]
+		elif node is RigidBody3D and not props.has(node):
+			props.append(node as RigidBody3D)
+	for target in targets:
+		if not is_instance_valid(target):
+			continue
+		var e: Array = targets[target]
+		var point: Vector3 = e[1]
+		if not _clear_line(space, origin, point, exclude):
+			continue
+		var k := lerpf(1.0, weapon.wave_edge_fraction, float(e[0]) / weapon.wave_range)
+		apply_hit(target, Hit.new(attacker, Hit.Kind.BLAST, weapon.wave_damage * k,
+				weapon.wave_impulse * k, point, fwd, e[2]))
+	for body in props:
+		if is_instance_valid(body) and _clear_line(space, origin, body.global_position, exclude):
+			body.apply_central_impulse(fwd * weapon.wave_impulse)
+
 ## Melee swing: a sphere in front of the attacker, picking the region closest
 ## to the aim line, with a wall check so you can't hit through walls.
 func melee(attacker: Node3D, origin: Vector3, forward: Vector3, weapon: WeaponDef,

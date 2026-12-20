@@ -4,7 +4,7 @@ extends SceneTree
 ## continuous fire and both reloads. Needs a window (the player only fires
 ## with the mouse captured), so run it without --headless:
 ##   godot --path . --script res://scripts/dev/weapons_check.gd -- [screenshot_dir] [ak]
-## Add "ak" after the folder to test only the AK-74u.
+## Add "ak" or "susie" after the folder to test only that gun.
 ## With a screenshot folder it also saves PNGs of each gun at key moments.
 ## Exits with code 1 if a check fails.
 
@@ -55,6 +55,10 @@ func _run() -> void:
 	_check(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "mouse captured (needed to fire)")
 	if _only == "ak":
 		await _test_ak()
+		_finish()
+		return
+	if _only == "susie":
+		await _test_susie()
 		_finish()
 		return
 
@@ -508,3 +512,115 @@ func _test_ak() -> void:
 	await _seconds(1.0)
 	_check(_player.ammo_in_magazine == 20, "AK-74u empty reload refilled to 20 (got %d)" % _player.ammo_in_magazine)
 
+
+
+## One zombie `along` metres ahead of the player and `side` metres to the right.
+func _spawn_at(along: float, side: float) -> Node3D:
+	var cam: Camera3D = _player.camera
+	var fwd := -cam.global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var right := fwd.cross(Vector3.UP).normalized()
+	var z: Node3D = _rounds.spawn_extra()
+	if z != null:
+		z.global_position = _player.global_position + fwd * along + right * side
+		z.look_at(_player.global_position, Vector3.UP, true)
+	return z
+
+
+func _pelvis(zombie: Node3D) -> Vector3:
+	var parts: Dictionary = zombie.get("body").get("bodies")
+	return (parts["pelvis"] as Node3D).global_position
+
+
+func _test_susie() -> void:
+	# --- Susie (gun 6) ---------------------------------------------------
+	await _key(KEY_6)
+	await _seconds(_config.weapon_switch_time + 0.2)
+	var facing: float = _player.rotation.y
+	_check(_player.primary_weapon.display_name == "Susie", "6 selects the Susie")
+	_check(_player.ammo_in_magazine == 6, "Susie has 6 shells (got %d)" % _player.ammo_in_magazine)
+	await _shot("31_susie_hip")
+	Input.action_press("aim")
+	await _seconds(0.4)
+	await _shot("32_susie_aimed")
+	Input.action_release("aim")
+	await _seconds(0.3)
+
+	# one shot at round 1, how many at round 10 (5 m, at the chest)
+	var kills: Array[String] = []
+	for r in [1, 10]:
+		_rounds.round_number = r
+		var z := _spawn_at(5.0, 0.0)
+		await _frames(10)
+		_player.cancel_reload()
+		_player.ammo_in_magazine = 6
+		var shots := 0
+		while z.is_alive() and shots < 6:
+			_aim_at(_chest(z))
+			await _frames(2)
+			await _press("fire")
+			shots += 1
+			if OS.get_environment("SUSIE_DEBUG") != "":
+				await _frames(2)
+				print("    r%d shot %d dist %.1f state %d hits %s" % [r, shots, _pelvis(z).distance_to(_player.global_position), int(z.get("state")), str(_hit_log)])
+				_hit_log.clear()
+			await _seconds(1.0 / 1.483 + 0.05)
+		kills.append("r%d: %d shots" % [r, shots])
+		if r == 1:
+			_check(not z.is_alive() and shots == 1, "Susie kills a round 1 zombie in one shot at 5 m (%d)" % shots)
+		_player.head.rotation.x = 0.0
+		await _seconds(0.3)
+		_free_all([z] as Array[Node3D])
+	_rounds.round_number = 0
+	print("  info  Susie shots to kill at 5 m: %s" % ", ".join(kills))
+
+	# the wave throws everything in line, out to its range, and nothing beside it
+	_player.rotation.y = facing   # the kill test turned to follow the thrown zombie
+	_player.head.rotation.x = 0.0
+	await _frames(2)
+	_rounds.round_number = 30   # tough zombies, so the pellets don't kill the first one
+	var line: Array[Node3D] = [_spawn_at(4.0, 0.0), _spawn_at(8.0, 0.3), _spawn_at(11.0, -0.3)]
+	var beside := _spawn_at(6.0, 3.0)
+	var beyond := _spawn_at(15.0, 0.0)
+	await _frames(20)
+	_player.cancel_reload()
+	_player.ammo_in_magazine = 6
+	_player.head.rotation.x = 0.0
+	var all: Array[Node3D] = line + ([beside, beyond] as Array[Node3D])
+	var before: Array[Vector3] = []
+	for z in all:
+		before.append(_pelvis(z))
+	await _press("fire")
+	await _seconds(0.08)
+	await _shot("33_susie_wave")
+	await _seconds(0.12)
+	await _shot("34_susie_pump")
+	await _seconds(0.6)
+	var moved: Array[String] = []
+	for i in all.size():
+		moved.append("%.1f" % _pelvis(all[i]).distance_to(before[i]))
+	print("  info  Susie wave moved the zombies at 4, 8, 11 m, beside, at 15 m by: %s m" % ", ".join(moved))
+	for i in 3:
+		_check(_pelvis(all[i]).distance_to(before[i]) > 1.0, "Susie wave threw the zombie %d in line" % i)
+	_check(_pelvis(beside).distance_to(before[3]) < 0.3, "Susie wave left the zombie 3 m to the side alone")
+	_check(_pelvis(beyond).distance_to(before[4]) < 0.3, "Susie wave stops before 15 m")
+	_rounds.round_number = 0
+	_free_all(all)
+
+	# one shell at a time; a shot interrupts the reload
+	_player.ammo_in_magazine = 0
+	await _key(KEY_R)
+	await _seconds(0.6)
+	_check(_player.ammo_in_magazine == 1, "Susie loads one shell at a time (%d after 0.6 s)" % _player.ammo_in_magazine)
+	await _seconds(0.15)
+	await _shot("35_susie_reload_shell")
+	await _seconds(0.5)
+	var loaded: int = _player.ammo_in_magazine
+	await _press("fire")
+	await _frames(3)
+	_check(_player.ammo_in_magazine == loaded - 1 and not _player.is_reloading(), "Susie fire interrupts the reload (%d -> %d)" % [loaded, _player.ammo_in_magazine])
+	await _seconds(0.8)
+	await _key(KEY_R)
+	await _seconds(6 * 0.467 + 0.5)
+	_check(_player.ammo_in_magazine == 6 and not _player.is_reloading(), "Susie reload fills all 6 shells (got %d)" % _player.ammo_in_magazine)

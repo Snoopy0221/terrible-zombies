@@ -109,3 +109,10 @@ var ai_far_tick := 0.6
 var noise_gunshot_radius := 30.0
 var noise_melee_radius := 4.0
 var noise_explosion_radius := 50.0
+
+# --- Points (Black Ops 3 style) -----------------------------------------
+var points_start := 500
+var points_per_hit := 10            ## any hit that doesn't kill a living zombie
+var points_kill := 50               ## body kill (guns, blasts)
+var points_headshot_kill := 100     ## killing hit to the head
+var points_melee_kill := 130        ## killing hit with the knife or another melee weapon
