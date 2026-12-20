@@ -15,6 +15,9 @@ var grab_max_mass := 40.0          # kg; heavier props can't be picked up
 var throw_max_speed := 14.0        # m/s at full charge
 ## Aiming down the sights: walk speed multiplier (no sprinting while aimed).
 var ads_move_multiplier := 0.6
+## Ammo: refill the gun (magazine and reserve) at the start of every round.
+## Stands in for ammo pickups and the shop until P6; set false to make ammo scarce.
+var refill_ammo_each_round := true
 
 # --- Zombie body model --------------------------------------------------
 ## Per-region HP as a fraction of the archetype's base HP.

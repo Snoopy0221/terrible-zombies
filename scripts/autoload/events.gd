@@ -11,6 +11,8 @@ signal limb_lost(zombie: Node, region: Hit.Region)
 # Player
 signal player_health_changed(current: float, maximum: float)
 signal player_stamina_changed(current: float, maximum: float)
+## Gun ammo changed (shot, reload started/finished, refill).
+signal ammo_changed(in_magazine: int, reserve: int, reloading: bool)
 signal player_died
 
 # Rounds

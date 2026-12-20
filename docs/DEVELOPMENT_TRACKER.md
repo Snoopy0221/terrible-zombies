@@ -56,3 +56,13 @@ Next (rest of P4):
 - **The bat moved to V only**, since right click is now aim (new `aim` input action).
 - Hip fire now has a little spread: the pistol has 1° of spread from the hip and 0.2° aimed (`spread_degrees`, `ads_spread_multiplier`), so aiming pays off at range. `WeaponDef` gained `ads_fov`, `ads_time` and `ads_spread_multiplier`, and `Combat.fire_ray()` takes a spread scale.
 - Verified in Godot: with the aim pose held, the front dot projects exactly to screen centre and the rear dots sit evenly either side.
+
+## 2026-12-20: Ammo and reload
+
+- The pistol holds 8 rounds per magazine and carries 32 spare: 5 magazines in all (`magazine_size`, `reserve_ammo` in `pistol.tres`).
+- R reloads in 1.4 s (`reload_time`). The magazine is topped up from the spare rounds, so rounds left in it aren't lost. Firing the last round or pulling the trigger on empty reloads automatically. You can't aim while reloading, and a bat swing cancels the reload.
+- Viewmodel: the gun tilts in and down, the magazine drops out and a new one goes in, and on the last round the slide locks back until the reload releases it.
+- Ammo HUD (`scenes/ui/ammo_hud.tscn`, in the map), bottom-right: rounds in the magazine (orange at 2 or fewer, red at 0), spare rounds, and "Reloading...", "Press R to reload" or "No ammo: use the bat (V)".
+- New `reload` input (R) and `Events.ammo_changed(in_magazine, reserve, reloading)`.
+- Ammo refills to full at the start of every round (`Config.refill_ammo_each_round`), standing in for pickups and the shop until P6. Set it to false to make ammo scarce.
+- Verified in Godot: firing 8 shots emptied the magazine and auto-reloaded to 8 / 24 in 1.40 s; cancel, partial reserve (3 + 2 → 5 / 0), no-ammo and round refill all behaved.

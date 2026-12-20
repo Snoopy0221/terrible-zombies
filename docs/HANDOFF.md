@@ -17,7 +17,7 @@ Engine: **Godot 4.8** (standard build, GDScript, Jolt physics). Everything is gr
 |---|---|
 | P0 Graybox map and player | ✅ Done |
 | P1 First zombie (region HP, knockdowns, ragdolls, get-up) | ✅ Done |
-| P2 Weapons (ammo, reload, shotgun) | Partly done: pistol and bat work; no ammo yet |
+| P2 Weapons (ammo, reload, shotgun) | Mostly done: pistol with aim, ammo and reload, plus the bat; no shotgun yet |
 | P3 Physics verbs (shove, grab, throw, crush) | Not started; tunables exist in `Config` |
 | P4 Rounds | 🟡 Rounds and difficulty curves done; pooling, AI LOD, separation and noise still to do |
 | P5–P8 | Not started (barricades, HUD and shop, more zombie types, co-op) |
@@ -39,6 +39,7 @@ Day-by-day progress is in [DEVELOPMENT_TRACKER.md](DEVELOPMENT_TRACKER.md), and 
 | Space | Jump |
 | Left click | Pistol |
 | Right click (hold) | Aim down the sights: zoom in, tighter shots, slower walk, no sprint |
+| R | Reload (8-round magazine, 32 spare: 5 magazines in all) |
 | V | Bat (one swing knocks a zombie down) |
 | Esc | Free the mouse (click the window to capture it again) |
 
@@ -94,7 +95,7 @@ Day-by-day progress is in [DEVELOPMENT_TRACKER.md](DEVELOPMENT_TRACKER.md), and 
 These can be worked on side by side without touching the same files much:
 
 1. **Zombie pooling.** Instance up to `Config.max_active_zombies` zombies at load and reuse them, instead of `queue_free()` and a new instance per spawn. Files: `round_manager.gd`, `zombie.gd`.
-2. **Ammo and reload, and a shotgun (finishes P2).** Files: `player.gd`, `weapon_def.gd`, `resources/weapons/`.
+2. **A shotgun (finishes P2).** Ammo, reload and aiming already work for the pistol; a shotgun is a new WeaponDef (pellets > 1, spread) plus a viewmodel. Files: `player.gd`, `resources/weapons/`, `scenes/player.tscn`.
 3. **Physics verbs (P3):** shove, grab and throw props, crush damage. The tunables are already in `Config`. Files: `player.gd`, new `scripts/props/`.
 4. **Bake the navmesh in the editor.** Select `NavigationRegion3D` in `map.tscn` and click Bake NavigationMesh, which removes the startup warning. This touches `map.tscn`, so coordinate.
 5. **Points and a shop (P6),** so weapons can keep up with the health curve.
