@@ -357,6 +357,9 @@ func _request_world() -> void:
 	for z: Node in _zombie_ids:
 		if is_instance_valid(z):
 			_zombie_spawn.rpc_id(to, _zombie_ids[z], _look_path(z))
+	var box := _mystery_box()
+	if box and box.spot_index() >= 0:
+		_box_spot.rpc_id(to, box.spot_index())
 	if RoundManager.round_number > 0:
 		_round_started.rpc_id(to, RoundManager.round_number, RoundManager.remaining)
 		_round_progress.rpc_id(to, RoundManager.remaining, RoundManager.alive_count())
@@ -595,3 +598,45 @@ func _update_label(delta: float) -> void:
 	elif is_client():
 		line += "  ·  %d zombies" % _zombie_puppets.size()
 	_label.text = line
+
+
+# --- Mystery box (the host decides where it is and when it moves) -----------------
+
+func _mystery_box() -> Node:
+	return get_tree().get_first_node_in_group("mystery_box")
+
+
+## Host: everyone puts the box on spot `index`.
+func send_box_spot(index: int) -> void:
+	if is_host():
+		_box_spot.rpc(index)
+
+
+@rpc("authority", "reliable")
+func _box_spot(index: int) -> void:
+	var box := _mystery_box()
+	if box:
+		box.set_spot(index)
+
+
+## Guest: a spin started here; ask the host to roll it.
+func request_box_roll() -> void:
+	_box_roll.rpc_id(1)
+
+
+@rpc("any_peer", "reliable")
+func _box_roll() -> void:
+	if not is_host():
+		return
+	var box := _mystery_box()
+	if box == null:
+		return
+	var r: Array = box.roll()
+	_box_roll_result.rpc_id(multiplayer.get_remote_sender_id(), r[0], r[1])
+
+
+@rpc("authority", "reliable")
+func _box_roll_result(ball: bool, to: int) -> void:
+	var box := _mystery_box()
+	if box:
+		box.take_roll(ball, to)

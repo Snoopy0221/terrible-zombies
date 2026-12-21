@@ -299,8 +299,7 @@ func _main_floor() -> void:
 		_cyl("RouletteFelt", t[0], t[1], 0.9, 1.5, 0.03, felt, 1.6, 0.9)
 		_cyl("RouletteWheel", t[0] - 1.6, t[1], 0.9, 0.6, 0.15, wheel)
 	_box("CashierCage", 7, 15, 0, 11.5, 19.5, 2.6, _mat("Cage", Color(0.75, 0.65, 0.3), 0.4))
-	# The mystery box (roulette table that deals guns), facing into the room.
-	_prop("mystery_box", "MysteryBox", -9.0, 17.2, 0.0, PI)
+	_mystery_box()
 
 
 func _slot_hall() -> void:
@@ -586,3 +585,34 @@ func _prop(scene: String, name: String, x: float, y: float, z: float, yaw: float
 	n.rotation.y = yaw
 	_add(_props, n)
 	return n
+
+
+## Spots the mystery box can sit at (blockout x, y, z; the way its front faces).
+## It starts each game on a random one and moves between them (mystery_box.gd).
+const BOX_SPOTS := [
+	["MainFloor", -9.0, 19.1, 0.0, Vector2(0, -1)],
+	["Pit", 29.2, 12.5, 0.0, Vector2(-1, 0)],
+	["Buffet", -8.8, -1.6, 0.0, Vector2(-1, 0)],
+	["Security", 25.0, -13.2, 0.0, Vector2(0, 1)],
+	["Lounge", 9.2, 24.0, LOUNGE_Z, Vector2(-1, 0)],
+]
+
+
+## The mystery box and its spots. The box is outside the navmesh region (it
+## moves, so it mustn't be baked in): zombies just bump around it.
+func _mystery_box() -> void:
+	var spots := Node3D.new()
+	spots.name = "MysteryBoxSpots"
+	_add(_root, spots)
+	for s in BOX_SPOTS:
+		var m := Marker3D.new()
+		m.name = s[0]
+		m.position = _p(s[1], s[2], s[3])
+		var d: Vector2 = s[4]
+		m.rotation.y = atan2(d.x, -d.y)
+		m.add_to_group("mystery_box_spot", true)
+		_add(spots, m)
+	var box: Node3D = (load("res://scenes/props/mystery_box.tscn") as PackedScene).instantiate()
+	box.name = "MysteryBox"
+	box.transform = (spots.get_child(0) as Node3D).transform
+	_add(_root, box)

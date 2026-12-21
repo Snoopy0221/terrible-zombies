@@ -451,6 +451,23 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
   - Outside: the sign on the building's north wall.
 - **Checks:** chase test still 10/10 in both rooms; `zombie_ragdoll_check` and `crawl_snag_check` pass; the windowed frame with 24 zombies is about 8.7 ms.
 
+## 2026-12-20: Zombie windows, climb-in, F8 marks, partner props in the casino
+- Four Zombies-style windows in the garage walls (east, west, two south), placed
+  from spots marked in game with F8. Each has a frame, a knee-high sill, a ledge
+  outside, and an invisible pane on a new collision layer (64) that only the
+  player collides with (player mask 37 -> 101). Zombies and bullets pass.
+- All zombie spawns are now the window ledges (`ZombieSpawns/Window1..4`, with
+  `window_inside` / `window_sill` meta). RoundManager calls `Zombie.climb_in()`;
+  the zombie waits, puts its hands on the sill, hauls over on its belly, swings
+  its legs through and drops inside (new `CLIMB` state). A hit mid-climb ends it.
+  `spawn_extra()` (dev keys, tests) skips the climb.
+- Dev key F8: saves position and facing to `dev_marks.txt` (git-ignored) and
+  drops a numbered arrow; the overlay shows your position and facing.
+- Partner props moved into the casino builder: the mystery box on the main floor,
+  108 slot machines in the slot hall, blackjack tables with stools in the pit,
+  bar stools in the lounge, the neon sign; floors and walls use the PBR materials.
+- `weapons_check.gd`: `_aim_at` turns to the target too (recoil could leave it
+  off to the side, missing the MPL headshot).
 ## Co-op multiplayer prototype (branch `multiplayer-prototype`)
 - **Start it:** `godot --path . -- --host` to host, `godot --path . -- --join=<IP>` to join (UDP port 24680). With neither flag the game is single-player as before.
 - **`Net` autoload** (`scripts/net/net.gd`), ENet, up to 4 players. The host runs rounds, zombie AI and ragdolls, and every hit.
@@ -470,20 +487,52 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - **SETTINGS:** mouse sensitivity, field of view and master volume, saved with the best round and the last IP in `user://settings.cfg` by the new `GameSettings` autoload. `player.gd` reads sensitivity and FOV in `_ready` (two lines).
 - **Map check:** name the map now that it isn't the main scene: `--headless --path . res://scenes/casino.tscn --quit-after 600` (PLAY loads the casino map).
 
-## 2026-12-20: Zombie windows, climb-in, F8 marks, partner props in the casino
-- Four Zombies-style windows in the garage walls (east, west, two south), placed
-  from spots marked in game with F8. Each has a frame, a knee-high sill, a ledge
-  outside, and an invisible pane on a new collision layer (64) that only the
-  player collides with (player mask 37 -> 101). Zombies and bullets pass.
-- All zombie spawns are now the window ledges (`ZombieSpawns/Window1..4`, with
-  `window_inside` / `window_sill` meta). RoundManager calls `Zombie.climb_in()`;
-  the zombie waits, puts its hands on the sill, hauls over on its belly, swings
-  its legs through and drops inside (new `CLIMB` state). A hit mid-climb ends it.
-  `spawn_extra()` (dev keys, tests) skips the climb.
-- Dev key F8: saves position and facing to `dev_marks.txt` (git-ignored) and
-  drops a numbered arrow; the overlay shows your position and facing.
-- Partner props moved into the casino builder: the mystery box on the main floor,
-  108 slot machines in the slot hall, blackjack tables with stools in the pit,
-  bar stools in the lounge, the neon sign; floors and walls use the PBR materials.
-- `weapons_check.gd`: `_aim_at` turns to the target too (recoil could leave it
-  off to the side, missing the MPL headshot).
+## 2026-12-20: Partner's main menu and co-op merged; the mystery box moves
+- Merged `multiplayer-prototype` (main menu as the first screen, co-op host/join).
+  `main_menu.gd` GAME_SCENE now loads `casino.tscn` instead of the old map.
+- Mystery box: starts each game on a random spot (`MysteryBoxSpots` markers in
+  group `mystery_box_spot`: main floor, pit, buffet, security, lounge). After
+  `Config.mystery_box_safe_uses` (5) spins at a spot, each spin has
+  `Config.mystery_box_move_chance` (0.7) to land a white ball (placeholder):
+  the cost is refunded, "The box is moving!" shows, and after
+  `Config.mystery_box_move_time` it moves to another spot.
+- The box sits outside the navmesh region now, so moving it leaves no hole.
+- Co-op: only the host picks the spot; guests see the default spot (not synced yet).
+- Known flaky check: the MPL headshot in `weapons_check.gd` sometimes hits the torso.
+
+## 2026-12-20: Mystery box synced in co-op
+- The host decides for everyone: the start spot, the shared spin count, each
+  spin's white-ball roll and the next spot. `net.gd` sends it (`_box_spot`,
+  `_box_roll`, `_box_roll_result`); a late joiner gets the current spot with
+  `_request_world`. Spots are indexed by name so every machine agrees.
+- Not synced yet: other players don't see someone else's spin or the gun it lands.
+
+## 2026-12-20: Zombie hands, wrists, elbows and stumbles
+
+- **Fingers are rigged.** `ZombieRig.grip` curls each hand's finger bones (knuckles about 80°, middle joints 95°, tips 60°, the thumb less). The curl axis comes from each finger's own rest bend, so it works on every model.
+  - Walking: hands hang half-clawed, a little different per zombie, with a twitch.
+  - Lunging: the fingers spread.
+  - Falling: they open to catch the floor.
+  - Crawling: they dig in.
+  - Clutching a wound: they squeeze and shake.
+  - Dead: they slowly relax.
+- **Wrists turn the hand** (`_orient_hand`). The palm is turned onto whatever the hand is put to: flat on a wound, palm down when bracing a fall or crawling.
+  - The hand's spin is steered relative to the forearm; a torque is unstable on a body this light.
+  - The forearm's muscle takes up the twist along its length.
+  - The forearm can now twist about 75° each way (it was 6°, so a palm could never turn over).
+- **Clutching a wound bends the arm** (`_clutch_arm_target`):
+  - The elbow bends for the real distance to the wound.
+  - The upper arm swings in across the chest.
+  - Wounds in the back are out of reach, so it doesn't clutch those.
+  - Measured: the hand sits 2–6 cm off the wound with the palm within 5° of flat after about a second, for both a chest and a belly shot.
+- **Stumbles.** A hit or shove that knocks the hips faster than 0.3 m/s makes the zombie stumble:
+  - The hip drive goes slack sideways, so the body is carried with the shove.
+  - Catch steps go to its capture point (the lean plus its drift times the square root of height over g), at a quicker rhythm.
+  - The arms fly out and wave while it's off balance.
+  - Only hits and shoves start a stumble, not bumping into walls or other zombies.
+  - Measured: a light shove wobbles in place; 55–85 N·s gives 2–10 catch steps and 0.1–0.7 m of travel, with none falling.
+- **Checks:**
+  - `zombie_ragdoll_check` passes (windowed and headless).
+  - `crawl_snag_check` passes.
+  - The chase test is 10/10 in both rooms, and 10/10 for runners.
+  - The windowed frame with 24 zombies is about 8.8 ms.
