@@ -524,3 +524,10 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - Head multiplier 4x -> 0.7x on both: the head has 35% of the HP, so headshots
   take half the body shots at every round (round 30: 7 AK, 8 MPL).
 - `weapons_check.gd` headshot checks expect 0.7x.
+
+## 2026-12-20: Meat Slinger one-shots, never makes crawlers
+- `meatball.gd`: every zombie the blast reaches is hit in the torso for at least
+  its remaining torso HP, so it dies at any round, wherever it stood in the
+  radius. Before, the nearest part to a floor-level burst was usually a leg, so
+  the blast broke legs and made crawlers (0 of 6 killed in a test at rounds 1-30).
+- `zombie.gd`: `health_left(region)` for that.
