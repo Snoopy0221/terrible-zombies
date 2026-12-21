@@ -781,3 +781,20 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - Co-op: the host decides and tells everyone (`net.gd`); a guest's points come back if the host refuses. Checked with a host and a guest on one PC. A guest who joins mid-jackpot doesn't see that one.
 - Sound: `assets/audio/jackpot.wav`, the game's first sound file, made by `tools/make_jackpot_sound.py`. It comes from the machine: about 7 dB quieter each time the distance doubles, silent past 90 m, and 14 dB louder in the ear on its side (`SOUND_NEAR`, `SOUND_RANGE`, `SOUND_PANNING` in `slot_machine.gd`).
 - New check `scripts/dev/sound_bait_check.gd`: 10 of 10 round-1 walkers reach the machine and leave when it stops. Ragdoll, crawl snag, round curves and weapons checks pass. The weapons check needs a window: headless it can't capture the mouse and fails 88 checks.
+
+## 2026-12-21: Casino HUD
+- The HUD now matches the main menu's casino look (same gold, cream and red, same fonts). `scripts/ui/hud_style.gd` (HudStyle) holds the colours, fonts and shapes (plaque, chip, card, suits, marquee bulbs); everything is drawn in code, no image files.
+- **Round:** a poker chip with the round number. The gold ring around it is the zombies left in the round, or the time left before the next one. It spins when a round starts.
+- **Points:** slot-machine reels that roll to each new total; popups are gold (earned) or red (spent).
+- **Ammo:** the magazine count on a playing card, a spade normally and a red diamond at 2 or fewer. It flips over on a reload or gun switch. The plaque beside it has the gun's name and spare rounds.
+- **Round start and end:** a marquee sign with running bulbs.
+- **Use prompts** (roulette box, slot machines): `HudPrompt.create(self)`, then set `text`. "Press E to ... [Cost: N]" is drawn as a gold key, the action and the price. Use it for anything new the player can interact with.
+- Same scenes and signals as before, so the map needed no changes. Unchanged: the crosshair dot, blood overlay, hit arrows, co-op status line and dev readout.
+- Checked in the casino map with screenshots at 1280x720 and 1920x800 (round 1 to 104, magazines 0 to 100, limited and unlimited ammo); the sound bait check passes.
+
+## 2026-12-21: Perk cards (art and HUD only)
+- The four perk logos are now playing cards, each the ace of its own suit: Full House (hearts), Quick Deal (spades), Rebuy (clubs), Loaded Dice (diamonds). `scripts/ui/perk_card.gd` (PerkCard) has the list of perks and draws the cards; the emblems are `assets/ui/perks/*.svg`.
+- `scenes/ui/perk_hud.tscn` (PerkHud): a row of face-down cards above the round chip. `Events.perk_gained(id)` lifts that card, flips it to show the perk with its name and effect, and puts it back face up; several at once take turns. `Events.perk_lost(id)` turns it face down again.
+- **Not in the maps yet:** nothing sells perks and they have no effects. When that's built, add `perk_hud.tscn` to the maps and emit those two signals.
+- Try it: `godot --path . --script res://scripts/dev/perk_logo_preview.gd`, walk up to a card and press E to get it or give it back.
+- Every face-down card (perks, and the deck under the ammo card) uses `assets/ui/card_back.svg`, an original red-and-white design, drawn by `HudStyle.card()`.

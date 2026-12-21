@@ -1,73 +1,130 @@
 extends CanvasLayer
-## Points HUD, Black Ops 3 style: the score in the bottom-left above the round
-## number, and every change pops out of it as "+10" / "+100" in yellow (red
-## when spent) that drifts up and to the right and fades.
+## Points HUD, beside the round chip: the score on slot-machine reels that roll
+## to each new total, and every change pops out of it as "+10" / "+100" in gold
+## (red when spent) that drifts up and to the right and fades.
 
-const SCORE_COLOR := Color(0.96, 0.93, 0.82)
-const EARN_COLOR := Color(1.0, 0.86, 0.25)
-const SPEND_COLOR := Color(0.9, 0.18, 0.12)
 const POP_TIME := 0.9          ## seconds a popup lives
 const POP_RISE := 46.0         ## pixels it drifts up over that time
 const POP_DRIFT := 90.0        ## and to the right
-const SCORE_BUMP := 0.18       ## the score swells by this much when it changes
+const REEL := Vector2(26.0, 36.0)
+const REEL_GAP := 2.0
+const MIN_REELS := 5
+const PLAQUE_AT := Vector2(152.0, -124.0)   ## top left, from the bottom-left corner
+const PAD := 9.0
+const ROLL_SPEED := 12.0       ## how quickly the reels settle
 
-var _score: Label
-var _pops: Array[Dictionary] = []   # {label, age, dir}
-var _bump := 0.0
+var _plaque: Control
+var _reels: Control            # clips the digits as they roll past
+var _total := 0
+var _wheels: Array[float] = []   # each reel's position (0-10), units first
+var _rolling := false
+var _pops: Array[Dictionary] = []   # {label, age, dir, x, y}
 
 
 func _ready() -> void:
-	_score = _make_label(34, SCORE_COLOR)
-	_score.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_score.offset_left = 28.0
-	_score.offset_right = 228.0
-	_score.offset_top = -168.0
-	_score.offset_bottom = -122.0
-	_score.pivot_offset = Vector2(0.0, 23.0)
-	_score.text = str(Config.points_start)
+	_total = Config.points_start
+	_plaque = Control.new()
+	_plaque.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_plaque.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_plaque.draw.connect(func() -> void:
+		HudStyle.plaque(_plaque, Rect2(Vector2.ZERO, _plaque.size)))
+	add_child(_plaque)
+	_reels = Control.new()
+	_reels.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reels.clip_contents = true
+	_reels.position = Vector2(PAD, PAD)
+	_reels.draw.connect(_draw_reels)
+	_plaque.add_child(_reels)
+	_fit_reels()
+	for i in _wheels.size():
+		_wheels[i] = _digit(i)
 	Events.points_changed.connect(_on_points_changed)
 
 
-func _make_label(size: int, color: Color) -> Label:
-	var label := Label.new()
-	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
-	label.add_theme_constant_override("outline_size", maxi(size / 8, 4))
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(label)
-	return label
+func _digit(place: int) -> int:
+	return (maxi(_total, 0) / int(pow(10, place))) % 10
+
+
+## Enough reels for the total, and the plaque sized around them.
+func _fit_reels() -> void:
+	var count := maxi(str(maxi(_total, 0)).length(), MIN_REELS)
+	if _wheels.size() == count:
+		return
+	while _wheels.size() < count:
+		_wheels.append(0.0)
+	_wheels.resize(count)
+	_reels.size = Vector2(count * (REEL.x + REEL_GAP) - REEL_GAP, REEL.y)
+	_plaque.offset_left = PLAQUE_AT.x
+	_plaque.offset_top = PLAQUE_AT.y
+	_plaque.offset_right = PLAQUE_AT.x + _reels.size.x + PAD * 2.0
+	_plaque.offset_bottom = PLAQUE_AT.y + REEL.y + PAD * 2.0
+	_plaque.queue_redraw()
+
+
+func _draw_reels() -> void:
+	var font := HudStyle.number_font()
+	var used := str(maxi(_total, 0)).length()
+	for i in _wheels.size():
+		var x := _reels.size.x - REEL.x - i * (REEL.x + REEL_GAP)
+		_reels.draw_rect(Rect2(Vector2(x, 0), REEL), HudStyle.PAPER)
+		var at := _wheels[i]
+		var ink := Color(HudStyle.INK, 1.0 if i < used else 0.22)   # leading zeros are faint
+		for k in 2:   # the digit leaving and the one coming in
+			var n := int(floorf(at)) + k
+			var y := REEL.y * (0.5 + float(n) - at)
+			HudStyle.text(_reels, font, Vector2(x + REEL.x * 0.5, y), str(posmod(n, 10)), 32, ink, 0.5)
+		# Shaded top and bottom, so it reads as a drum.
+		for band in 5:
+			var shade := Color(0.1, 0.05, 0.02, 0.32 * (1.0 - band / 5.0))
+			_reels.draw_rect(Rect2(x, band * 2.0, REEL.x, 2.0), shade)
+			_reels.draw_rect(Rect2(x, REEL.y - (band + 1) * 2.0, REEL.x, 2.0), shade)
 
 
 func _on_points_changed(total: int, delta: int, _reason: StringName) -> void:
-	_score.text = str(total)
+	_total = total
+	_fit_reels()
+	_rolling = true
 	if delta == 0:
 		return
-	_bump = 1.0
 	var big := absi(delta) >= Config.points_kill
-	var pop := _make_label(26 if big else 20, EARN_COLOR if delta > 0 else SPEND_COLOR)
+	var pop := Label.new()
+	pop.add_theme_font_override("font", HudStyle.number_font())
+	pop.add_theme_font_size_override("font_size", 30 if big else 23)
+	pop.add_theme_color_override("font_color", HudStyle.GOLD if delta > 0 else HudStyle.RED_BRIGHT)
+	pop.add_theme_color_override("font_outline_color", Color.BLACK)
+	pop.add_theme_constant_override("outline_size", 6)
+	pop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pop.text = ("+%d" if delta > 0 else "%d") % delta
 	pop.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	var x := 28.0 + _score.get_minimum_size().x + 10.0
+	add_child(pop)
+	var x := _plaque.offset_right + 10.0
 	pop.offset_left = x
 	pop.offset_right = x + 120.0
 	pop.offset_top = -999.0   # placed in _process
 	pop.offset_bottom = -961.0
-	# Each one heads off on a slightly different line, like the BO3 tally.
+	# Each one heads off on a slightly different line.
 	var dir := Vector2(POP_DRIFT * randf_range(0.7, 1.2), -POP_RISE * randf_range(0.4, 1.3))
 	# Several at once (a blast, a burst) fan out instead of landing on each other.
 	var fresh := 0
 	for q in _pops:
 		if float(q.age) < 0.12:
 			fresh += 1
-	var y := -164.0 - 16.0 * float(fresh % 4)
+	var y := PLAQUE_AT.y + 8.0 - 24.0 * float(fresh % 4)
 	x += 26.0 * float(fresh / 4)
 	_pops.append({"label": pop, "age": 0.0, "dir": dir, "x": x, "y": y})
 
 
 func _process(delta: float) -> void:
-	_bump = maxf(0.0, _bump - delta / 0.15)
-	_score.scale = Vector2.ONE * (1.0 + SCORE_BUMP * _bump)
+	if _rolling:
+		_rolling = false
+		for i in _wheels.size():
+			var gap := wrapf(_digit(i) - _wheels[i], -5.0, 5.0)   # the short way round
+			if absf(gap) < 0.02:
+				_wheels[i] = _digit(i)
+				continue
+			_wheels[i] = fposmod(_wheels[i] + gap * (1.0 - exp(-ROLL_SPEED * delta)), 10.0)
+			_rolling = true
+		_reels.queue_redraw()
 	for i in range(_pops.size() - 1, -1, -1):
 		var p := _pops[i]
 		p.age = float(p.age) + delta
