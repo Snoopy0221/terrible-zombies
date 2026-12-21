@@ -733,3 +733,7 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - The crawl snag check's worst gaps were always the ankle: a dragged foot gripped the floor and the ankle joint pulled apart (0.12-0.14 m in about 1 run in 3, on the old map too).
 - `zombie_body.gd` `_slide_legs()`: while a zombie crawls, its feet and shins get a low-friction physics material (0.05); back to normal when it stops crawling.
 - Crawl snag check: 6 of 6 runs pass, worst gap 0.049-0.108 m (limit 0.12). Ragdoll check passes.
+
+## 2026-12-21: Sprint arms and hands QC in gameplay
+- Screenshots of all 7 guns walking, mid-sprint and 8 frames after letting go (casino main floor, HUD hidden). Each gun keeps both hands on it through the sprint pose (grip plus handguard or forend; the pistol's grip hand), sleeves meet the hands with no gaps or floating, skin tone matches across all the guns, and the gun is almost back at the ready pose 8 frames after stopping (the 0.18 s blend out), no snap.
+- With the per-frame measurements from the earlier pass (gun moves at most about 2.6 degrees a frame through walk/sprint/stop on every gun, camera bob at most 1 cm a frame), nothing needed changing in the arms.
