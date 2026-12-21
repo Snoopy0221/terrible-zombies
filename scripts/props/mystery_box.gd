@@ -10,8 +10,14 @@ extends Node3D
 ## The model is assets/models/props/roulette_table.glb (art/props/roulette_table.py):
 ## its "Wheel" node spins about its own centre. The table's front, where the
 ## player stands, is local +Z.
+##
+## It starts each game at a random spot (Marker3D nodes in the group
+## "mystery_box_spot"; the table's front is the marker's +Z). After
+## Config.mystery_box_safe_uses spins at a spot, each spin has a
+## Config.mystery_box_move_chance chance of landing the white ball instead of a
+## gun: the points come back, and the box moves to another spot.
 
-enum State { IDLE, SPINNING, READY }
+enum State { IDLE, SPINNING, READY, MOVING }
 
 const USE_DISTANCE := 1.3          ## metres from the table's edge
 const HALF_SIZE := Vector2(1.3, 0.6)   ## the table's footprint (half extents, local X / Z)
@@ -32,6 +38,9 @@ var _shown: Node3D
 var _wheel_speed := WHEEL_IDLE_SPEED
 var _deny := ""
 var _deny_t := 0.0
+var _uses := 0          # spins at this spot
+var _ball := false     # this spin lands the white ball
+var _ball_node: MeshInstance3D
 
 @onready var _wheel: Node3D = find_child("Wheel", true, false)
 var _anchor: Node3D
@@ -56,6 +65,7 @@ func _ready() -> void:
 	_light.position = SHOW_POINT + Vector3(0.0, 0.25, 0.3)
 	add_child(_light)
 	_build_prompt()
+	_move_to_spot.call_deferred(true)
 
 
 func _build_prompt() -> void:
@@ -85,6 +95,8 @@ func _process(delta: float) -> void:
 			_update_spin(delta)
 		State.READY:
 			_update_ready(delta)
+		State.MOVING:
+			_update_moving(delta)
 	var target_speed := WHEEL_IDLE_SPEED
 	if state == State.SPINNING:
 		var k := clampf(_t / maxf(Config.mystery_box_spin_time, 0.1), 0.0, 1.0)
@@ -126,6 +138,8 @@ func _use(player: Node3D) -> void:
 				_say_no("Not enough points")
 				return
 			_prize = pool.pick_random()
+			_uses += 1
+			_ball = _uses > Config.mystery_box_safe_uses and randf() < Config.mystery_box_move_chance
 			state = State.SPINNING
 			_t = 0.0
 			_next_swap = 0.0
@@ -161,6 +175,9 @@ func _update_spin(delta: float) -> void:
 	_anchor.position = SHOW_POINT.lerp(Vector3(SHOW_POINT.x, FELT_HEIGHT, SHOW_POINT.z), 1.0 - rise)
 	_light.light_energy = 1.5 * rise
 	if _t >= spin:
+		if _ball:
+			_land_ball()
+			return
 		_show(_prize)
 		state = State.READY
 		_t = 0.0
@@ -247,6 +264,8 @@ func _update_prompt(player: Node3D, near: bool) -> void:
 		match state:
 			State.IDLE:
 				text = "Press E to spin the Roulette [Cost: %d]" % Config.mystery_box_cost
+			State.MOVING:
+				text = "The box is moving!"
 			State.READY:
 				var slots_full: bool = player.get("carried") != null \
 						and (player.get("carried") as Array).size() >= Config.gun_slots
@@ -258,3 +277,62 @@ func _update_prompt(player: Node3D, near: bool) -> void:
 			text = _deny
 	_prompt.text = text
 	_prompt.visible = text != ""
+
+
+# --- The white ball: the box moves --------------------------------------------
+
+## The spin lands the white ball: no gun, the points come back, and the box
+## leaves after Config.mystery_box_move_time.
+func _land_ball() -> void:
+	_show(null)
+	var ball := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.12
+	mesh.height = 0.24
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.97, 0.97, 0.95)
+	mat.roughness = 0.25
+	mesh.material = mat
+	ball.mesh = mesh
+	_anchor.add_child(ball)
+	_ball_node = ball
+	var points := Points.find(get_tree())
+	if points:
+		points.add(Config.mystery_box_cost, &"mystery_box_refund")
+	state = State.MOVING
+	_t = 0.0
+
+
+func _update_moving(delta: float) -> void:
+	_t += delta
+	var move := maxf(Config.mystery_box_move_time, 0.5)
+	# The ball bobs, then everything sinks and the box goes.
+	var sink := clampf((_t - move * 0.6) / (move * 0.4), 0.0, 1.0)
+	_anchor.position = Vector3(SHOW_POINT.x, lerpf(SHOW_POINT.y, FELT_HEIGHT - 0.1, sink) + sin(_t * 3.0) * 0.04, SHOW_POINT.z)
+	_light.light_color = Color(0.85, 0.9, 1.0)
+	_light.light_energy = lerpf(0.9, 0.0, sink)
+	if _t >= move:
+		if _ball_node:
+			_ball_node.queue_free()
+		_ball_node = null
+		_light.light_color = Color(1.0, 0.82, 0.45)
+		_ball = false
+		_uses = 0
+		_clear()
+		_move_to_spot(false)
+
+
+## Puts the box on a random spot: any spot at the start of a game, a different
+## one when it moves. In co-op only the host chooses (guests keep the default).
+func _move_to_spot(first: bool) -> void:
+	var net := get_node_or_null("/root/Net")
+	if net and net.is_online() and not net.is_host():
+		return
+	var spots: Array[Node] = get_tree().get_nodes_in_group("mystery_box_spot")
+	if not first:
+		spots = spots.filter(func(s: Node) -> bool:
+			return (s as Node3D).global_position.distance_to(global_position) > 1.0)
+	if spots.is_empty():
+		return
+	var spot := spots.pick_random() as Node3D
+	global_transform = spot.global_transform

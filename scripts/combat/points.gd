@@ -52,17 +52,26 @@ func _by_player(hit: Hit) -> bool:
 	return hit != null and is_instance_valid(hit.attacker) and (hit.attacker as Node).is_in_group("player")
 
 
+## Pays the player who made the hit: this one, or (co-op, on the host) another
+## player's puppet, whose points go to that player's game.
+func _pay(hit: Hit, amount: int, reason: StringName) -> void:
+	if hit.attacker is PlayerPuppet:
+		Net.award((hit.attacker as PlayerPuppet).peer_id, amount, reason)
+	else:
+		add(amount, reason)
+
+
 # Emitted inside Combat.apply_hit, before hit_applied for the same hit.
 func _on_zombie_killed(_zombie: Node, hit: Hit) -> void:
 	if not _by_player(hit):
 		return
 	_kill_hit = hit
 	if is_melee(hit):
-		add(Config.points_melee_kill, &"melee_kill")
+		_pay(hit, Config.points_melee_kill, &"melee_kill")
 	elif hit.region == Hit.Region.HEAD:
-		add(Config.points_headshot_kill, &"headshot")
+		_pay(hit, Config.points_headshot_kill, &"headshot")
 	else:
-		add(Config.points_kill, &"kill")
+		_pay(hit, Config.points_kill, &"kill")
 
 
 func _on_hit_applied(target: Node, hit: Hit) -> void:
@@ -81,7 +90,7 @@ func _on_hit_applied(target: Node, hit: Hit) -> void:
 	_last_paid[id] = now
 	if _last_paid.size() > 64:
 		_forget_old(now)
-	add(Config.points_per_hit, &"hit")
+	_pay(hit, Config.points_per_hit, &"hit")
 
 
 func _forget_old(now: float) -> void:

@@ -468,3 +468,34 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
   bar stools in the lounge, the neon sign; floors and walls use the PBR materials.
 - `weapons_check.gd`: `_aim_at` turns to the target too (recoil could leave it
   off to the side, missing the MPL headshot).
+## Co-op multiplayer prototype (branch `multiplayer-prototype`)
+- **Start it:** `godot --path . -- --host` to host, `godot --path . -- --join=<IP>` to join (UDP port 24680). With neither flag the game is single-player as before.
+- **`Net` autoload** (`scripts/net/net.gd`), ENet, up to 4 players. The host runs rounds, zombie AI and ragdolls, and every hit.
+  - Joining players send their shots, meatballs and knife swings to the host, which fires them from that player's figure.
+  - Zombie damage and points go back to the player they belong to.
+- **`PlayerPuppet`:** how other players appear (a simple figure, name tag, muzzle flash). It's in the "player" group, so zombies chase it.
+- **`ZombiePuppet`:** a joining player's copy of a host zombie, posed from 16-part snapshots sent 20 times a second and drawn 100 ms behind. Arms that come off are synced.
+- **Zombies** go after the nearest player still standing.
+- **Dying:** a downed co-op player respawns after `Config.net_respawn_time` (5 s).
+- **Not synced yet:** the mystery box, blood and hit effects on joining players, downs and revives, internet play beyond port forwarding or a virtual LAN such as Tailscale.
+- **Traffic:** snapshots are packed to about 200 bytes a zombie (part offsets from the pelvis in 1/4 mm, rotations as 3 × 16-bit). Zombies within 14 m of another player go 20 times a second, within 28 m 10, farther 5, and ones lying still about once a second. Measured: about 74 KB/s (~0.6 Mbit/s upload) with 32 zombies, down from about 290 KB/s. Precision lost: under 0.3 mm and 0.1°.
+- **Touches:** `player.gd` (shots, dying), `zombie.gd` (targeting), `points.gd`, `round_manager.gd`.
+
+## Main menu (branch `multiplayer-prototype`)
+- **First scene:** the game now opens on `scenes/ui/main_menu.tscn`, built in code by `scripts/ui/main_menu.gd` from the mockup (`docs/mockups/main_menu.dc.html`): the casino front, the neon sign, the turning wheel and its ball.
+- **PLAY** starts single-player. **CO-OP** hosts or joins by IP; a join that gets no answer in 8 s returns to the menu, still single-player. `-- --host` / `-- --join=<IP>` skip the menu.
+- **SETTINGS:** mouse sensitivity, field of view and master volume, saved with the best round and the last IP in `user://settings.cfg` by the new `GameSettings` autoload. `player.gd` reads sensitivity and FOV in `_ready` (two lines).
+- **Map check:** name the map now that it isn't the main scene: `--headless --path . res://scenes/map.tscn --quit-after 600`.
+
+## 2026-12-20: Partner's main menu and co-op merged; the mystery box moves
+- Merged `multiplayer-prototype` (main menu as the first screen, co-op host/join).
+  `main_menu.gd` GAME_SCENE now loads `casino.tscn` instead of the old map.
+- Mystery box: starts each game on a random spot (`MysteryBoxSpots` markers in
+  group `mystery_box_spot`: main floor, pit, buffet, security, lounge). After
+  `Config.mystery_box_safe_uses` (5) spins at a spot, each spin has
+  `Config.mystery_box_move_chance` (0.7) to land a white ball (placeholder):
+  the cost is refunded, "The box is moving!" shows, and after
+  `Config.mystery_box_move_time` it moves to another spot.
+- The box sits outside the navmesh region now, so moving it leaves no hole.
+- Co-op: only the host picks the spot; guests see the default spot (not synced yet).
+- Known flaky check: the MPL headshot in `weapons_check.gd` sometimes hits the torso.
