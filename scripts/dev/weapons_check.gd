@@ -8,7 +8,8 @@ extends SceneTree
 ## With a screenshot folder it also saves PNGs of each gun at key moments.
 ## Exits with code 1 if a check fails.
 
-const MAP := "res://scenes/map.tscn"
+const MAP := "res://scenes/casino.tscn"
+const TEST_SPOT := Vector3(-11.5, 0.0, 21.0)   ## garage lane, see _run()
 
 var _failures := PackedStringArray()
 var _hits := 0
@@ -50,6 +51,10 @@ func _run() -> void:
 	if _player == null:
 		_finish()
 		return
+	# The casino garage's middle lane, between the pillar rows: about 20 m clear
+	# to the east, so every test line-up and the Susie wave have open floor.
+	_player.global_position = TEST_SPOT
+	_player.rotation.y = -PI * 0.5   # face east (+X)
 	_events.hit_applied.connect(_on_hit)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	await _frames(20)
@@ -415,6 +420,7 @@ func _key(code: Key) -> void:
 func _aim_at(point: Vector3) -> void:
 	var cam: Camera3D = _player.camera
 	var to := point - cam.global_position
+	_player.rotation.y = atan2(-to.x, -to.z)   # turn to it too: recoil can leave the aim off to the side
 	_player.head.rotation.x = atan2(to.y, Vector2(to.x, to.z).length())
 
 
@@ -446,7 +452,7 @@ func _test_ak() -> void:
 	await _key(KEY_5)
 	await _seconds(_config.weapon_switch_time + 0.2)
 	_check(_player.primary_weapon.display_name == "AK-74u", "5 selects the AK-74u")
-	_check(_player.ammo_in_magazine == 20, "AK-74u has 20 rounds (got %d)" % _player.ammo_in_magazine)
+	_check(_player.ammo_in_magazine == 30, "AK-74u has 30 rounds (got %d)" % _player.ammo_in_magazine)
 	await _shot("21_ak_hip")
 	Input.action_press("aim")
 	await _seconds(0.4)
@@ -461,7 +467,7 @@ func _test_ak() -> void:
 		_player.cancel_reload()
 		Input.action_press("aim")
 		await _seconds(0.35)
-		_player.ammo_in_magazine = 20
+		_player.ammo_in_magazine = 30
 		_hit_log.clear()
 		Input.action_press("fire")
 		var at := 0.0
@@ -471,7 +477,7 @@ func _test_ak() -> void:
 			at += 1.0 / 60.0
 		Input.action_release("fire")
 		Input.action_release("aim")
-		ak_kills.append("r%d: %d shots, %d hits" % [r, 20 - _player.ammo_in_magazine, _hit_log.size()])
+		ak_kills.append("r%d: %d shots, %d hits" % [r, 30 - _player.ammo_in_magazine, _hit_log.size()])
 		_check(not az[0].is_alive(), "AK-74u killed the round %d zombie" % r)
 		_player.head.rotation.x = 0.0
 		await _seconds(0.3)
@@ -480,7 +486,7 @@ func _test_ak() -> void:
 	print("  info  AK-74u shots to kill at 5 m: %s" % ", ".join(ak_kills))
 	var akh: Array[Node3D] = _line_up_zombies(1, 5.0, 0.0)
 	await _frames(10)
-	_player.ammo_in_magazine = 20
+	_player.ammo_in_magazine = 30
 	_hit_log.clear()
 	_player.cancel_reload()
 	Input.action_press("aim")
@@ -511,7 +517,7 @@ func _test_ak() -> void:
 	await _seconds(1.2)
 	await _shot("24_ak_reload_bolt")
 	await _seconds(1.0)
-	_check(_player.ammo_in_magazine == 20, "AK-74u empty reload refilled to 20 (got %d)" % _player.ammo_in_magazine)
+	_check(_player.ammo_in_magazine == 30, "AK-74u empty reload refilled to 30 (got %d)" % _player.ammo_in_magazine)
 
 
 

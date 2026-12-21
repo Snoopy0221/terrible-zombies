@@ -15,7 +15,7 @@ extends Node3D
 ## and the nav agent all work as before. Moving it by hand (spawning, dev tools)
 ## carries the whole body along.
 
-enum State { IDLE, CHASE, ATTACK, STAGGERED, DOWN, GETTING_UP, DEAD }
+enum State { IDLE, CHASE, ATTACK, STAGGERED, DOWN, GETTING_UP, DEAD, CLIMB }
 
 const ATTACK_WINDUP := 0.45
 ## Looks without a model of their own wear this one (the body is fitted to a rig).
@@ -287,6 +287,8 @@ func _physics_process(delta: float) -> void:
 		State.STAGGERED:
 			if _timer >= STAGGER_TIME:
 				_set_state(State.CHASE)
+		State.CLIMB:
+			_update_climb()
 	if (body.pelvis().global_position.y < -20.0):
 		_despawn()
 		return
@@ -463,6 +465,8 @@ func _follow_body() -> void:
 func _follow_outside_moves() -> void:
 	if global_transform.is_equal_approx(_synced):
 		return
+	if state == State.CLIMB:
+		_set_state(State.CHASE)   # placed somewhere else (tests, dev tools): no climb
 	body.teleport(global_transform * _synced.affine_inverse())
 	_synced = global_transform
 
@@ -475,6 +479,8 @@ func _is_crawler() -> bool:
 
 
 func _set_state(new_state: State) -> void:
+	if state == State.CLIMB and new_state != State.CLIMB:
+		_climb_ghost(false)   # shot or knocked off mid-climb: solid again
 	state = new_state
 	_timer = 0.0
 	_attack_done = false
@@ -542,3 +548,128 @@ func get_debug_text() -> String:
 	return "%s %s  %s  [%s]  impulse %.1f/%.1f" % [def.display_name,
 			RoundCurves.Speed.keys()[speed_tier], State.keys()[state],
 			", ".join(hp), _last_impulse, Config.knockdown_threshold * def.mass_multiplier]
+
+
+# --- Climbing in through a window ----------------------------------------------
+# Zombies spawned at a window marker (RoundManager) start outside on a ledge,
+# wait a moment, then haul themselves over the sill and drop inside. The whole
+# body is carried along an arc with gravity and world collisions off (so it
+# can't snag on the frame); it becomes solid again on landing, or the moment
+# a hit knocks it out of the climb.
+
+const CLIMB_WAIT := 0.7     ## s standing on the ledge before climbing
+const CLIMB_TIME := 1.4     ## s from the ledge to the floor inside
+const CLIMB_CLEAR := 0.15   ## m the feet clear the sill by
+
+var _climb_from := Vector3.ZERO
+var _climb_to := Vector3.ZERO
+var _climb_sill := 0.0
+var _climb_at := Vector3.ZERO      # where the carry has put the feet so far
+var _climb_saved := {}             # part -> [collision_mask, gravity_scale]
+
+
+## Call right after adding the zombie: it climbs from where it stands, over a
+## sill this high, and lands at `land` (feet, world space).
+func climb_in(land: Vector3, sill_height: float) -> void:
+	_climb_from = global_position
+	_climb_to = land
+	_climb_sill = sill_height
+	_climb_at = _climb_from
+	_set_state(State.CLIMB)
+
+
+func _update_climb() -> void:
+	_face(_climb_to - _climb_from)
+	if DevTools.ai_frozen or _timer < CLIMB_WAIT:
+		return
+	if _climb_saved.is_empty():
+		_climb_ghost(true)
+		_climb_snapshot()
+	var t := clampf((_timer - CLIMB_WAIT) / CLIMB_TIME, 0.0, 1.0)
+	# Where the body is carried: up onto the sill, across, down inside.
+	var lift := (_climb_sill + CLIMB_CLEAR) * (_ease(t, 0.05, 0.4) - _ease(t, 0.72, 1.0))
+	var across := _ease(t, 0.25, 0.92)
+	var want := _climb_from.lerp(_climb_to, across) + Vector3.UP * lift
+	body.teleport(Transform3D(Basis.IDENTITY, want - _climb_at))
+	_climb_at = want
+	_climb_pose(t, want - _climb_from)
+	if t >= 1.0:
+		_set_state(State.CHASE)
+
+
+func _ease(t: float, a: float, b: float) -> float:
+	return smoothstep(a, b, t)
+
+
+var _climb_rest := {}     # part -> its global transform when the climb started
+var _climb_pivots := {}   # "pelvis", "arm_l", "thigh_l", ... -> pivot point then
+
+
+func _climb_snapshot() -> void:
+	_climb_rest.clear()
+	for nm in body.bodies:
+		var b := body.bodies[nm] as Node3D
+		if is_instance_valid(b):
+			_climb_rest[nm] = b.global_transform
+	_climb_pivots = {"pelvis": body.pelvis().global_position}
+	for nm in ["arm_l", "arm_r", "thigh_l", "thigh_r"]:
+		if body.joints.has(nm) and is_instance_valid(body.joints[nm]):
+			_climb_pivots[nm] = (body.joints[nm] as Node3D).global_position
+
+
+## Poses the carried body: reach for the sill, haul up and lean over it on the
+## belly, swing the legs through, then straighten up inside. Angles are in
+## degrees; positive leans or swings toward the inside.
+func _climb_pose(t: float, moved: Vector3) -> void:
+	var dir := _climb_to - _climb_from
+	dir.y = 0.0
+	dir = dir.normalized()
+	var axis := Vector3.UP.cross(dir).normalized()   # turning about this tips forward
+	var lean := 70.0 * (_ease(t, 0.12, 0.45) - _ease(t, 0.62, 1.0))
+	# Zombies hold their arms out forward already: lower them onto the sill,
+	# press down while hauling up, then back to the reaching pose.
+	var arms := -40.0 * _ease(t, 0.0, 0.18) - 25.0 * _ease(t, 0.3, 0.55) + 65.0 * _ease(t, 0.75, 1.0)
+	var legs := -60.0 * (_ease(t, 0.55, 0.75) - _ease(t, 0.82, 1.0))   # swing through
+	var pelvis: Vector3 = _climb_pivots["pelvis"]
+	var whole := Transform3D(Basis.IDENTITY, moved) * _about(pelvis, axis, lean)
+	var chains := {
+		"arm_l": ["arm_l", "forearm_l", "hand_l"], "arm_r": ["arm_r", "forearm_r", "hand_r"],
+		"thigh_l": ["thigh_l", "shin_l", "foot_l"], "thigh_r": ["thigh_r", "shin_r", "foot_r"],
+	}
+	var limb := {}
+	for root_part in chains:
+		if not _climb_pivots.has(root_part):
+			continue
+		var deg := arms if root_part.begins_with("arm") else legs
+		for nm in chains[root_part]:
+			limb[nm] = _about(_climb_pivots[root_part], axis, -deg if root_part.begins_with("arm") else deg)   # arms: forward is negative
+	for nm in _climb_rest:
+		var b := body.bodies.get(nm) as RigidBody3D
+		if b == null or not is_instance_valid(b):
+			continue
+		var local: Transform3D = limb.get(nm, Transform3D.IDENTITY)
+		b.global_transform = whole * local * (_climb_rest[nm] as Transform3D)
+		b.linear_velocity = Vector3.ZERO
+		b.angular_velocity = Vector3.ZERO
+
+
+## Turning by `deg` degrees about `axis` through `pivot`.
+func _about(pivot: Vector3, axis: Vector3, deg: float) -> Transform3D:
+	var r := Basis(axis, deg_to_rad(deg))
+	return Transform3D(r, pivot - r * pivot)
+
+
+## Ghost on: parts pass through walls and float. Off: back to normal.
+func _climb_ghost(on: bool) -> void:
+	if on:
+		for b: RigidBody3D in body.bodies.values():
+			if is_instance_valid(b):
+				_climb_saved[b] = [b.collision_mask, b.gravity_scale]
+				b.collision_mask &= ~Combat.LAYER_WORLD
+				b.gravity_scale = 0.0
+	else:
+		for b in _climb_saved:
+			if is_instance_valid(b):
+				(b as RigidBody3D).collision_mask = _climb_saved[b][0]
+				(b as RigidBody3D).gravity_scale = _climb_saved[b][1]
+		_climb_saved.clear()

@@ -7,7 +7,7 @@ extends Control
 ##
 ## Everything is laid out on a 1280×720 canvas that's scaled to fit the window.
 
-const GAME_SCENE := "res://scenes/map.tscn"
+const GAME_SCENE := "res://scenes/casino.tscn"   ## ItzNimo's casino map
 const SIZE := Vector2(1280, 720)
 const JOIN_TIMEOUT := 8.0
 

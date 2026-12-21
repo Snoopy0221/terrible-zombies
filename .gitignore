@@ -18,3 +18,4 @@ desktop.ini
 # Blender/Python caches from art/ scripts
 __pycache__/
 *.pyc
+dev_marks.txt
