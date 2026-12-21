@@ -5,6 +5,8 @@
 
 [node name="MeatSlingerView" type="Node3D"]
 script = ExtResource("1_script")
+right_hand = Transform3D(1.3, 0, 0, 0, 1.3, 0, 0, 0, 1.3, 0, -0.1, 0.075)
+left_hand = Transform3D(1.05, 0, 0, 0, 1.05, 0, 0, 0, 1.05, 0, -0.063, -0.19)
 hip_position = Vector3(0.22, -0.3, -0.5)
 ads_position = Vector3(0, -0.3, -0.45)
 hip_rotation = Vector3(0, 0.06, 0)

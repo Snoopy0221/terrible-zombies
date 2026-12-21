@@ -648,3 +648,52 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
   - Navmesh: 1080 → 1631 polygons. A path check from every window and the spawn to 11 points across the rooms found all 55 routes open.
   - Frame rate: the same as before (about 245–255 fps at 1600×900 on both maps). The view's draw calls went up by about 100–250.
   - Map, menu and ragdoll checks pass.
+
+## 2026-12-20: Realistic first-person hands on every gun, coloured per character
+- `art/weapons/export_hands_glb.py` (new) builds `assets/models/weapons/fp_hands.glb`
+  from `spas12_hands.py`: HandR (pistol grip, finger on the trigger), HandL
+  (cupping a forend), FistR and FistL (closed round a handle or magazine). Each
+  pose's origin is the middle of what it holds; surfaces are skin, nail, sleeve.
+- `scripts/weapons/fp_hands.gd` (new): shared hand materials coloured for the
+  character being played (skin averaged from each character's own texture,
+  their outfit's sleeve, bare arms for the flapper). Net sets the look.
+- `GunView`: every gun gets both hands (`right_hand`, `left_hand`,
+  `left_hand_on` per view scene; the left rides the pump on the SPAS-12, Susie
+  and Acid Spitter) and the left lets go while the reload hand shows.
+- `ViewHand` (all reload hands) is now the realistic FistL instead of a box glove.
+- Pistol: right hand on the grip. Knife: closed fist instead of the box glove.
+- SPAS-12 model no longer bakes its own hands in (`build_gun(hands=False)`).
+- `scripts/dev/hands_check.gd` (new): screenshots of every gun's hands for any look.
+
+## 2026-12-20: Dev launch options
+- `dev_tools.gd`: `--round=N` starts the map at round N, `--gun=NAME` starts
+  holding that gun, `--all-guns` starts carrying every gun. Debug builds only;
+  e.g. `godot --path . res://scenes/casino.tscn -- --round=30 --gun=ak74u`.
+
+## 2026-12-20: Acid Spitter reload: the hand throws the old capsule away
+- `acid_spitter_view.gd`: the left hand comes up from below, grabs the old
+  capsule by its near side while the valve unlocks, lifts it off the mounts and
+  flings it away to the left (the spent copy now flies left), then drops out of
+  view and brings the full one as before. Same timing.
+
+## 2026-12-20: Casino expanded 1.5x (layout only)
+- `build_casino_map.gd`: every room, doorway (3 -> 4.5 m) and the lounge ramp is
+  K = 1.5 times bigger across; walls 4 m tall. Furniture keeps its size: `_g(x, y)`
+  moves each group (a table with its chairs and chips, a bar with its stools...)
+  out to K times where it stood, as one piece; wall-hugging groups anchor to their
+  wall. Slot rows run the longer hall in two runs of 12 with a cross aisle (144
+  machines). Lamps hang higher with more reach; two more lounge lamps. Windows,
+  box spots, player start and the mist moved with the walls.
+- `casino_details.gd`: the same grouping (`g()`) for the room dressing; no art changed.
+- Dev checks: weapons test spot and crawl-snag starts moved to the same spots on the
+  bigger map.
+
+## 2026-12-21: Casino overhaul: architecture, detailed pieces, lighting, decay
+- New `scripts/dev/casino_overhaul.gd` (extends `casino_details.gd`), run by `build_casino_map.gd` after the lamps. Meshes go to `assets/models/casino_details/Ov*.res`.
+- Walls: baseboards, wainscot, chair rails, crown, pilasters with sconces (garage hazard stripes, kitchen tile, grey trim in security/offices).
+- Every doorway is a marble entrance with sconces and a marble/brass threshold (replaces the gold door strips).
+- Ceilings: concrete beams and tubes (garage), coffers (lobby, buffet, slots, pit), drop tiles (kitchen, security, offices), and a 7 m double-height main hall seen from the lounge balcony.
+- The builder's plain blocks (cars, valet booth, reception desk, cashier, office desks, sofas) are now detailed pieces at the same footprints.
+- Chandeliers, pendants, slots neon, nine new lights (some flicker); decay: a fallen chandelier by the ramp, blood, cracked marble, broken glass, a barricade, missing ceiling tiles.
+- Partner props and materials untouched; spawns, windows and box spots unchanged.
+- Checks: weapons check passes. Crawl snag check fails about 3 runs in 8 by up to 13 mm over its 0.12 m limit, on different crawlers each run; the old map passed 3 of 3 (worst 0.115 m).

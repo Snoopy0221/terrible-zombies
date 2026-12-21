@@ -95,6 +95,14 @@ const HAND_GONE_FRAME := 40.0      ## hand back out of view
 const HAND_GRIP_OFFSET := Vector3(-0.015, -0.06, 0.015)   ## under the capsule, carrying it
 const HAND_ELBOW := Vector3(-0.2, -0.4, -0.12)     ## below the bottom-left edge of the view
 const HAND_OUT := Vector3(-0.18, -0.34, -0.22)     ## where the hand drops to after letting go
+## The old capsule: the left hand comes up, grabs the capsule by its near (left)
+## side while the valve unlocks, lifts it off the mounts and flings it away to the left.
+const GRAB_REACH_FRAME := 2.0      ## hand starts coming up from below
+const GRAB_FRAME := 5.0            ## hand on the valve (it turns from here)
+const FLING_END_FRAME := 19.0      ## follow-through of the throw, up and out to the left
+const HAND_AWAY_FRAME := 20.5      ## back down out of view, to fetch the new capsule
+const CAPSULE_GRAB := Vector3(-0.072, 0.012, 0.01)   ## camera space: hand from the capsule's middle (its left side)
+const FLING_TO := Vector3(-0.2, 0.03, -0.38)     ## camera space: where the throwing hand ends up
 ## Whole gun: [frame, offset (studs), rotation (deg)], already pivoting about the grip.
 const RELOAD_ROOT: Array = [
 	[0.0, Vector3(0.0, 0.0, 0.0), Vector3(0.0, 0.0, 0.0)],
@@ -159,7 +167,7 @@ const RELOAD_FLUID: Array = [
 ]
 
 # ---------------------------------------------------------------- spent capsule (metres, m/s)
-const THROW_SIDE := 2.2            ## out to the right (the left hand brings the new one)
+const THROW_SIDE := -2.2           ## out to the left: the left hand flings it
 const THROW_UP := 1.8
 const THROW_FORWARD := 1.6
 const THROW_ROLL_SPIN := Vector2(8.0, 10.0)   ## rad/s about the tank's long axis (min, max)
@@ -631,11 +639,15 @@ func _update_hand() -> void:
 		return
 	var cam := get_parent() as Node3D
 	var f := _reload_frame if _reloading else -1.0
-	if cam == null or _capsule == null or f < NEW_CAPSULE_FRAME or f >= HAND_GONE_FRAME:
+	if cam == null or _capsule == null or f < GRAB_REACH_FRAME or f >= HAND_GONE_FRAME \
+			or (f >= HAND_AWAY_FRAME and f < NEW_CAPSULE_FRAME):
 		_hand.visible = false
 		return
 	_hand.visible = true
 	var cam_t := cam.global_transform
+	if f < NEW_CAPSULE_FRAME:
+		_update_throw_hand(f, cam_t)
+		return
 	var grip_at := _capsule.global_position
 	var held := cam_t.affine_inverse() * grip_at + HAND_GRIP_OFFSET
 	var hand_cam := held
@@ -643,3 +655,37 @@ func _update_hand() -> void:
 		var t := smoothstep(HAND_RELEASE_FRAME, HAND_GONE_FRAME, f)
 		hand_cam = held.lerp(HAND_OUT, t)
 	_hand.place(cam_t * hand_cam, grip_at, cam_t * HAND_ELBOW)
+
+
+## The old capsule's way out: the hand rises from below the view, grabs the
+## capsule by its left side while the valve unlocks, lifts it off the mounts, and at THROW_FRAME flings it away to the left, following through
+## up and out before dropping out of view to fetch the new one.
+var _fling_from := Vector3.ZERO   ## camera space: where the hand let go
+
+
+func _update_throw_hand(f: float, cam_t: Transform3D) -> void:
+	var cam_inv := cam_t.affine_inverse()
+	var hand_cam: Vector3
+	if f < THROW_FRAME:
+		hand_cam = cam_inv * _capsule_middle() + CAPSULE_GRAB
+		var grip := cam_t * (hand_cam + Vector3(0.0, 0.0, -0.1))   # held along the capsule
+		if f < GRAB_FRAME:   # reaching up for it
+			hand_cam = HAND_OUT.lerp(hand_cam, smoothstep(GRAB_REACH_FRAME, GRAB_FRAME, f))
+		_fling_from = hand_cam
+		_hand.place(cam_t * hand_cam, grip, cam_t * HAND_ELBOW)
+		return
+	# thrown: sweep up and out to the left, then down out of view
+	if f < FLING_END_FRAME:
+		hand_cam = _fling_from.lerp(FLING_TO, ease(inverse_lerp(THROW_FRAME, FLING_END_FRAME, f), 0.5))
+	else:
+		hand_cam = FLING_TO.lerp(HAND_OUT, smoothstep(FLING_END_FRAME, HAND_AWAY_FRAME, f))
+	var aim := cam_t * (hand_cam + Vector3(-0.1, 0.05, -0.05))   # open-handed follow-through
+	_hand.place(cam_t * hand_cam, aim, cam_t * HAND_ELBOW)
+
+
+## The middle of the capsule's glass tank (world space), where the hand grabs it.
+func _capsule_middle() -> Vector3:
+	var glass := _capsule.find_child("CapsuleGlass", true, false) as MeshInstance3D
+	if glass:
+		return glass.global_transform * glass.get_aabb().get_center()
+	return _capsule.global_position

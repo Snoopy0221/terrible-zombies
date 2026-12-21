@@ -9,7 +9,7 @@ extends SceneTree
 ## Exits with code 1 if a check fails.
 
 const MAP := "res://scenes/casino.tscn"
-const TEST_SPOT := Vector3(-11.5, 0.0, 21.0)   ## garage lane, see _run()
+const TEST_SPOT := Vector3(-17.25, 0.0, 31.5)   ## garage lane, see _run()
 
 var _failures := PackedStringArray()
 var _hits := 0
@@ -505,6 +505,7 @@ func _test_ak() -> void:
 			ak_head = true
 			_check(is_equal_approx(float(e[1]), 80.0 * 0.7), "AK-74u headshot does 0.7x vs the smaller head HP (%.0f)" % float(e[1]))
 			break
+	print("  info  AK-74u headshot test hits: %s" % str(_hit_log))
 	_check(ak_head, "AK-74u headshot test hit the head")
 	_player.head.rotation.x = 0.0
 	_free_all(akh)

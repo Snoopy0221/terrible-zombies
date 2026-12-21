@@ -5,6 +5,8 @@
 
 [node name="AK74uView" type="Node3D"]
 script = ExtResource("1_script")
+right_hand = Transform3D(0.95, 0, 0, 0, 0.95, 0, 0, 0, 0.95, 0, -0.038, 0.11)
+left_hand = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, -0.125)
 hip_position = Vector3(0.19, -0.2, -0.42)
 ads_position = Vector3(0, -0.102, -0.27)
 keep_crosshair_when_aiming = false

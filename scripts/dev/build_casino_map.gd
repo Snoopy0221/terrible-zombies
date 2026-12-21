@@ -11,22 +11,31 @@ extends SceneTree
 ## east: Security & back offices. Main floor west: Slot hall. East: Blackjack
 ## & poker pit. Doorways are open for now; gold floor strips mark where
 ## buyable doors go.
+##
+## Expanded 1.5x (K) from the blockout: every room, doorway and the ramp is K
+## times bigger across, walls are 4 m tall. Furniture keeps its size: each
+## group (a table and its chairs and chips, a bar and its stools...) moves out
+## to K times where it stood, as one piece (see _g), so the rooms get more
+## floor between things but every arrangement is the original one.
 
 const OUT := "res://scenes/casino.tscn"
-const WALL_H := 3.0
+const K := 1.5            ## layout scale from the blockout
+const WALL_H := 4.0
 const WALL_T := 0.3
 const LOUNGE_Z := 3.0
-const PLAYER_START := Vector2(0.0, -21.5)   # blockout x, y
+const LAMP_LIFT := 0.9    ## lamps hang this much higher than in the 3 m blockout
+const PLAYER_START := Vector2(0.0, -32.25)   # x, y (already scaled)
 const WINDOW_W := 1.6     ## m wide
 const WINDOW_SILL := 0.7  ## m from the floor to the sill
 const WINDOW_TOP := 2.7   ## m from the floor to the top of the opening
 ## Zombie windows (centre x, y on the wall line; outward normal), from the
-## spots marked in game with F8. Zombies spawn outside and climb in.
+## spots marked in game with F8 (scaled with the walls). Zombies spawn outside
+## and climb in.
 const WINDOWS := [
-	[16.0, -20.95, Vector2(1, 0)],     # garage east wall
-	[-16.0, -21.38, Vector2(-1, 0)],   # garage west wall
-	[3.17, -28.0, Vector2(0, -1)],     # garage south wall, right of the valet booth
-	[-10.62, -28.0, Vector2(0, -1)],   # garage south wall, between the cars
+	[24.0, -31.43, Vector2(1, 0)],     # garage east wall
+	[-24.0, -32.07, Vector2(-1, 0)],   # garage west wall
+	[4.76, -42.0, Vector2(0, -1)],     # garage south wall, right of the valet booth
+	[-15.93, -42.0, Vector2(0, -1)],   # garage south wall, between the cars
 ]
 
 var _root: Node3D
@@ -36,6 +45,7 @@ var _decor: Node3D
 var _mats := {}
 var _grime: Texture2D
 var _props: Node3D   # partner props (slot machines, tables, the mystery box), carved into the navmesh
+var _shift := Vector2.ZERO   # see _g
 
 
 func _initialize() -> void:
@@ -70,17 +80,13 @@ func _run() -> void:
 	_floors()
 	_walls()
 	_ramp()
-	_garage()
-	_lobby()
-	_main_floor()
-	_slot_hall()
-	_pit()
-	_buffet()
-	_security()
-	_lounge()
+	for room in [_garage, _lobby, _main_floor, _slot_hall, _pit, _buffet, _security, _lounge]:
+		room.call()
+		_g0()
 	load("res://scripts/dev/casino_details.gd").new(self).build()   # furniture and clutter in every room
 	_signs()
 	_lamps()
+	load("res://scripts/dev/casino_overhaul.gd").new(self).build()   # architecture, detailed pieces, fixtures, decay
 	_zombie_spawns()
 	_windows()
 
@@ -111,7 +117,19 @@ func _add(parent: Node, n: Node) -> Node:
 
 
 func _p(x: float, y: float, z: float) -> Vector3:
-	return Vector3(x, z, -y)
+	return Vector3(x + _shift.x, z, -(y + _shift.y))
+
+
+## Places what follows as one group: (x, y) is where the group stood in the
+## blockout; it lands at K times that and everything in it keeps its place round
+## it, at its own size. A group against a wall takes the wall's line as its x or
+## y, so it stays against the wall.
+func _g(x: float, y: float) -> void:
+	_shift = Vector2(x, y) * (K - 1.0)
+
+
+func _g0() -> void:
+	_shift = Vector2.ZERO
 
 
 func _mat(key: String, color: Color, rough := 0.8, emit := 0.0, grime := true) -> StandardMaterial3D:
@@ -184,9 +202,9 @@ func _floors() -> void:
 		["Pit", 12, 0, 30, 20, "casino_carpet"],
 	]
 	for r in rooms:
-		_box("Floor" + r[0], r[1], r[2], -0.5, r[3], r[4], 0.0, _pbr(r[5]))
+		_box("Floor" + r[0], r[1] * K, r[2] * K, -0.5, r[3] * K, r[4] * K, 0.0, _pbr(r[5]))
 	# The lounge sits on a solid podium north of the main floor.
-	_box("LoungePodium", -10, 20, -0.5, 10, 36, LOUNGE_Z, _mat("Podium", Color(0.12, 0.11, 0.12), 0.6))
+	_box("LoungePodium", -10 * K, 20 * K, -0.5, 10 * K, 36 * K, LOUNGE_Z, _mat("Podium", Color(0.12, 0.11, 0.12), 0.6))
 
 
 func _wall_x(name: String, y: float, x0: float, x1: float, gaps := [], z0 := 0.0, h := WALL_H, m: Material = null) -> void:
@@ -213,54 +231,69 @@ func _wall_y(name: String, x: float, y0: float, y1: float, gaps := [], z0 := 0.0
 			_box("%s_%d" % [name, i / 2], x - WALL_T * 0.5, cuts[i], z0, x + WALL_T * 0.5, cuts[i + 1], z0 + h, m)
 
 
+## Blockout numbers, K times bigger.
+func _k(v: Array) -> Array:
+	var out := []
+	for e in v:
+		out.append(_k(e) if e is Array else float(e) * K)
+	return out
+
+
+## Openings in a wall for the WINDOWS on it (`line` is the wall's scaled x or y).
+func _window_gaps(line: float, along_x: bool) -> Array:
+	var gaps := []
+	for w in WINDOWS:
+		var n: Vector2 = w[2]
+		if (absf(n.y) > 0.5) == along_x and is_equal_approx(w[1] if along_x else w[0], line):
+			var c: float = w[0] if along_x else w[1]
+			gaps.append([c - WINDOW_W * 0.5, c + WINDOW_W * 0.5])
+	gaps.sort_custom(func(a, b): return a[0] < b[0])
+	return gaps
+
+
 func _walls() -> void:
-	_wall_x("GarageSouth", -28, -16, 16, [[-11.42, -9.82], [2.37, 3.97]])
-	_wall_x("WallGarageLobby", -14, -30, 30, [[-1.5, 1.5]])
-	_wall_x("WallMidline", 0, -30, 30, [[-22, -19], [-2, 2], [19, 22]])
-	_wall_x("WallNorth", 20, -30, 30, [[-3, 3]])
-	_wall_y("WallWest", -30, -14, 20)
-	_wall_y("WallEast", 30, -14, 20)
-	_wall_y("GarageWest", -16, -28, -14, [[-22.18, -20.58]])
-	_wall_y("GarageEast", 16, -28, -14, [[-21.75, -20.15]])
-	_wall_y("LobbyWest", -8, -14, 0, [[-8, -5]])
-	_wall_y("LobbyEast", 8, -14, 0, [[-8, -5]])
-	_wall_y("MainWest", -12, 0, 20, [[8, 11]])
-	_wall_y("MainEast", 12, 0, 20, [[8, 11]])
-	_wall_y("KitchenWall", -20, -14, 0, [[-5, -2]])
-	_wall_y("OfficeWall", 20, -14, 0, [[-5, -2]])
+	_wall_x("GarageSouth", -28 * K, -16 * K, 16 * K, _window_gaps(-28 * K, true))
+	_wall_x("WallGarageLobby", -14 * K, -30 * K, 30 * K, _k([[-1.5, 1.5]]))
+	_wall_x("WallMidline", 0, -30 * K, 30 * K, _k([[-22, -19], [-2, 2], [19, 22]]))
+	_wall_x("WallNorth", 20 * K, -30 * K, 30 * K, _k([[-3, 3]]))
+	_wall_y("WallWest", -30 * K, -14 * K, 20 * K)
+	_wall_y("WallEast", 30 * K, -14 * K, 20 * K)
+	_wall_y("GarageWest", -16 * K, -28 * K, -14 * K, _window_gaps(-16 * K, false))
+	_wall_y("GarageEast", 16 * K, -28 * K, -14 * K, _window_gaps(16 * K, false))
+	_wall_y("LobbyWest", -8 * K, -14 * K, 0, _k([[-8, -5]]))
+	_wall_y("LobbyEast", 8 * K, -14 * K, 0, _k([[-8, -5]]))
+	_wall_y("MainWest", -12 * K, 0, 20 * K, _k([[8, 11]]))
+	_wall_y("MainEast", 12 * K, 0, 20 * K, _k([[8, 11]]))
+	_wall_y("KitchenWall", -20 * K, -14 * K, 0, _k([[-5, -2]]))
+	_wall_y("OfficeWall", 20 * K, -14 * K, 0, _k([[-5, -2]]))
 	var lw := _mat("LoungeWall", Color(0.32, 0.26, 0.16), 0.6)
-	_wall_x("LoungeNorth", 36, -10, 10, [], LOUNGE_Z, WALL_H, lw)
-	_wall_y("LoungeWest", -10, 20, 36, [], LOUNGE_Z, WALL_H, lw)
-	_wall_y("LoungeEast", 10, 20, 36, [], LOUNGE_Z, WALL_H, lw)
-	_wall_x("LoungeRail", 20.15, -10, 10, [[-3, 3]], LOUNGE_Z, 1.0, lw)
-	# Gold strips where the buyable doors will go.
-	var gold := _mat("DoorStrip", Color(1.0, 0.75, 0.1), 0.4, 1.5, false)
-	for d in [[0, -14, true], [0, 0, true], [-8, -6.5, false], [8, -6.5, false], [-12, 9.5, false],
-			[12, 9.5, false], [-20.5, 0, true], [20.5, 0, true], [0, 20.3, true]]:
-		if d[2]:
-			_paint("DoorStrip", d[0] - 1.3, d[1] - 0.25, d[0] + 1.3, d[1] + 0.25, gold, LOUNGE_Z if d[1] > 20 else 0.0)
-		else:
-			_paint("DoorStrip", d[0] - 0.25, d[1] - 1.3, d[0] + 0.25, d[1] + 1.3, gold)
+	_wall_x("LoungeNorth", 36 * K, -10 * K, 10 * K, [], LOUNGE_Z, WALL_H, lw)
+	_wall_y("LoungeWest", -10 * K, 20 * K, 36 * K, [], LOUNGE_Z, WALL_H, lw)
+	_wall_y("LoungeEast", 10 * K, 20 * K, 36 * K, [], LOUNGE_Z, WALL_H, lw)
+	_wall_x("LoungeRail", 20 * K + 0.15, -10 * K, 10 * K, _k([[-3, 3]]), LOUNGE_Z, 1.0, lw)
+	# Where the buyable doors will go: marble thresholds with brass inlays, in
+	# casino_overhaul.gd's framed entrances.
 
 
-## Carpeted ramp from the main floor up to the lounge (y 12 -> 20, z 0 -> 3).
+## Carpeted ramp from the main floor up to the lounge (blockout y 12 -> 20,
+## scaled; z 0 -> 3), K times wider and longer: a gentler slope.
 func _ramp() -> void:
-	var run := 8.0
+	var run := 8.0 * K
 	var ang := atan2(LOUNGE_Z, run)
 	var b := CSGBox3D.new()
 	b.name = "LoungeRamp"
-	b.size = Vector3(6.0, 0.4, sqrt(run * run + LOUNGE_Z * LOUNGE_Z))
+	b.size = Vector3(6.0 * K, 0.4, sqrt(run * run + LOUNGE_Z * LOUNGE_Z))
 	b.rotation.x = ang
-	b.position = _p(0.0, 16.0, LOUNGE_Z * 0.5) + Vector3(0, -0.2 * cos(ang), -0.2 * sin(ang))
+	b.position = _p(0.0, 16.0 * K, LOUNGE_Z * 0.5) + Vector3(0, -0.2 * cos(ang), -0.2 * sin(ang))
 	b.material = _mat("Ramp", Color(0.6, 0.45, 0.2), 0.9)
 	_add(_geo, b)
 	var rail := _mat("Brass", Color(0.8, 0.6, 0.25), 0.3, 0.0, false)
-	for x in [-3.1, 3.1]:
+	for x in [-3.0 * K - 0.1, 3.0 * K + 0.1]:
 		var r := CSGBox3D.new()
 		r.name = "RampRail"
 		r.size = Vector3(0.15, 1.0, b.size.z)
 		r.rotation.x = ang
-		r.position = _p(x, 16.0, LOUNGE_Z * 0.5 + 0.5)
+		r.position = _p(x, 16.0 * K, LOUNGE_Z * 0.5 + 0.5)
 		r.material = rail
 		_add(_geo, r)
 
@@ -269,25 +302,23 @@ func _garage() -> void:
 	var concrete := _mat("Concrete", Color(0.5, 0.5, 0.5))
 	for x in [-10.0, -3.5, 3.5, 10.0]:
 		for y in [-24.0, -18.0]:
+			_g(x, y)
 			_box("Pillar", x - 0.4, y - 0.4, 0, x + 0.4, y + 0.4, WALL_H, concrete)
-	var cars := [_mat("CarRed", Color(0.55, 0.08, 0.08), 0.4), _mat("CarBlue", Color(0.12, 0.18, 0.45), 0.4),
-			_mat("CarWhite", Color(0.75, 0.75, 0.75), 0.4)]
-	var spots := [[-13, -25], [-7, -26], [7, -25.5], [13, -24.5], [-13, -17.5], [13, -17]]
-	for i in spots.size():
-		var x: float = spots[i][0]
-		var y: float = spots[i][1]
-		_box("Car", x - 1.0, y - 2.2, 0, x + 1.0, y + 2.2, 1.4, cars[i % 3])
-	_box("ValetBooth", -2, -27.7, 0, 2, -26, 2.4, _mat("Booth", Color(0.8, 0.7, 0.3)))
-	# Spawn marker on the floor.
+	_g0()
+	# The cars and the valet booth are built in casino_overhaul.gd.
+	# Spawn marker on the floor, just ahead of the start.
 	var green := _mat("SpawnPaint", Color(0.1, 1.0, 0.3), 0.4, 1.2, false)
 	for i in 4:
-		_paint("SpawnArrow", -0.25, -20.6 + i * 0.6, 0.25, -20.3 + i * 0.6, green)
+		var y := PLAYER_START.y + 0.9 + i * 0.6
+		_paint("SpawnArrow", -0.25, y, 0.25, y + 0.3, green)
 
 
 func _lobby() -> void:
-	_box("FrontDesk", -5, -4, 0, 5, -3, 1.1, _mat("Desk", Color(0.35, 0.22, 0.12), 0.5))
+	# The reception desk is built in casino_overhaul.gd.
+	_g(0, -9)
 	_cyl("Fountain", 0, -9, 0, 1.8, 0.6, _mat("Fountain", Color(0.55, 0.55, 0.6), 0.4))
 	_cyl("FountainWater", 0, -9, 0.6, 1.6, 0.02, _mat("Water", Color(0.2, 0.5, 0.8), 0.05, 0.6, false))
+	_g(8, 0)
 	_box("ATM", 6.5, -1.5, 0, 7.5, -0.7, 1.8, _mat("ATM", Color(0.15, 0.5, 0.25), 0.4, 0.6, false))
 
 
@@ -296,26 +327,38 @@ func _main_floor() -> void:
 	var wood := _mat("TableWood", Color(0.3, 0.15, 0.08), 0.5)
 	var wheel := _mat("Wheel", Color(0.65, 0.48, 0.12), 0.3, 0.2, false)
 	for t in [[-7, 4], [7, 4], [-7, 10], [7, 10]]:
+		_g(t[0], t[1])
 		_cyl("RouletteTable", t[0], t[1], 0, 1.6, 0.9, wood, 1.6, 0.9)
 		_cyl("RouletteFelt", t[0], t[1], 0.9, 1.5, 0.03, felt, 1.6, 0.9)
 		_cyl("RouletteWheel", t[0] - 1.6, t[1], 0.9, 0.6, 0.15, wheel)
-	_box("CashierCage", 7, 15, 0, 11.5, 19.5, 2.6, _mat("Cage", Color(0.75, 0.65, 0.3), 0.4))
+	# The cashier is built in casino_overhaul.gd.
 	_mystery_box()
 
 
+## Where the slot machines stand along each row (scaled y): two runs of 12 with
+## a cross aisle between them, in line with the door from the main floor.
+const SLOT_YS := [3.4, 16.6]
+const SLOTS_PER_RUN := 12
+
+
 func _slot_hall() -> void:
-	# Rows of real slot machines, back to back, facing the aisles.
+	# Rows of real slot machines, back to back, facing the aisles: the rows sit
+	# K times further apart and run the length of the bigger hall, in two runs.
 	var n := 0
 	for x in [-27.0, -22.5, -18.0]:
-		for i in 18:
-			var y := 2.8 + i * 0.8
-			_prop("slot_machine", "Slot%d" % n, x + 0.31, y, 0.0, PI * 0.5)
-			_prop("slot_machine", "Slot%d" % (n + 1), x - 0.31, y, 0.0, -PI * 0.5)
-			n += 2
+		_g(x, 0)
+		for y0 in SLOT_YS:
+			for i in SLOTS_PER_RUN:
+				var y: float = y0 + i * 0.8
+				_prop("slot_machine", "Slot%d" % n, x + 0.31, y, 0.0, PI * 0.5)
+				_prop("slot_machine", "Slot%d" % (n + 1), x - 0.31, y, 0.0, -PI * 0.5)
+				n += 2
 	# One toppled machine by the door to the main floor.
+	_g(-14.0, 6.0)
 	var t := _prop("slot_machine", "SlotToppled", -14.0, 6.0, 0.3, 0.0)
 	t.rotation = Vector3(-PI * 0.5, 0.35, 0.0)
 	# Neon sign on the west wall, facing the hall.
+	_g(-30, 10)
 	_prop("neon_sign", "NeonSign", -29.8, 10.0, 2.3, -PI * 0.5)
 
 
@@ -324,11 +367,13 @@ func _pit() -> void:
 	var wood := _mat("TableWood", Color(0.3, 0.15, 0.08), 0.5)
 	for x in [16.0, 21.0, 26.0]:
 		for y in [4.0, 9.0]:
+			_g(x, y)
 			_prop("blackjack_table", "BlackjackTable", x, y, 0.0, PI)
 			_prop("bar_stool", "Stool", x - 0.6, y + 1.35, 0.0, 0.0)
 			_prop("bar_stool", "Stool", x + 0.6, y + 1.35, 0.0, 0.0)
 	var poker := _mat("PokerFelt", Color(0.1, 0.18, 0.45), 1.0, 0.0, false)
 	for x in [17.5, 24.5]:
+		_g(x, 15)
 		_cyl("PokerTable", x, 15, 0, 1.4, 0.85, wood, 1.8)
 		_cyl("PokerFelt", x, 15, 0.85, 1.3, 0.03, poker, 1.8)
 
@@ -336,42 +381,51 @@ func _pit() -> void:
 func _buffet() -> void:
 	var steel := _mat("Steel", Color(0.68, 0.7, 0.72), 0.3)
 	for y in [-3.0, -11.0]:
+		_g(-14, y)
 		_box("BuffetLine", -18, y - 0.5, 0, -10, y + 0.5, 1.0, steel)
 	for t in [[-16, -7], [-12, -7]]:
+		_g(t[0], t[1])
 		_cyl("DinerTable", t[0], t[1], 0, 0.9, 0.8, _mat("DinerTable", Color(0.55, 0.45, 0.32), 0.6))
+	_g(-30, -7.25)
 	_box("KitchenCounter", -29.5, -13.5, 0, -28.5, -1, 1.0, steel)
 	var stove := _mat("Stove", Color(0.18, 0.18, 0.2), 0.5)
+	_g(-24, -7.25)
 	_box("Stove", -26, -8, 0, -22, -6.5, 1.0, stove)
+	_g(-24, -11.25)
 	_box("Stove", -26, -12, 0, -22, -10.5, 1.0, stove)
+	_g(-30, 0)
 	_box("Freezer", -29.5, -0.85, 0, -25, -0.15, 2.6, steel)
 
 
 func _security() -> void:
 	var desk := _mat("OfficeDesk", Color(0.25, 0.25, 0.28), 0.5)
+	_g(14, 0)
 	_box("SecurityDesk", 10, -1.5, 0, 18, -0.7, 1.0, desk)
 	var screen := _mat("Monitor", Color(0.3, 1.0, 0.5), 0.2, 2.0, false)
 	for i in 8:
 		var x := 10.5 + i
 		_box("Monitor", x - 0.4, -0.6, 1.0, x + 0.4, -0.45, 1.6, screen)
-	for d in [[23, -3], [27, -3], [23, -8], [27, -8]]:
-		_box("Desk", d[0] - 1, d[1] - 0.6, 0, d[0] + 1, d[1] + 0.6, 0.8, desk)
+	# The office desks are built in casino_overhaul.gd.
+	_g(30, -12.5)
 	_box("PowerSwitch", 29.4, -13, 0.8, 29.85, -12, 2.0, _mat("Power", Color(1.0, 0.85, 0.0), 0.3, 2.5, false))
 
 
 func _lounge() -> void:
 	var z := LOUNGE_Z
 	var bar := _mat("Bar", Color(0.42, 0.22, 0.09), 0.4)
+	_g(-10, 30)
 	_box("Bar", -9.5, 26, z, -8, 34, z + 1.1, bar)
 	_box("BarShelves", -9.85, 26, z + 1.1, -9.6, 34, z + 2.8, _mat("Bottles", Color(0.9, 0.6, 0.2), 0.2, 1.5, false))
 	for i in 6:
 		_prop("bar_stool", "BarStool", -7.3, 26.8 + i * 1.3, z, 0.0)
 	var felt := _mat("VipFelt", Color(0.4, 0.05, 0.1), 1.0, 0.0, false)
 	for t in [[2, 25], [6, 29]]:
+		_g(t[0], t[1])
 		_cyl("VipTable", t[0], t[1], z, 1.4, 0.9, bar)
 		_cyl("VipFelt", t[0], t[1], z + 0.9, 1.3, 0.03, felt)
 	var sofa := _mat("Sofa", Color(0.45, 0.08, 0.35), 0.9)
-	_box("Sofa", -6, 22.5, z, -2, 23.5, z + 0.8, sofa)
-	_box("Sofa", 5, 33.5, z, 9, 34.5, z + 0.8, sofa)
+	# The sofas are built in casino_overhaul.gd.
+	_g(0, 36)
 	var vault := CSGCylinder3D.new()
 	vault.name = "VaultDoor"
 	vault.radius = 2.2
@@ -388,17 +442,19 @@ func _lounge() -> void:
 func _signs() -> void:
 	# [x, y, z, wall along x?, text seen from the south/west side, from the north/east side, colour]
 	var signs := [
-		[0, -14, 2.6, true, "LOBBY", "PARKING", Color(0.9, 0.9, 0.9)],
-		[0, 0, 2.6, true, "CASINO", "LOBBY", Color(1.0, 0.3, 0.3)],
-		[-8, -6.5, 2.6, false, "LOBBY", "BUFFET", Color(1.0, 0.7, 0.3)],
-		[8, -6.5, 2.6, false, "SECURITY", "LOBBY", Color(0.4, 1.0, 0.5)],
-		[-12, 9.5, 2.6, false, "CASINO", "SLOTS", Color(1.0, 0.3, 0.8)],
-		[12, 9.5, 2.6, false, "BLACKJACK", "CASINO", Color(0.3, 1.0, 0.6)],
-		[-20.5, 0, 2.6, true, "SLOTS", "BUFFET", Color(1.0, 0.3, 0.8)],
-		[20.5, 0, 2.6, true, "BLACKJACK", "SECURITY", Color(0.3, 1.0, 0.6)],
-		[0, 20.2, LOUNGE_Z + 2.3, true, "HIGH ROLLERS", "", Color(1.0, 0.8, 0.3)],
+		[0, -14, 3.15, true, "LOBBY", "PARKING", Color(0.9, 0.9, 0.9)],
+		[0, 0, 3.15, true, "CASINO", "LOBBY", Color(1.0, 0.3, 0.3)],
+		[-8, -6.5, 3.15, false, "LOBBY", "BUFFET", Color(1.0, 0.7, 0.3)],
+		[8, -6.5, 3.15, false, "SECURITY", "LOBBY", Color(0.4, 1.0, 0.5)],
+		[-12, 9.5, 3.15, false, "CASINO", "SLOTS", Color(1.0, 0.3, 0.8)],
+		[12, 9.5, 3.15, false, "BLACKJACK", "CASINO", Color(0.3, 1.0, 0.6)],
+		[-20.5, 0, 3.15, true, "SLOTS", "BUFFET", Color(1.0, 0.3, 0.8)],
+		[20.5, 0, 3.15, true, "BLACKJACK", "SECURITY", Color(0.3, 1.0, 0.6)],
+		[0, 20.13, LOUNGE_Z + 3.0, true, "HIGH ROLLERS", "", Color(1.0, 0.8, 0.3)],
 	]
 	for s in signs:
+		s[0] *= K   # doorways moved out with the walls
+		s[1] *= K
 		for side in [0, 1]:
 			var text: String = s[4 + side]
 			if text == "":
@@ -427,11 +483,11 @@ func _lamp(name: String, x: float, y: float, z: float, color: Color, energy: flo
 	var l := OmniLight3D.new()
 	l.name = name
 	l.light_color = color
-	l.light_energy = energy
-	l.omni_range = rng
+	l.light_energy = energy * 1.35    # bigger rooms, higher ceilings
+	l.omni_range = rng * K
 	l.omni_attenuation = 1.2
 	l.light_volumetric_fog_energy = 0.0
-	l.position = _p(x, y, z)
+	l.position = _p(x * K, y * K, z + LAMP_LIFT)
 	_add(_root.get_node("CasinoLamps"), l)
 	if group != "":
 		l.add_to_group(group, true)
@@ -456,6 +512,9 @@ func _lamps() -> void:
 	_lamp("PitS", 21, 6, 2.8, Color(1.0, 0.85, 0.6), 2.2, 11)
 	_lamp("PitN", 21, 14, 2.8, Color(1.0, 0.85, 0.6), 2.2, 11, "flicker_lamp")
 	_lamp("Lounge", 0, 28, LOUNGE_Z + 2.7, Color(1.0, 0.75, 0.35), 3.0, 14)
+	# The bigger lounge gets two more of the same lamp: over the bar and the VIP tables.
+	_lamp("LoungeBar", -7.5, 30, LOUNGE_Z + 2.7, Color(1.0, 0.75, 0.35), 2.2, 10)
+	_lamp("LoungeVip", 5, 27, LOUNGE_Z + 2.7, Color(1.0, 0.75, 0.35), 2.2, 10, "flicker_lamp")
 
 
 func _zombie_spawns() -> void:
@@ -588,14 +647,15 @@ func _prop(scene: String, name: String, x: float, y: float, z: float, yaw: float
 	return n
 
 
-## Spots the mystery box can sit at (blockout x, y, z; the way its front faces).
-## It starts each game on a random one and moves between them (mystery_box.gd).
+## Spots the mystery box can sit at (scaled x, y, z; the way its front faces),
+## each against a wall. It starts each game on a random one and moves between
+## them (mystery_box.gd).
 const BOX_SPOTS := [
-	["MainFloor", -9.0, 19.1, 0.0, Vector2(0, -1)],
-	["Pit", 29.2, 12.5, 0.0, Vector2(-1, 0)],
-	["Buffet", -8.8, -1.6, 0.0, Vector2(-1, 0)],
-	["Security", 25.0, -13.2, 0.0, Vector2(0, 1)],
-	["Lounge", 9.2, 24.0, LOUNGE_Z, Vector2(-1, 0)],
+	["MainFloor", -13.5, 29.1, 0.0, Vector2(0, -1)],
+	["Pit", 44.2, 18.75, 0.0, Vector2(-1, 0)],
+	["Buffet", -12.8, -2.4, 0.0, Vector2(-1, 0)],
+	["Security", 37.5, -20.2, 0.0, Vector2(0, 1)],
+	["Lounge", 14.2, 36.0, LOUNGE_Z, Vector2(-1, 0)],
 ]
 
 

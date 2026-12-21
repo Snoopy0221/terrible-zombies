@@ -77,6 +77,13 @@ const PISTOL_ADS := Vector3(0.0, -0.0235, -0.24)
 const SWING_TIME := 0.88    # knife slash, seconds (was 0.38)
 const SLIDE_TRAVEL := 0.022
 const MAG_DROP := 0.12      # how far the magazine falls out during a reload
+# Where the pistol's right hand holds it (the middle of the grip, pistol space)
+# and how big the hand is next to the SPAS-12 grip the hands were made for.
+const PISTOL_GRIP := Vector3(0.0, -0.085, 0.05)
+const PISTOL_HAND_SCALE := 0.9
+# The knife hand's forearm direction (knife pivot space).
+const KNIFE_FOREARM := Vector3(0.35, -0.9, 0.25)
+
 # Pistol reload, left hand (camera space, metres): comes up from below the
 # bottom-left of the view with the new magazine, pushes it home, drops away.
 const RELOAD_HAND_FROM := Vector3(-0.16, -0.34, -0.3)
@@ -111,6 +118,7 @@ func _ready() -> void:
 	_reload_hand.name = "ReloadHand"
 	_reload_hand.visible = false
 	camera.add_child(_reload_hand)
+	_add_hands()
 	health.max_health = Config.player_max_health
 	health.changed.connect(func(current: float, maximum: float) -> void:
 		Events.player_health_changed.emit(current, maximum))
@@ -740,3 +748,23 @@ func _current_spread(weapon: WeaponDef) -> float:
 		return 0.0
 	var spread := weapon.spread_degrees + weapon.bloom_spread_degrees * _bloom
 	return spread * lerpf(1.0, weapon.ads_spread_multiplier, _ads)
+
+
+## The pistol's right hand on its grip, and the knife held in a closed right fist
+## (FPHands, coloured for the character being played). The knife's old box glove
+## is hidden.
+func _add_hands() -> void:
+	var on_grip := FPHands.make("HandR")
+	_pistol.add_child(on_grip)
+	on_grip.transform = Transform3D(Basis().scaled(Vector3.ONE * PISTOL_HAND_SCALE), PISTOL_GRIP)
+	for part in ["Fist", "KnucklePad", "Thumb", "Wrist", "Forearm"]:
+		var n := _knife_pivot.get_node_or_null(part) as Node3D
+		if n:
+			n.visible = false
+	var fist := FPHands.make("FistR")
+	_knife_pivot.add_child(fist)
+	# The handle runs forward (-Z) out of the thumb side; the forearm comes up from
+	# below and a little behind (a hammer grip, wrist cocked).
+	var mesh_frame := ViewHand._frame(Vector3(-0.17, -0.29, 0.94), Vector3.UP)
+	fist.transform = Transform3D(ViewHand._frame(KNIFE_FOREARM, Vector3.FORWARD) * mesh_frame.inverse(),
+			Vector3.ZERO).scaled_local(Vector3.ONE * 0.85)

@@ -314,6 +314,7 @@ func _update_self_body() -> void:
 	if i >= 0:
 		_self_body.set_look(i)
 		ViewHand.sleeve = PlayerPuppet.SLEEVES[i]
+		FPHands.set_look(i)
 	var head := p.get_node_or_null("Head") as Node3D
 	var alive: bool = p.is_alive() if p.has_method("is_alive") else true
 	_self_body.set_pose(p.global_position, p.rotation.y, head.rotation.x if head else 0.0, null, alive)

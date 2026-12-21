@@ -9,6 +9,11 @@ extends CanvasLayer
 ##       dev_marks.txt (project folder when run from the editor), and leaves a
 ##       numbered arrow on the floor
 ##   F12 hide / show this overlay
+## Launch options (after -- on the command line, debug builds only):
+##   --round=N   start the map at round N
+##   --gun=NAME  start holding that gun (its file name, e.g. ak74u, mpl)
+##   --all-guns  start carrying every gun (keys 1-7)
+## e.g. godot --path . res://scenes/casino.tscn -- --round=30 --gun=ak74u
 ## In release builds (exported without debug) the overlay starts hidden and the
 ## hotkeys are off, so players can't skip rounds or spawn zombies.
 
@@ -20,6 +25,8 @@ var _label: Label
 var _last_hit := "-"
 var _marks := 0
 var _last_mark := ""
+var _start_round := 0      # --round=N, applied once the map is up
+var _start_gun := ""      # --gun=NAME
 
 
 func _ready() -> void:
@@ -28,6 +35,14 @@ func _ready() -> void:
 		visible = false
 		set_process_unhandled_input(false)
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if OS.is_debug_build():
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--round="):
+				_start_round = arg.get_slice("=", 1).to_int()
+			elif arg.begins_with("--gun="):
+				_start_gun = arg.get_slice("=", 1).to_lower()
+			elif arg == "--all-guns":
+				Config.player_carries_all_guns = true
 	_label = Label.new()
 	_label.position = Vector2(10, 8)
 	_label.add_theme_font_size_override("font_size", 14)
@@ -39,6 +54,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	_apply_launch_options()
 	if not visible:
 		return
 	var lines := PackedStringArray()
@@ -191,3 +207,25 @@ func _drop_arrow(at: Vector3, yaw: float, n: int) -> void:
 	label.modulate = Color(0.2, 1.0, 0.4)
 	label.position = Vector3(0, 0.6, 0)
 	root.add_child(label)
+
+
+## --round / --gun from the command line, once the map and its player are up.
+func _apply_launch_options() -> void:
+	if _start_round <= 0 and _start_gun == "":
+		return
+	var player := get_tree().get_first_node_in_group("player")
+	if player == null or RoundManager.phase == RoundManager.Phase.IDLE and Config.rounds_autostart:
+		return
+	if _start_round > 0:
+		RoundManager.skip_rounds(_start_round - RoundManager.round_number)
+		_start_round = 0
+	if _start_gun != "":
+		var list: Array = player.get("weapons")
+		for i in list.size():
+			var w: WeaponDef = list[i]
+			if w and (w.resource_path.get_file().get_basename().to_lower() == _start_gun \
+					or w.display_name.to_lower() == _start_gun):
+				player.give_weapon(w)
+				player.switch_weapon(i)
+				break
+		_start_gun = ""
