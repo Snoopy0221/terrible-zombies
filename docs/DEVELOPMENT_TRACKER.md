@@ -728,3 +728,8 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - Hallways: widen and dress the connecting passages (lobby doors, buffet/security corridors).
 - More casino decay passes; check performance (FPS) with the new decks lit.
 - Character and weapon animation polish (hands, reloads); the crawler foot-joint stretch.
+
+## 2026-12-21: Crawlers' legs slide (crawl snag fix)
+- The crawl snag check's worst gaps were always the ankle: a dragged foot gripped the floor and the ankle joint pulled apart (0.12-0.14 m in about 1 run in 3, on the old map too).
+- `zombie_body.gd` `_slide_legs()`: while a zombie crawls, its feet and shins get a low-friction physics material (0.05); back to normal when it stops crawling.
+- Crawl snag check: 6 of 6 runs pass, worst gap 0.049-0.108 m (limit 0.12). Ragdoll check passes.

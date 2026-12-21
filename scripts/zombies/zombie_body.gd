@@ -568,6 +568,8 @@ func _physics_process(delta: float) -> void:
 		_struggle_t = STRUGGLE_TIME   # tries to push itself up before it gives in and crawls
 		_hand_plant = {"l": Vector3.ZERO, "r": Vector3.ZERO}
 		_hand_reaching = {"l": false, "r": false}
+	if _crawling != _was_crawling:
+		_slide_legs(_crawling)
 	_was_crawling = _crawling
 	if active or _crawling:
 		_assist = minf(_assist + delta / 0.7, 1.0)
@@ -2150,6 +2152,18 @@ func is_standing() -> bool:
 
 func is_crawling() -> bool:
 	return _crawling
+
+
+## A crawler drags its legs: the feet and shins slide over the floor instead of
+## gripping it, so a foot doesn't catch and pull the ankle apart.
+static var _slick: PhysicsMaterial
+func _slide_legs(on: bool) -> void:
+	if _slick == null:
+		_slick = PhysicsMaterial.new()
+		_slick.friction = 0.05
+	for nm in ["foot_l", "foot_r", "shin_l", "shin_r"]:
+		if bodies.has(nm) and is_instance_valid(bodies[nm]):
+			(bodies[nm] as RigidBody3D).physics_material_override = _slick if on else null
 
 
 ## Height of the floor under the pelvis, or null.
