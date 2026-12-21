@@ -266,7 +266,7 @@ func _run() -> void:
 	for attempt in 4:
 		if not hz[0].is_alive():
 			break
-		_aim_at_visible_head(hz[0])
+		_aim_at(_head(hz[0]))
 		await _frames(2)
 		if attempt == 0:
 			await _shot("20_mpl_head_aim")
@@ -357,7 +357,7 @@ func _line_up_zombies(count: int, dist: float, spacing: float) -> Array[Node3D]:
 			continue
 		var offset := (float(i) - float(count - 1) * 0.5) * spacing
 		z.global_position = _player.global_position + fwd * dist + side * offset
-		z.look_at(_player.global_position, Vector3.UP, true)
+		z.look_at(_player.global_position, Vector3.UP)   # zombies face along -Z, as they do chasing you
 		out.append(z)
 	_check(out.size() == count, "spawned %d test zombies" % count)
 	return out
@@ -422,25 +422,6 @@ func _aim_at(point: Vector3) -> void:
 	var to := point - cam.global_position
 	_player.rotation.y = atan2(-to.x, -to.z)   # turn to it too: recoil can leave the aim off to the side
 	_player.head.rotation.x = atan2(to.y, Vector2(to.x, to.z).length())
-
-
-## Aims at a part of the zombie's head the camera can actually see. Some zombie
-## looks lean or hold their head so the torso hitbox covers the head's middle
-## from the front; this test checks headshot damage, so it aims where a player
-## would: at the visible part of the head (the middle, else a little above or
-## to the side).
-func _aim_at_visible_head(zombie: Node3D) -> void:
-	var centre := _head(zombie)
-	var cam: Camera3D = _player.camera
-	for off in [Vector3.ZERO, Vector3(0, 0.06, 0), Vector3(0, 0.1, 0), Vector3(0, 0.13, 0),
-			Vector3(0, 0.06, 0.06), Vector3(0, 0.06, -0.06), Vector3(0, -0.05, 0)]:
-		_aim_at(centre + off)
-		var q := PhysicsRayQueryParameters3D.create(cam.global_position, cam.global_position - cam.global_basis.z * 20.0)
-		q.exclude = [_player.get_rid()]
-		var hit := cam.get_world_3d().direct_space_state.intersect_ray(q)
-		if hit and (hit.collider as Node).name == "head":
-			return
-	_aim_at(centre)
 
 
 ## A zombie's chest in world space (its ragdoll's upper body, even when knocked down).
@@ -519,7 +500,7 @@ func _test_ak() -> void:
 	for attempt in 4:
 		if not akh[0].is_alive():
 			break
-		_aim_at_visible_head(akh[0])
+		_aim_at(_head(akh[0]))
 		await _frames(2)
 		await _press("fire")
 		await _seconds(0.15)
@@ -557,7 +538,7 @@ func _spawn_at(along: float, side: float) -> Node3D:
 	var z: Node3D = _rounds.spawn_extra()
 	if z != null:
 		z.global_position = _player.global_position + fwd * along + right * side
-		z.look_at(_player.global_position, Vector3.UP, true)
+		z.look_at(_player.global_position, Vector3.UP)   # zombies face along -Z, as they do chasing you
 	return z
 
 
