@@ -195,6 +195,11 @@ func health_left(region: Hit.Region) -> float:
 	return float(_region_hp.get(region, 0.0))
 
 
+## A region's full HP for this zombie (its round's health).
+func health_max(region: Hit.Region) -> float:
+	return float(_region_max.get(region, 0.0))
+
+
 func _knock_down() -> void:
 	_impulses.clear()
 	body.knock_down(Config.ragdoll_min_time)

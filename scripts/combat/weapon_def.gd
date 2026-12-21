@@ -73,5 +73,9 @@ enum Type { MELEE, GUN, THROWABLE }
 @export var wave_range := 0.0             ## metres; 0 = no wave
 @export var wave_radius := 0.8
 @export var wave_impulse := 0.0           ## N·s, a BLAST hit (launches at Config.blast_launch_threshold and up)
-@export var wave_damage := 0.0            ## extra damage the wave itself does (pellets do the rest)
+@export var wave_damage := 0.0            ## damage the wave does (unless wave_kill_rounds sets it per round)
 @export var wave_edge_fraction := 0.4
+## Energy wave vs zombies: shots to kill = ceil(round / this) anywhere in the
+## wave (10: one shot rounds 1-10, two shots 11-20, three 21-30...). Each
+## hit takes that share of the zombie's full torso HP. 0 = use wave_damage.
+@export var wave_kill_rounds := 0

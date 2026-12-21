@@ -287,8 +287,10 @@ func _shot(weapon_index: int, origin: Vector3, forward: Vector3, spread_scale: f
 	var weapon := _weapon(weapon_index)
 	if not is_host() or p == null or weapon == null:
 		return
-	Combat.fire_ray(p, origin, forward, weapon, [], spread_scale)
-	Combat.energy_wave(p, origin, forward, weapon)
+	if weapon.wave_range > 0.0:
+		Combat.energy_wave(p, origin, forward, weapon)   # the wave is the shot
+	else:
+		Combat.fire_ray(p, origin, forward, weapon, [], spread_scale)
 	p.flash()
 
 
