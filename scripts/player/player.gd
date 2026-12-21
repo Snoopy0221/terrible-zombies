@@ -91,6 +91,9 @@ const RELOAD_HAND_ELBOW := Vector3(-0.3, -0.5, -0.1)
 const RELOAD_HAND_UNDER := 0.035   # fist this far below the magazine base
 ## Weapon switch: how far the old gun dips out and the new one rises from (metres).
 const SWITCH_DIP := 0.3
+## Sprinting with the pistol: held up near the chest, muzzle tipped up and in.
+const PISTOL_SPRINT_OFFSET := Vector3(-0.06, 0.1, 0.03)
+const PISTOL_SPRINT_ROTATION := Vector3(0.55, 0.35, 0.3)
 ## Projectiles start this far along the aim line if the gun has no muzzle node.
 const PROJECTILE_FALLBACK_OFFSET := 0.5
 ## Keys for the weapon_1..weapon_N actions, registered at runtime if missing.
@@ -102,6 +105,39 @@ var _ads := 0.0      # 0 = hip, 1 = fully aimed down the sights
 var _base_fov := 80.0
 var _magazine_rest: Vector3
 var _reload_hand: ViewHand
+
+# Movement feel: camera bob, the sprint pose, look sway, landing dip.
+## Metres walked per footstep, walking and sprinting (one bob cycle = two steps).
+const STEP_WALK := 0.8
+const STEP_SPRINT := 1.15
+## Camera bob at full walking pace / full sprint: dip at each footfall (m),
+## side to side (m), and roll (rad). Kept small: it should be felt, not seen.
+const BOB_DIP := Vector2(0.016, 0.034)
+const BOB_SIDE := Vector2(0.01, 0.018)
+const BOB_ROLL := Vector2(0.004, 0.011)
+## The gun's own bob (a figure eight), walking / sprinting.
+const GUN_BOB := Vector2(0.007, 0.016)
+## Sprinting arms: the jolt at each footfall (m down, m back), its muzzle dip
+## (rad), and how far the arms pump forward and back with the stride (m).
+const SPRINT_JOLT := Vector3(0.0, 0.009, 0.014)
+const SPRINT_JOLT_PITCH := 0.035
+const SPRINT_PUMP := 0.007
+const GUN_BOB_TURN := Vector2(0.012, 0.04)
+const SPRINT_IN := 0.3    ## s into the sprint pose
+const SPRINT_OUT := 0.18  ## s back to ready (quicker: you want to shoot)
+const SPRINT_FOV := 4.0   ## degrees wider at full sprint
+const SPRINT_SHOT_HOLD := 0.4   ## s after a shot before the gun drops into the sprint pose
+const LOOK_SWAY := 0.0006       ## gun lag per pixel of mouse movement
+const LOOK_SWAY_MAX := 0.06
+var _sprinting := false   ## this tick: sprint held, moving forward, on the ground
+var _sprint := 0.0        ## 0..1 into the sprint pose
+var _move := 0.0          ## smoothed ground speed / walking speed
+var _phase := 0.0         ## bob phase (radians, PI per footstep)
+var _since_shot := 10.0
+var _look_sway := Vector2.ZERO
+var _was_on_floor := true
+var _land := 0.0          ## size of the last landing dip (m)
+var _land_t := 1.0        ## 0..1 through it
 
 
 func _ready() -> void:
@@ -178,6 +214,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Slower turning while zoomed in, so aim feels the same on screen.
 		var sens := mouse_sensitivity * _zoom_ratio()
 		rotate_y(-event.relative.x * sens)
+		_look_sway = (_look_sway + event.relative * LOOK_SWAY).limit_length(LOOK_SWAY_MAX)
 		head.rotate_x(-event.relative.y * sens)
 		head.rotation.x = clampf(head.rotation.x, deg_to_rad(-89.0), deg_to_rad(89.0))
 	elif event.is_action_pressed("ui_cancel"):
@@ -220,16 +257,25 @@ func _physics_process(delta: float) -> void:
 
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
+	# Sprinting is running forward (or forward and to the side), not backwards.
+	var sprint_held := Input.is_action_pressed("sprint") and input_dir.y < -0.3 and not is_aiming()
 	var speed := walk_speed
 	if is_aiming():
 		speed = lerpf(walk_speed, walk_speed * Config.ads_move_multiplier, _ads)
-	elif Input.is_action_pressed("sprint"):
+	elif sprint_held:
 		speed = sprint_speed
+	speed *= Config.game_pace
+	_sprinting = sprint_held and is_on_floor()
 	var target := direction * speed
 	var weight := clampf(acceleration * delta, 0.0, 1.0)
 	velocity.x = lerpf(velocity.x, target.x, weight)
 	velocity.z = lerpf(velocity.z, target.z, weight)
+	var fall := -velocity.y
 	move_and_slide()
+	if is_on_floor() and not _was_on_floor and fall > 2.0:
+		_land = clampf(fall * 0.012, 0.0, 0.07)   # a harder landing dips further
+		_land_t = 0.0
+	_was_on_floor = is_on_floor()
 	_tick_prev = _tick_now
 	_tick_now = global_position
 	if _tick_prev.distance_to(_tick_now) > CAMERA_SNAP:
@@ -281,6 +327,7 @@ func _update_weapons(delta: float) -> void:
 			_fire_cooldown = 1.0 / weapon.fire_rate
 			if ammo_in_magazine > 0:
 				ammo_in_magazine -= 1
+				_since_shot = 0.0
 				_shoot(weapon, origin, forward)
 				_emit_ammo()
 				if ammo_in_magazine == 0:
@@ -375,12 +422,14 @@ func _spread(forward: Vector3, degrees: float) -> Vector3:
 
 func _process(delta: float) -> void:
 	_smooth_camera()
+	var gun_bob := _update_motion(delta)
 	# Aim down the sights: slide the gun onto the centre line and zoom in.
 	var ads_time := primary_weapon.ads_time if primary_weapon else 0.18
 	_ads = move_toward(_ads, 1.0 if is_aiming() else 0.0, delta / maxf(ads_time, 0.01))
 	var aim := smoothstep(0.0, 1.0, _ads)
 	var ads_fov := primary_weapon.ads_fov if primary_weapon else _base_fov
-	camera.fov = lerpf(_base_fov, ads_fov, aim)
+	camera.fov = lerpf(_base_fov, ads_fov, aim) + SPRINT_FOV * smoothstep(0.0, 1.0, _sprint)
+	var sprint_pose := smoothstep(0.0, 1.0, _sprint)
 	# The pistol aims with its iron sights, so the dot goes; guns without usable
 	# sights keep it.
 	var current_view := _current_view()
@@ -405,6 +454,9 @@ func _process(delta: float) -> void:
 		view.aim = _ads
 		view.dip = dip
 		view.holster = holster
+		view.sprint = sprint_pose
+		view.motion_offset = gun_bob[0]
+		view.motion_rotation = gun_bob[1]
 
 	var kick := lerpf(1.0, 0.4, aim)
 	# Reload: the gun rolls onto its side with the grip turned in towards the
@@ -418,9 +470,9 @@ func _process(delta: float) -> void:
 		mag_out = smoothstep(0.2, 0.4, reload) * (1.0 - smoothstep(0.5, 0.7, reload))
 	_pistol.position = PISTOL_REST.lerp(PISTOL_ADS, aim) \
 			+ Vector3(-0.03 * lower, -dip + 0.07 * lower, _recoil * 0.08 * kick + 0.03 * lower) \
-			+ GunView.HOLSTER_OFFSET * holster
+			+ GunView.HOLSTER_OFFSET * holster + PISTOL_SPRINT_OFFSET * sprint_pose + gun_bob[0]
 	_pistol.rotation = Vector3(_recoil * 0.25 * kick + 0.3 * lower, 0.15 * lower, -1.05 * lower) \
-			+ GunView.HOLSTER_ROTATION * holster
+			+ GunView.HOLSTER_ROTATION * holster + PISTOL_SPRINT_ROTATION * sprint_pose + gun_bob[1]
 	_magazine.position = _magazine_rest + Vector3(0.0, -MAG_DROP * mag_out, 0.0)
 	_magazine.visible = mag_out < 0.95 or reload > 0.45   # the new one, in the hand
 	_update_reload_hand(reload if _pistol.visible and holster <= 0.0 else -1.0)
@@ -452,6 +504,49 @@ func _process(delta: float) -> void:
 		if _swing >= 1.0:
 			_swing = -1.0
 			_knife_pivot.visible = false
+
+
+## Camera bob, the sprint blend, look sway and the landing dip. Moves the
+## camera (on top of _smooth_camera) and returns the gun's bob and sway,
+## [offset, rotation] in camera space. Steps follow the distance walked, so the
+## bob slows with the pace and fades out smoothly when you stop.
+func _update_motion(delta: float) -> Array:
+	var flat := Vector2(velocity.x, velocity.z).length()
+	var walk_pace := walk_speed * Config.game_pace
+	var grounded := is_on_floor()
+	_move = lerpf(_move, clampf(flat / walk_pace, 0.0, 1.0) if grounded else 0.0, 1.0 - exp(-delta * 7.0))
+	_since_shot += delta
+	var sprint_goal := 1.0 if _sprinting and flat > walk_pace * 0.9 and _since_shot > SPRINT_SHOT_HOLD \
+			and not is_reloading() and not is_switching() and _swing < 0.0 else 0.0
+	_sprint = move_toward(_sprint, sprint_goal, delta / (SPRINT_IN if sprint_goal > _sprint else SPRINT_OUT))
+	var s := smoothstep(0.0, 1.0, _sprint)
+	if grounded:
+		_phase = fmod(_phase + flat * delta / lerpf(STEP_WALK, STEP_SPRINT, s) * PI, TAU)
+	var calm := 1.0 - 0.8 * smoothstep(0.0, 1.0, _ads)   # aiming steadies it
+	var w := _move * calm
+	var dip := lerpf(BOB_DIP.x, BOB_DIP.y, s) * w * (0.5 - 0.5 * cos(_phase * 2.0))   # lowest at each footfall
+	var side := lerpf(BOB_SIDE.x, BOB_SIDE.y, s) * w * sin(_phase)
+	_land_t = minf(_land_t + delta / 0.32, 1.0)
+	var land := _land * sin(_land_t * PI) * (1.0 - _land_t * 0.5)
+	camera.position += Vector3(side, -dip - land, 0.0)
+	camera.rotation.z = lerpf(BOB_ROLL.x, BOB_ROLL.y, s) * w * sin(_phase)
+	# The gun: a figure eight a little behind the camera's beat, the look sway
+	# (it lags the turn), and a dip of its own on landing.
+	_look_sway = _look_sway.lerp(Vector2.ZERO, 1.0 - exp(-delta * 9.0))
+	var g := lerpf(GUN_BOB.x, GUN_BOB.y, s) * w
+	var r := lerpf(GUN_BOB_TURN.x, GUN_BOB_TURN.y, s) * w
+	var lag := _phase - 0.5
+	var sway := _look_sway * calm
+	var offset := Vector3(sin(lag) * g - sway.x * 0.15, -(0.5 - 0.5 * cos(lag * 2.0)) * g * 0.8 - land * 0.6 + sway.y * 0.1, 0.0)
+	var rot := Vector3(cos(lag * 2.0) * r * 0.35 - sway.y * 0.6, sin(lag) * r * 0.5 - sway.x * 0.8, sin(lag) * r)
+	# Running, the arms are carried by the body: a short jolt at each footfall
+	# (the gun knocks back toward the chest, muzzle dips, then recovers) and the
+	# arms pump forward and back with the stride.
+	var run := s * w
+	var jolt := pow(0.5 + 0.5 * cos(lag * 2.0), 6.0) * run
+	offset += Vector3(0.0, -jolt * SPRINT_JOLT.y, jolt * SPRINT_JOLT.z + sin(lag) * SPRINT_PUMP * run)
+	rot.x -= jolt * SPRINT_JOLT_PITCH
+	return [offset, rot]
 
 
 func take_hit(hit: Hit) -> void:

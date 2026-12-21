@@ -11,6 +11,11 @@ var unlimited_ammo := true
 var stamina_max := 100.0
 var stamina_regen_per_sec := 20.0
 var sprint_stamina_per_sec := 15.0
+## Pace of the game: player and zombie movement speeds are multiplied by this
+## (0.85 = 15% slower than the original tuning). What follows speed follows
+## along (zombie walk/run animation, camera bob). Physics, gravity, jumping,
+## acceleration, aiming and weapon timings are not slowed.
+var game_pace := 0.85
 var shove_stamina_cost := 25.0
 var shove_cooldown := 0.8
 var shove_impulse := 9.0

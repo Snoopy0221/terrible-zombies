@@ -419,13 +419,13 @@ func mug(x: float, y: float, z: float) -> void:
 func _garage() -> void:
 	var paint := M("LinePaint", Color(0.9, 0.8, 0.2), 0.8)
 	# Parking bay lines either side of each car.
-	for c in [[-13, -25], [-7, -26], [7, -25.5], [13, -24.5], [-13, -17.5], [13, -17]]:
+	for c in [[-13, -25], [-7, -26], [7, -25.5], [13, -24.5], [-13, -17.5], [13, -19.75]]:
 		g(c[0], c[1])
 		for side in [-1.0, 1.0]:
 			box(_floor, paint, c[0] + side * 1.4, c[1], 0.0, 0.1, 5.0, 0.01)
 	# Oil stains under the cars, and the odd one in an empty bay.
 	var oil := M("Oil", Color(0.02, 0.02, 0.02), 0.15)
-	for s in [[-13, -25], [7, -25.5], [13, -17], [0.5, -17.5], [-6.5, -19.5]]:
+	for s in [[-13, -25], [7, -25.5], [13, -19.75], [0.5, -17.5], [-6.5, -19.5]]:
 		g(s[0], s[1])
 		cyl(_floor, oil, s[0] + rng.randf_range(-0.3, 0.3), s[1], 0.0, rng.randf_range(0.35, 0.7), 0.006, 12)
 	# Traffic cones, some knocked over.

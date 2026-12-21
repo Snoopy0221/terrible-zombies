@@ -357,7 +357,7 @@ func _line_up_zombies(count: int, dist: float, spacing: float) -> Array[Node3D]:
 			continue
 		var offset := (float(i) - float(count - 1) * 0.5) * spacing
 		z.global_position = _player.global_position + fwd * dist + side * offset
-		z.look_at(_player.global_position, Vector3.UP, true)
+		z.look_at(_player.global_position, Vector3.UP)   # zombies face along -Z, as they do chasing you
 		out.append(z)
 	_check(out.size() == count, "spawned %d test zombies" % count)
 	return out
@@ -441,7 +441,13 @@ func _head(zombie: Node3D) -> Vector3:
 	if body != null:
 		var parts: Dictionary = body.get("bodies")
 		if parts.has("head"):
-			return (parts["head"] as Node3D).global_position
+			# The middle of the head's hitbox: its collision shape sits offset from
+			# the body's origin (near the neck), so aiming at the origin clips the torso.
+			var head_body := parts["head"] as Node3D
+			for c in head_body.get_children():
+				if c is CollisionShape3D:
+					return (c as Node3D).global_position
+			return head_body.global_position
 	return zombie.global_position + Vector3.UP * 1.6
 
 
@@ -532,7 +538,7 @@ func _spawn_at(along: float, side: float) -> Node3D:
 	var z: Node3D = _rounds.spawn_extra()
 	if z != null:
 		z.global_position = _player.global_position + fwd * along + right * side
-		z.look_at(_player.global_position, Vector3.UP, true)
+		z.look_at(_player.global_position, Vector3.UP)   # zombies face along -Z, as they do chasing you
 	return z
 
 

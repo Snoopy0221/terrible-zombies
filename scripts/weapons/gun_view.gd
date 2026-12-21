@@ -44,6 +44,17 @@ var weapon: WeaponDef
 ## Current spread in degrees (hip/aim and bloom included), for spray effects.
 var spread_now := 0.0
 
+## Set by the player every frame: 0..1 how far into the sprint pose (already
+## eased), and the walk bob / look sway on top (camera space, metres and radians).
+var sprint := 0.0
+var motion_offset := Vector3.ZERO
+var motion_rotation := Vector3.ZERO
+
+## Sprinting: the gun comes down and in, muzzle angled across the body and down,
+## canted, the way it's carried running (the hands go with it).
+const SPRINT_OFFSET := Vector3(-0.05, -0.015, 0.03)
+const SPRINT_ROTATION := Vector3(-0.1, 0.55, 0.5)
+
 ## Set by subclasses in _animate(): extra offset on top of the hip/aim pose.
 var pose_offset := Vector3.ZERO
 var pose_rotation := Vector3.ZERO
@@ -144,5 +155,6 @@ func _process(delta: float) -> void:
 		_hand_l.visible = not _reload_hand.visible
 	var a := smoothstep(0.0, 1.0, aim)
 	position = hip_position.lerp(ads_position, a) + Vector3(0.0, -dip, 0.0) + pose_offset \
-			+ HOLSTER_OFFSET * holster
-	rotation = hip_rotation * (1.0 - a) + pose_rotation + HOLSTER_ROTATION * holster
+			+ HOLSTER_OFFSET * holster + SPRINT_OFFSET * sprint + motion_offset
+	rotation = hip_rotation * (1.0 - a) + pose_rotation + HOLSTER_ROTATION * holster \
+			+ SPRINT_ROTATION * sprint + motion_rotation

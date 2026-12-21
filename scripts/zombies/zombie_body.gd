@@ -568,6 +568,8 @@ func _physics_process(delta: float) -> void:
 		_struggle_t = STRUGGLE_TIME   # tries to push itself up before it gives in and crawls
 		_hand_plant = {"l": Vector3.ZERO, "r": Vector3.ZERO}
 		_hand_reaching = {"l": false, "r": false}
+	if _crawling != _was_crawling:
+		_slide_legs(_crawling)
 	_was_crawling = _crawling
 	if active or _crawling:
 		_assist = minf(_assist + delta / 0.7, 1.0)
@@ -1093,7 +1095,8 @@ func _drive_gait(delta: float, cons: float, be: float) -> void:
 	# A full stride (both steps) takes about a second at a shamble, quicker when
 	# running. Each foot lands ahead of the hip by a quarter of the distance the
 	# body covers in a stride, then stays put while the body passes over it.
-	_run = move_toward(_run, smoothstep(RUN_FROM, RUN_FULL, speed), delta * 2.0)
+	# The thresholds follow Config.game_pace, so a slowed jogger still jogs.
+	_run = move_toward(_run, smoothstep(RUN_FROM * Config.game_pace, RUN_FULL * Config.game_pace, speed), delta * 2.0)
 	var period := clampf(STRIDE_TIME_BASE - STRIDE_TIME_PER_MPS * speed, MIN_STEP_PERIOD * 2.0, STRIDE_TIME_BASE)
 	period = lerpf(period * gait.cadence, RUN_STRIDE_TIME, _run)
 	if be > CATCH_LINE:
@@ -2149,6 +2152,18 @@ func is_standing() -> bool:
 
 func is_crawling() -> bool:
 	return _crawling
+
+
+## A crawler drags its legs: the feet and shins slide over the floor instead of
+## gripping it, so a foot doesn't catch and pull the ankle apart.
+static var _slick: PhysicsMaterial
+func _slide_legs(on: bool) -> void:
+	if _slick == null:
+		_slick = PhysicsMaterial.new()
+		_slick.friction = 0.05
+	for nm in ["foot_l", "foot_r", "shin_l", "shin_r"]:
+		if bodies.has(nm) and is_instance_valid(bodies[nm]):
+			(bodies[nm] as RigidBody3D).physics_material_override = _slick if on else null
 
 
 ## Height of the floor under the pelvis, or null.

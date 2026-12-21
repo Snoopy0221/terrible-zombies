@@ -697,3 +697,50 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - Chandeliers, pendants, slots neon, nine new lights (some flicker); decay: a fallen chandelier by the ramp, blood, cracked marble, broken glass, a barricade, missing ceiling tiles.
 - Partner props and materials untouched; spawns, windows and box spots unchanged.
 - Checks: weapons check passes. Crawl snag check fails about 3 runs in 8 by up to 13 mm over its 0.12 m limit, on different crawlers each run; the old map passed 3 of 3 (worst 0.115 m).
+
+## 2026-12-21: Game 15% slower; first-person sprint
+- `Config.game_pace` (0.85): player walk and sprint speed and zombie chase speed at every tier are multiplied by it (walk 5.0 -> 4.25, sprint 8.0 -> 6.8, shambler walk tier 1.61 -> 1.36 m/s). The zombie walk-to-run blend thresholds scale with it, so slowed joggers still jog. Gravity, jumping, acceleration, aiming and weapon timings are unchanged, so controls stay responsive. Set it to 1.0 for the old pace.
+- Sprinting only counts moving forward (or forward-diagonal) and not while aiming.
+- `player.gd _update_motion()`: camera bob driven by distance walked (dip at each footfall, side sway, a little roll; bigger and longer strides when sprinting, steadier when aimed), a dip on landing, view widens 4 degrees at full sprint, and the gun lags mouse turns.
+- Sprint pose: long guns drop and angle across the body with both hands on (`GunView.SPRINT_OFFSET/ROTATION`); the pistol is held up near the chest (`PISTOL_SPRINT_*`). Blends in over 0.3 s and out over 0.18 s; it comes out when you fire (back after 0.4 s), reload, switch or knife.
+- Checks: crawl snag, ragdoll, round curves and hands checks pass. Weapons check: the MPL/AK headshot tests sometimes land on the chest, at either pace (AK-only runs: 0 of 3 failed at 0.85, 1 of 3 at 1.0). Measured at the shot: aim within 0.05 deg of the head centre, camera roll and bob offset exactly 0, spread 0.55 deg at both paces. So the pace and sprint code don't affect aim; it's a flaky test that predates this change.
+- Headshot test fix (`weapons_check.gd`): the test zombies were set up with `look_at(..., true)`, which turns their +Z to the player, but zombies face along -Z (`zombie_body.gd` desired_heading; chasing zombies turn -Z toward you). So every test zombie had its back to the gun, and on hunched looks the back hides the head: the centre ray hit the torso 0.35 m in front of the head (traced at the shot; happened at either pace). Line-ups now face the player, and the head target is the head's hitbox rather than the head body's origin. Not a gameplay problem: chasing zombies face you. Full weapons check: 4 of 4 runs pass at 0.85 pace, every headshot on the first shot.
+- Sprint transitions measured on all 7 guns (walk/sprint/stop and sprint into fire, reload, knife, aim), at draw time: gun moves at most about 2.6 deg a frame through walk/sprint/stop (no pops); larger steps are the existing recoil kick, the pistol's reload roll and the knife dip. Camera bob is a smooth sine, at most 1 cm a frame, peak 3.3 cm.
+- Crawl snag check at 0.85 pace: worst gap 0.066-0.130 m over 5 runs (1 just over the 0.12 limit), the same spread as the casino overhaul at the old pace (0.091-0.133), so the pace doesn't make it worse.
+
+## 2026-12-21: Parking garage P2 and P3 (casino_garage_levels.gd)
+- Backup before this stage: `Documents/terrible-zombies-backups/before-garage-levels-20261221-0227` (casino.tscn, the three builder scripts, the baked meshes).
+- New pass `scripts/dev/casino_garage_levels.gd`, run by `build_casino_map.gd` after the windows. Two upper decks over the garage: P2 floor 4.25 m, P3 8.5 m, roof at 12.5 m.
+  - Ramps along the north wall: P1 -> P2 rising east (x 5..21), P2 -> P3 rising west (x -5..-21), 15 degrees, kerb walls and rails round the openings, hazard paint, clearance bar on P1.
+  - Stair core west of the garage (x -30.5..-24, y -28.5..-21): two flights a storey, steps and handrails over smooth invisible collision slopes, a door on each deck in the x = -24 wall (P1's is a new gap in GarageWest), deck numbers, exit signs, lights.
+  - Lifts on the garage face of the core on each deck, out of order; forced open on P3.
+  - Deck edges: parapets, an open band with player-only panes (layer 64, like the windows), spandrels, columns.
+  - P2 "valet overflow": cold fluorescent light (one flickering, one dying), parking stalls and wheel stops, six cars, one into a pillar with glass and a blood trail to the stairs, luggage and a cart by the lifts, a knocked-over barricade at the ramp up, a hanging fixture, sprinkler main, graffiti.
+  - P3 "reserved for high rollers": dying sodium light, gold and black cars in reserved stalls, a burned-out car with scorch and soot, an ambulance with doors open and a stretcher, survivors' sandbag camp by the stairs (cot, ammo crates, lantern and flare lights), a roof cave-in with rebar, leak puddles, HELP painted outside.
+  - Outside: street asphalt, pavement, three street lights (one dead), a crashed police car with flashing lights, jersey barriers.
+  - Four new zombie spawns: scaffolds outside P2 and P3, zombies climb over the parapet (same climb as the windows, sill 1.1 m).
+  - A mystery box spot on P3's north wall.
+- Moved one P1 car (19.5, -25.5 -> -29.6) and its bay lines off the new ramp. P1's ceiling (dark panel, beams, tubes) now built by the new pass.
+- New check `scripts/dev/garage_decks_check.gd` (`-- <shots dir>` for screenshots): zombie paths between all decks both ways, every spawn's landing on the navmesh, the player walking up/down both ramps and both stair flights, parapets keeping the player in. All passed. Navmesh 2042 -> 2645 polygons.
+- Crawl snag check on the map from before the overhaul: 2 of 6 runs over the limit too (0.14, 0.13 m), so the borderline crawler stretch predates the overhaul and the pace change.
+
+### Still to do (next stages)
+- Hallways: widen and dress the connecting passages (lobby doors, buffet/security corridors).
+- More casino decay passes; check performance (FPS) with the new decks lit.
+- Character and weapon animation polish (hands, reloads); the crawler foot-joint stretch.
+
+## 2026-12-21: Crawlers' legs slide (crawl snag fix)
+- The crawl snag check's worst gaps were always the ankle: a dragged foot gripped the floor and the ankle joint pulled apart (0.12-0.14 m in about 1 run in 3, on the old map too).
+- `zombie_body.gd` `_slide_legs()`: while a zombie crawls, its feet and shins get a low-friction physics material (0.05); back to normal when it stops crawling.
+- Crawl snag check: 6 of 6 runs pass, worst gap 0.049-0.108 m (limit 0.12). Ragdoll check passes.
+
+## 2026-12-21: Sprint arms and hands QC in gameplay
+- Screenshots of all 7 guns walking, mid-sprint and 8 frames after letting go (casino main floor, HUD hidden). Each gun keeps both hands on it through the sprint pose (grip plus handguard or forend; the pistol's grip hand), sleeves meet the hands with no gaps or floating, skin tone matches across all the guns, and the gun is almost back at the ready pose 8 frames after stopping (the 0.18 s blend out), no snap.
+- With the per-frame measurements from the earlier pass (gun moves at most about 2.6 degrees a frame through walk/sprint/stop on every gun, camera bob at most 1 cm a frame), nothing needed changing in the arms.
+
+## 2026-12-21: Sprinting arms jolt with each footfall
+- `player.gd` `_update_motion`: while sprinting, the arms now react to the stride instead of only swaying: a short jolt at each footfall (gun knocks 1.4 cm back toward the chest and 0.9 cm down, muzzle dips 2 degrees, then recovers) and the arms pump 0.7 cm forward and back with the stride. Constants `SPRINT_JOLT`, `SPRINT_JOLT_PITCH`, `SPRINT_PUMP`; scaled by the sprint blend, so walking and aiming are unchanged and it fades in and out with the sprint.
+- Measured on all 7 guns mid-sprint: gun moves at most 0.015 m and 1.5 degrees a frame (was 1.1 degrees without it), 2.1-2.4 cm fore-aft over a stride, no pops.
+- Transition screenshots with the jolt (MPL, SPAS-12): idle, walk, sprint at a footfall, sprint into fire (gun comes up to fire, shell ejects), sprint let go into walk (blends back, no snap). Hands stay on the guns in every frame. Sprint into reload with a full magazine does nothing, as it should.
+- Reload out of a sprint (AK-74u at 10/30, SPAS-12 at 2/8): the reload starts while sprinting, the sprint pose drops within 12 frames (the gun comes down to reload), the player keeps running at 6.8 m/s, the magazine fills (AK 10 -> 30, SPAS 2 -> 8 one shell at a time). The reload timer counts the gun's reload_time exactly (1/60 s a tick). An AK reload that looked short in testing was the round-1 start refilling all ammo (Config.refill_ammo_each_round), which ends a reload in progress with a full magazine.
+- Zombie speed against the player in game (the same 0.85 on both, so the balance is unchanged): player walks 4.25 m/s and sprints 6.8. Zombies: round 1 1.3-1.5 m/s, round 5 1.4-2.1, round 10 2.0-3.4, round 20 3.0-3.2, round 30 3.1-3.4. The player still out-walks every zombie and sprints at about twice the fastest.

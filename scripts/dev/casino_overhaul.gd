@@ -329,7 +329,7 @@ func _doorways() -> void:
 func _ceilings() -> void:
 	# [room, x0, y0, x1, y1, height, style]
 	var rooms := [
-		["Garage", -24, -42, 24, -21, H, "concrete"], ["Lobby", -12, -21, 12, 0, H, "coffer"],
+		["Lobby", -12, -21, 12, 0, H, "coffer"],   # the garage's ceilings: casino_garage_levels.gd
 		["Buffet", -30, -21, -12, 0, H, "coffer"], ["Kitchen", -45, -21, -30, 0, H, "tiles"],
 		["Security", 12, -21, 30, 0, H, "tiles"], ["Offices", 30, -21, 45, 0, H, "tiles"],
 		["Slots", -45, 0, -18, 30, H, "coffer"], ["Pit", 18, 0, 45, 30, H, "coffer"],
@@ -548,7 +548,8 @@ func _garage_ov() -> void:
 	# Cars (were plain blocks): same spots, sizes and colours.
 	var paints := [M("OvCarRed", Color(0.55, 0.08, 0.08), 0.35), M("OvCarBlue", Color(0.12, 0.18, 0.45), 0.35),
 			M("OvCarWhite", Color(0.75, 0.75, 0.75), 0.35)]
-	var spots := [[-19.5, -37.5], [-10.5, -39.0], [10.5, -38.25], [19.5, -36.75], [-19.5, -26.25], [19.5, -25.5]]
+	# The last one moved south, off the ramp up to P2 (casino_garage_levels.gd).
+	var spots := [[-19.5, -37.5], [-10.5, -39.0], [10.5, -38.25], [19.5, -36.75], [-19.5, -26.25], [19.5, -29.6]]
 	for i in spots.size():
 		var yaw := (0.0 if i % 2 == 0 else PI) + (0.14 if i == 4 else 0.0)
 		_car(spots[i][0], spots[i][1], yaw, paints[i % 3], i == 4)
@@ -654,7 +655,7 @@ func _lobby_ov() -> void:
 		box(_furn, brass(), -5.0 + i * 1.25, -5.74, 0.12, 0.05, 0.035, 0.9)
 	box(_furn, brass(), 5.0, -5.74, 0.12, 0.05, 0.035, 0.9)
 	box(_items, M("OvDeskGlow", Color(1.0, 0.72, 0.35), 0.3, 1.4), 0.0, -5.78, 0.97, 9.6, 0.02, 0.03)
-	solid(0.0, -5.25, 0.0, 10.3, 1.15, 1.1)
+	solid(0.0, -5.25, 0.0, 10.0, 1.0, 1.1)   # the old desk's footprint: the top's overhang is visual only
 	for c in [[-3.6, -5.3, 0.4, 1.4], [1.2, -5.1, -0.2, 0.9], [2.0, -5.5, 0.9, 0.6]]:
 		box(_items, crack(), c[0], c[1], 1.1, c[3], 0.008, 0.002, c[2])
 	# Fountain: a marble rim and step round the basin, a cracked marble ring in the floor.
