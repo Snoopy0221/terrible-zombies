@@ -14,6 +14,9 @@ extends StaticBody3D
 const GROUP := "slot_machine"
 const LURE_GROUP := "zombie_lure"
 const SOUND := "res://assets/audio/jackpot.wav"   # loaded on use: scripts still work before its first import
+const SOUND_NEAR := 3.0        ## metres: full volume here, fading from here on
+const SOUND_RANGE := 90.0      ## metres: silent past this
+const SOUND_PANNING := 1.6     ## how far it leans to one ear (1 = Godot's usual)
 const FRONT := 0.75            ## metres from the machine's middle to where zombies gather (local +Z)
 const WIND_DOWN := 1.6         ## last seconds: the bells slow and sag, the lights die
 const FLASH_RATE := 7.0        ## light flashes a second
@@ -121,8 +124,12 @@ func _build_effects() -> void:
 	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	loop.loop_end = roundi(loop.get_length() * loop.mix_rate)
 	_sound.stream = loop
-	_sound.unit_size = 7.0
-	_sound.max_distance = 80.0
+	# Heard from the machine: full volume only right at it, half as loud each time
+	# the distance doubles, gone at SOUND_RANGE, and clearly on its own side.
+	_sound.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	_sound.unit_size = SOUND_NEAR
+	_sound.max_distance = SOUND_RANGE
+	_sound.panning_strength = SOUND_PANNING
 	_sound.position = Vector3(0.0, 1.4, 0.3)
 	add_child(_sound)
 
