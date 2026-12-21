@@ -781,3 +781,8 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - Co-op: the host decides and tells everyone (`net.gd`); a guest's points come back if the host refuses. Checked with a host and a guest on one PC. A guest who joins mid-jackpot doesn't see that one.
 - Sound: `assets/audio/jackpot.wav`, the game's first sound file, made by `tools/make_jackpot_sound.py`. It comes from the machine: about 7 dB quieter each time the distance doubles, silent past 90 m, and 14 dB louder in the ear on its side (`SOUND_NEAR`, `SOUND_RANGE`, `SOUND_PANNING` in `slot_machine.gd`).
 - New check `scripts/dev/sound_bait_check.gd`: 10 of 10 round-1 walkers reach the machine and leave when it stops. Ragdoll, crawl snag, round curves and weapons checks pass. The weapons check needs a window: headless it can't capture the mouse and fails 88 checks.
+
+## 2026-12-21: Walls muffle the jackpot
+- `slot_machine.gd`: ten times a second a ringing machine casts five lines from above the player's head to above itself (2.4 m up, so slot machines, tables and people don't count). The share that walls block sets a low-pass filter, from 20 kHz (open) down to 900 Hz (`WALL_CUTOFF`), on the jackpot's own audio bus "Jackpot", made when one first rings.
+- Measured in the casino: stepping from one side of a wall to the other (21 to 24 m) takes it from -37 to -45 dB and dulls it. A row of slots in between changes nothing, a clear line through a doorway is unmuffled, and beside the doorway it's partly muffled.
+- Each player hears it from their own spot in co-op. Sound bait check and a host and guest on one PC pass.
