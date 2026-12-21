@@ -3,6 +3,8 @@ extends Node
 ## The player's points, Black Ops 3 zombies style: 500 to start, +10 for
 ## every hit on a living zombie, and on the killing hit +50 (body), +100
 ## (headshot) or +130 (knife). Shooting a corpse earns nothing.
+## A hit pays once per shot: a shotgun blast's pellets (or the Acid Spitter's
+## spray) on one zombie are one hit, not eight (Config.points_hit_gap).
 ## Instanced in the map scene (casino.tscn); find it with Points.find(get_tree()). Spending
 ## (doors, wall buys, perks) goes through spend().
 
@@ -11,6 +13,7 @@ const GROUP := "points"
 var total := 0
 
 var _kill_hit: Hit = null   # the hit that just killed a zombie (its hit_applied must not add +10 too)
+var _last_paid := {}        # zombie instance id -> time (s) its last hit paid
 
 
 static func find(tree: SceneTree) -> Points:
@@ -70,4 +73,18 @@ func _on_hit_applied(target: Node, hit: Hit) -> void:
 		return
 	if not (target as Zombie).is_alive():
 		return   # corpses are worth nothing
+	# Pellets of one shot land together: pay the first, skip the rest.
+	var now := float(Engine.get_physics_frames()) / Engine.physics_ticks_per_second   # game time
+	var id := target.get_instance_id()
+	if now - float(_last_paid.get(id, -1.0)) < Config.points_hit_gap:
+		return
+	_last_paid[id] = now
+	if _last_paid.size() > 64:
+		_forget_old(now)
 	add(Config.points_per_hit, &"hit")
+
+
+func _forget_old(now: float) -> void:
+	for id in _last_paid.keys():
+		if now - float(_last_paid[id]) > 1.0:
+			_last_paid.erase(id)

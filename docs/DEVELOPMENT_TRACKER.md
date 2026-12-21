@@ -417,3 +417,36 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 ## 2026-12-20: Dev checks moved to the casino
 - `weapons_check.gd`: the player is moved to the garage's middle lane (`TEST_SPOT`), facing east, so every line-up and the Susie wave have open floor. Full run and `susie` mode pass.
 - `crawl_snag_check.gd`: crawlers now start around the lobby's front desk and fountain, with the player north of the desk (`PLAYER_AT`). All 7 stay in one piece. Two of them (directly behind the desk, and out in the open at (6, 10)) barely close in: they get stuck instead of crawling around.
+## 2026-12-20: Mystery box (roulette table)
+
+- **Mystery box, Black Ops style**, as a roulette table in the start room against the south wall (`scenes/props/mystery_box.tscn`, `scripts/props/mystery_box.gd`, one line in map.tscn under the navigation region so zombies path round it). Press **E** beside it: 950 points (`Config.mystery_box_cost`), the wheel spins and the guns flick through above the table, slowing over 4.5 s until one lands. E again takes it; left alone it sinks back into the table after 12 s and the points are gone. It never offers a gun you already carry; the starting pistol isn't in it.
+- **Gun slots:** the player now starts with the pistol only and carries up to `Config.gun_slots` (2) guns plus the knife; 1 and 2 pick them, the wheel cycles. A gun from the box fills a free slot or replaces the one in your hands (the prompt says which). `Player.give_weapon()` / `carries()` / `carried`. `Config.player_carries_all_guns = true` brings back every gun at the start (`weapons_check` sets it).
+- Model: `assets/models/props/roulette_table.glb`, built by `art/props/roulette_table.py` (felt layout with all 38 numbers, a wheel with pockets and a gold turret that spins as node "Wheel", padded rail, chips), about 24k triangles in two meshes.
+
+## 2026-12-20: Points balance
+
+- Hit points pay **once per shot** per zombie: a shotgun's pellets or the Acid Spitter's spray on one zombie are one +10, not one per pellet (`Config.points_hit_gap` 0.06 s; hits on a zombie closer together than that are one shot). Points per kill, before → after: Acid Spitter ~550 → ~130, Susie 86–390 → 60–200; pistol, MPL, AK-74u and Meat Slinger unchanged (50–300, more in later rounds as zombies take more hits, as in Black Ops 3).
+
+## 2026-12-20: Abandoned casino: PBR materials and props
+
+- **Materials** (`resources/materials/*.tres`) on one shader, `shaders/grimy_pbr.gdshader`:
+  - World-space triplanar albedo, normal and ORM maps, so CSG boxes of any size get the texture at real scale with no stretching.
+  - World-space grime on top that never repeats, heavier low on the walls.
+  - Optional wet puddles on upward faces.
+- **Surfaces:**
+  - Parking lot: wet asphalt.
+  - Outer walls: concrete block.
+  - Building walls and pillars: cracked painted plaster.
+  - Cover: dark weathered planks.
+  - Building floor: a loud 90s casino carpet (burgundy, gold lattice, teal and violet), generated tileable by `tools/make_casino_carpet.py`.
+  - The four photo sets are CC0 from Poly Haven, 2K, stored through Git LFS (`assets/textures/`, credits in `assets/textures/CREDITS.md`).
+- **Props**, modelled in Blender (`assets/models/casino/`, scenes in `scenes/props/` with box collision on the world layer). All sit under `NavigationRegion3D/Props`, so the runtime navmesh bake goes around them:
+  - Slot machine: red lacquer cabinet, chrome trim, lit sign box, grimy reel window showing 7s, BARs and cherries, lever.
+  - Blackjack table: felt with betting circles, padded rail, chip tray, scattered chips.
+  - Bar stool.
+  - Neon CASINO sign with a dead S, and a pink light that sputters (`flicker_lamp`).
+- **Placed:**
+  - Back room: a row of five slots, two more opposite, and one toppled on its back.
+  - Start room: the blackjack table and stools, one knocked over.
+  - Outside: the sign on the building's north wall.
+- **Checks:** chase test still 10/10 in both rooms; `zombie_ragdoll_check` and `crawl_snag_check` pass; the windowed frame with 24 zombies is about 8.7 ms.
