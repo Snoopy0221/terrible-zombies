@@ -78,6 +78,7 @@ func _run() -> void:
 	_buffet()
 	_security()
 	_lounge()
+	load("res://scripts/dev/casino_details.gd").new(self).build()   # furniture and clutter in every room
 	_signs()
 	_lamps()
 	_zombie_spawns()

@@ -609,3 +609,20 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
   - The camera goes back to its true spot at the start of each tick, so aim and shots are unchanged; `weapons_check` output is identical before and after.
   - `WorldLighting` now processes after the player (`process_priority` 100), so the flashlight sits on the smoothed camera.
   - **Measured** at 144 fps: the camera stood still in 71 of 119 drawn frames while walking and 72 of 120 while sprinting; now 5 and 4, the turnarounds. Step-size spread fell from ±3.1 to ±1.0 cm (walk) and ±5.0 to ±1.6 cm (sprint).
+
+## 2026-12-20: Every room dressed (furniture and things on tables)
+- `scripts/dev/casino_details.gd` dresses each room; `build_casino_map.gd` calls it with one line after the lounge, before the navmesh bake. Placement uses a fixed seed, so every rebuild is the same map.
+- **Buffet:** sneeze guards, food pans, ladles and heat lamps on both lines; chairs, cloths, plates, glasses and bottles at the round tables; two small tables; a drinks station; spilled food and dropped plates.
+- **Kitchen:** chopping boards, knives, bowls, microwave and mixer on the counter; shelves of tins; pots and pans on the burners; hoods; a prep island; a sink with dirty plates; crates, sacks, a bin and a mop bucket.
+- **Lobby:** computers, papers, bell, phone and guest book on the desk; desk chairs; a key board; benches, plants, luggage carts, dropped suitcases; a fountain spout with coins; rope posts; a wet-floor sign.
+- **Garage:** bay lines, oil stains, cones, drums, a dumpster, a valet key board, podium and sign, litter.
+- **Security and offices:** keyboards, radio, mugs, donuts and chairs at the monitor desk; filing cabinets, lockers, a water cooler, a gun rack; each office desk has a computer, papers, a lamp, a mug and a chair; papers on the floor.
+- **Slot hall:** stools at most machines (some missing or knocked over), coin buckets, spilled coins, a change machine, bins.
+- **Main floor:** chips, rakes and balls on the roulette tables, stools round them; cashier cage bars and cash; planters; a dropped cocktail tray; a drinks cart.
+- **Pit:** chairs round the poker tables with chips, cards and drinks; chip racks, card shoes and bets on the blackjack tables; a pit-boss podium; plants.
+- **Lounge:** bottles, glasses, taps, register and ice bucket on the bar; bottles on the back shelves; armchairs, chips and cards at the VIP tables; coffee tables; a grand piano; a cart of gold bars and bills near the vault; plants.
+- **How it's built:** per room, one furniture mesh (casts shadows, box collision, cuts the navmesh) and one items mesh (no collision or shadows). Plain colours share a few vertex-coloured materials, so each mesh has only a few surfaces. The meshes are saved to `assets/models/casino_details/*.res`, which keeps `casino.tscn` at 278 KB.
+- **Checked:**
+  - Navmesh: 1080 → 1631 polygons. A path check from every window and the spawn to 11 points across the rooms found all 55 routes open.
+  - Frame rate: the same as before (about 245–255 fps at 1600×900 on both maps). The view's draw calls went up by about 100–250.
+  - Map, menu and ragdoll checks pass.
