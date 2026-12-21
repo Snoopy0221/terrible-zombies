@@ -569,3 +569,10 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
   barrel over the first 3 m to `wave_radius` (+0.2 m for body parts) and ending
   at `wave_range` (12 m); it passes through every zombie in it. Damage and push
   fade like the rings, to `wave_edge_fraction` at the end.
+
+## 2026-12-20: Susie kills in one shot per 10 rounds
+- New `WeaponDef.wave_kill_rounds` (Susie: 10): shots to kill a zombie anywhere
+  in the wave = ceil(round / 10), i.e. 1 shot rounds 1-10, 2 shots 11-20, 3
+  shots 21-30... Each hit is a torso hit for that share of the zombie's full
+  torso HP (`zombie.gd`: `health_max(region)`), so it never just breaks a limb.
+  Kills pay as body kills. Push still fades along the wave.

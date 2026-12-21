@@ -33,3 +33,4 @@ wave_radius = 0.8
 wave_impulse = 10.0
 wave_damage = 264.0
 wave_edge_fraction = 0.5
+wave_kill_rounds = 10
