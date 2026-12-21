@@ -506,3 +506,12 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
   `_box_roll`, `_box_roll_result`); a late joiner gets the current spot with
   `_request_world`. Spots are indexed by name so every machine agrees.
 - Not synced yet: other players don't see someone else's spin or the gun it lands.
+
+## 2026-12-20: Hit-direction markers
+- `scenes/ui/hit_indicator.tscn` / `scripts/ui/hit_indicator.gd`: when something
+  hurts you from outside your view, a red arc and arrow around the crosshair
+  point at it and follow it as you turn; fades after ~1.8 s. One per attacker.
+  Hits from something on screen show nothing.
+- `player.gd`: new `hurt(hit)` signal, emitted from `take_hit` (co-op guest hits
+  too; with no attacker the marker points back along the hit's direction).
+- Added to the casino by the builder with the other HUD scenes.
