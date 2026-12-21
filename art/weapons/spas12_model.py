@@ -34,10 +34,10 @@ def mm(*v):
 
 # palette slot -> (base colour, metallic, roughness, emission strength)
 CLASSIC = {
-    "name": "Parkerized Black",
-    "body":    ((0.035, 0.036, 0.04), 0.85, 0.42, 0.0),    # anodised alloy receiver, dark metal
-    "polymer": ((0.012, 0.012, 0.013), 0.0, 0.72, 0.0),    # forend, grip, guard: dark matte polymer
-    "steel":   ((0.09, 0.092, 0.1), 1.0, 0.36, 0.0),       # barrel, tube, stock: brushed dark steel
+    "name": "Modern Two-Tone",
+    "body":    ((0.09, 0.092, 0.095), 0.55, 0.48, 0.0),    # tungsten-grey coated receiver
+    "polymer": ((0.014, 0.014, 0.015), 0.0, 0.7, 0.0),     # forend, grip, guard: black matte polymer
+    "steel":   ((0.05, 0.051, 0.055), 1.0, 0.32, 0.0),     # barrel, tube, stock: blued steel
     "dark":    ((0.008, 0.008, 0.009), 0.3, 0.75, 0.0),    # holes, ports, bore, grooves
     "metal":   ((0.36, 0.37, 0.39), 1.0, 0.3, 0.0),        # worn edges, pins, buttons, sight insert
     "rubber":  ((0.03, 0.03, 0.032), 0.0, 0.85, 0.0),      # butt pad
@@ -168,6 +168,10 @@ def _build_raw(palette=CLASSIC, prefix="", location=(0, 0, 0), seed=12):
     tag(_box(B, (-23.4, -8, 30), (1.0, 20, 20), "body", bevel=0.4), "Receiver")
     # top: the low rib along the receiver
     tag(_box(B, (0, -20, 84), (10, 240, 5), "body", bevel=1.2), "Receiver")
+    # modern touch: a low top rail ahead of the rear sight, under the sight line (exterior only)
+    tag(_box(B, (0, -20, 88.5), (14, 196, 4), "body", bevel=1.0), "Receiver")
+    for k in range(14):
+        tag(_box(B, (0, -110 + k * 14, 92), (18, 8, 5), "body", bevel=0.8), "Receiver")
 
     # rear aperture sight: a round ring standing on a base between two protective ears
     tag(_box(B, (0, -150, 92), (30, 26, 10), "body", bevel=2.0), "Sights")
@@ -344,10 +348,19 @@ def assemble(B, location):
     return {"root": root, "muzzle": muzzle}
 
 
-def build_gun(palette=CLASSIC, prefix="", location=(0, 0, 0)):
-    """For the game export: the gun joined into parts under one root."""
+def build_gun(palette=CLASSIC, prefix="", location=(0, 0, 0), hands=True):
+    """For the game export: the gun joined into parts under one root, with both hands: HandR on the grip and
+    HandL on the forend, parented to the Pump so it rides back and forth with it."""
     B, _parts, loc = _build_raw(palette, prefix, location)
-    return assemble(B, loc)
+    gun = assemble(B, loc)
+    if hands:
+        import spas12_hands as sh
+        mats = sh.game_materials(prefix)
+        right = sh.build_hand_mesh(sh.hand_skeleton, "HandR", sh.SLEEVE_R, mats)
+        right.parent = gun["root"]
+        left = sh.build_hand_mesh(sh.left_hand_skeleton, "HandL", sh.SLEEVE_L, mats)
+        left.parent = next(o for o in gun["root"].children if o.name == "Pump")
+    return gun
 
 
 def reset_scene():
@@ -529,7 +542,7 @@ def presentation(out):
 def silhouette(out):
     """Flat black-on-white side and top views to check proportions against the reference."""
     reset_scene()
-    gun = build_gun()
+    gun = build_gun(hands=False)
     scene = asm.setup_stage(bg=(1, 1, 1), res=(1600, 700))
     for o in gun["root"].children:
         if o.type == "MESH":

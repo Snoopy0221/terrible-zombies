@@ -600,3 +600,14 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
   1 shot rounds 1-10, 2 by 15-20, 3-4 by 25-30.
 - `scenes/weapons/spas12_view.tscn` reuses `susie_view.gd` (PORT and PUMP_TRAVEL
   are now exports; a gun without the wave gets a muzzle flash instead).
+
+## 2026-12-20: SPAS-12 hands, modern finish, muzzle smoke and sparks
+- `art/weapons/spas12_hands.py` (new): the right hand on the grip with the
+  index finger on the trigger and the left hand cupping the forend, in dark
+  sleeves (skin-modifier skeletons, smoothed, with nails). Shared with the
+  cinematic render outside the repo.
+- `spas12_model.py`: hands exported as parts HandR and HandL; HandL is parented
+  to the Pump so the left arm racks with it. Two-tone finish (grey receiver,
+  black polymer, blued steel) and a low top rail under the sight line.
+- `susie_view.gd`: the model's HandL hides while the reload hand loads shells;
+  guns without the energy wave also throw a smoke puff and sparks per shot.
