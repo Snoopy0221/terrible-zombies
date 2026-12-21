@@ -50,6 +50,11 @@ enum Type { MELEE, GUN, THROWABLE }
 ## (same shots to kill), and pulls ahead by round_damage_scaling after it.
 ## 1 = pulls ahead from the start.
 @export var outpace_from_round := 1
+## Regular guns: damage grows with the rounds, damage * (zombie health
+## multiplier ^ this). 0 = fixed. Lets a gun stay usable late without the
+## wonder weapons' pace (0.31: about 2.8x by round 30). Ignored when
+## round_damage_scaling is set.
+@export var round_damage_growth := 0.0
 ## Damage multiplier for hits on the head region (1 = none). Zombies' heads also
 ## have their own, smaller HP pool (Config.region_hp_fraction).
 @export var head_multiplier := 1.0

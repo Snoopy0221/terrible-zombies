@@ -515,3 +515,12 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - `player.gd`: new `hurt(hit)` signal, emitted from `take_hit` (co-op guest hits
   too; with no attacker the marker points back along the hit's direction).
 - Added to the casino by the builder with the other HUD scenes.
+
+## 2026-12-20: AK-74u and MPL scale with the rounds
+- New `WeaponDef.round_damage_growth`: regular guns' damage = damage x (zombie
+  health multiplier ^ growth); used by `Combat.weapon_damage`.
+- AK-74u growth 0.31, MPL 0.32: round 30 takes 13 body shots (AK) and 15 (MPL);
+  round 1 is unchanged (2).
+- Head multiplier 4x -> 0.7x on both: the head has 35% of the HP, so headshots
+  take half the body shots at every round (round 30: 7 AK, 8 MPL).
+- `weapons_check.gd` headshot checks expect 0.7x.
