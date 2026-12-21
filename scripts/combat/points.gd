@@ -5,7 +5,7 @@ extends Node
 ## (headshot) or +130 (knife). Shooting a corpse earns nothing.
 ## A hit pays once per shot: a shotgun blast's pellets (or the Acid Spitter's
 ## spray) on one zombie are one hit, not eight (Config.points_hit_gap).
-## Instanced in map.tscn; find it with Points.find(get_tree()). Spending
+## Instanced in the map scene (casino.tscn); find it with Points.find(get_tree()). Spending
 ## (doors, wall buys, perks) goes through spend().
 
 const GROUP := "points"

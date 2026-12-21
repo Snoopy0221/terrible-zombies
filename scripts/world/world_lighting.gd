@@ -27,6 +27,7 @@ const FLASHLIGHT_ENERGY := 9.0
 const FLASHLIGHT_RANGE := 24.0
 const FLASHLIGHT_ANGLE := 26.0
 const FLASHLIGHT_LAG := 14.0   ## how quickly it catches up with the view, 1/s
+const FLASHLIGHT_AHEAD := 0.06   ## m past the muzzle, so the gun doesn't shade the beam
 ## The mist drifts this far back and forth, slowly.
 const MIST_DRIFT := 3.0
 ## Volumetric fog cells across the screen and in depth (Godot's default is 64).
@@ -163,10 +164,29 @@ func _update_flashlight(delta: float) -> void:
 			_flashlight.shadow_bias = 0.05
 			add_child(_flashlight)
 		_flashlight.global_transform = _camera.global_transform
-	# Held a little low and to the right, and it lags the view slightly.
+	# Mounted at the end of the gun's barrel (just past the muzzle, so the gun
+	# itself never shades the beam), pointing where the view looks and lagging
+	# it slightly. Without a gun in hand: held low and to the right.
 	var want := _camera.global_transform.translated_local(Vector3(0.18, -0.15, -0.35))
+	var muzzle := _gun_muzzle()
+	if muzzle:
+		want.origin = muzzle.global_position - _camera.global_basis.z * FLASHLIGHT_AHEAD
 	var w := clampf(delta * FLASHLIGHT_LAG, 0.0, 1.0)
 	_flashlight.global_transform = Transform3D(
 			_flashlight.global_basis.orthonormalized().slerp(want.basis.orthonormalized(), w),
 			want.origin)
 	_dust.global_position = _camera.global_position
+
+
+## The muzzle of the gun the camera's player is holding, or null.
+func _gun_muzzle() -> Node3D:
+	var player := _camera.get_parent()
+	while player and not player.has_method("current_view"):
+		player = player.get_parent()
+	if player == null:
+		return null
+	var view: Node3D = player.current_view()
+	if view == null or not view.is_visible_in_tree():
+		return null
+	var m: Node3D = view.get_muzzle()
+	return m if m != view else null
