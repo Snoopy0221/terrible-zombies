@@ -12,7 +12,7 @@ config_version=5
 
 config/name="TerribleZombies"
 config/version="0.4.0"
-run/main_scene="res://scenes/casino.tscn"
+run/main_scene="res://scenes/ui/main_menu.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="res://icon.svg"
 
@@ -23,6 +23,8 @@ Events="*res://scripts/autoload/events.gd"
 Combat="*res://scripts/autoload/combat.gd"
 DevTools="*res://scripts/dev/dev_tools.gd"
 RoundManager="*res://scripts/autoload/round_manager.gd"
+Net="*res://scripts/net/net.gd"
+GameSettings="*res://scripts/autoload/game_settings.gd"
 
 [display]
 
