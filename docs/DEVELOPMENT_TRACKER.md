@@ -588,3 +588,13 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
   - Torso roll fell from 4.2° to 2.2° RMS on average (bloated from 8° to 4.5°).
   - Each zombie's own rhythm regularity fell from 0.93 to 0.80.
 - **Checks:** `zombie_ragdoll_check` and `crawl_snag_check` pass, and the chase test is 10/10 in both rooms.
+
+## 2026-12-20: Calmer dying and flickering lamps
+
+- Lamp animation (`world_lighting.gd`):
+  - **Dying lamps** used to strobe hard on and off at about 10 Hz for 2.2 s out of every 7. Now they hold a weak buzzing glow, sputter for 0.9 s about every 11 s, then sit low (not black) for a while.
+  - **Flickering lamps** stutter for 0.3 s about every 9 s, dipping softly instead of cutting out.
+  - Every blink is eased over a few frames (`_blink`), so it looks the same at any frame rate. Each lamp still starts at its own random point.
+- **Why:** the garage spawn sits between a dying and a flickering lamp, so the room strobed constantly.
+- **Measured:** the garage flicker score while strafing and turning fell from 4.65 to 3.55; lamps held perfectly steady score 3.22.
+- **Found while looking, not fixed here:** at a 144 Hz screen the camera moves only on 60 Hz physics ticks. Physics interpolation is off and the player moves in `_physics_process`, so in 70 of 119 drawn frames while walking the view doesn't move at all. Bright lamp pools in a dark room make that judder read as flicker. The fix is camera interpolation in `scripts/player/player.gd`.
