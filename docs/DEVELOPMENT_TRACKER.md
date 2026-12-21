@@ -560,3 +560,12 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
   - `crawl_snag_check` passes.
   - The chase test is 10/10 in both rooms, and 10/10 for runners.
   - The windowed frame with 24 zombies is about 8.8 ms.
+
+## 2026-12-20: Susie's wave is the whole shot
+- The energy wave now does the Susie's damage (`wave_damage` 20 -> 264, what the
+  8 pellets did together) and the invisible pellets are gone (`player.gd`,
+  `net.gd`: guns with `wave_range` fire only the wave).
+- `Combat.energy_wave`: the hit area follows the rings you see, opening from the
+  barrel over the first 3 m to `wave_radius` (+0.2 m for body parts) and ending
+  at `wave_range` (12 m); it passes through every zombie in it. Damage and push
+  fade like the rings, to `wave_edge_fraction` at the end.
