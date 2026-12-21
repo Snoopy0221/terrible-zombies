@@ -190,6 +190,11 @@ func is_alive() -> bool:
 	return state != State.DEAD
 
 
+## HP left in a body region (its own pool: Config.region_hp_fraction).
+func health_left(region: Hit.Region) -> float:
+	return float(_region_hp.get(region, 0.0))
+
+
 func _knock_down() -> void:
 	_impulses.clear()
 	body.knock_down(Config.ragdoll_min_time)

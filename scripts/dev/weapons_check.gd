@@ -276,7 +276,7 @@ func _run() -> void:
 	for e in _hit_log:
 		if int(e[0]) == 0:   # Hit.Region.HEAD
 			head_seen = true
-			_check(is_equal_approx(float(e[1]), 67.0 * 4.0), "MPL headshot does 4x (%.0f)" % float(e[1]))
+			_check(is_equal_approx(float(e[1]), 67.0 * 0.7), "MPL headshot does 0.7x vs the smaller head HP (%.0f)" % float(e[1]))
 			break
 	print("  info  MPL headshot test hits: %s" % str(_hit_log))
 	_check(head_seen, "MPL headshot test hit the head")
@@ -503,7 +503,7 @@ func _test_ak() -> void:
 	for e in _hit_log:
 		if int(e[0]) == 0:
 			ak_head = true
-			_check(is_equal_approx(float(e[1]), 80.0 * 4.0), "AK-74u headshot does 4x (%.0f)" % float(e[1]))
+			_check(is_equal_approx(float(e[1]), 80.0 * 0.7), "AK-74u headshot does 0.7x vs the smaller head HP (%.0f)" % float(e[1]))
 			break
 	_check(ak_head, "AK-74u headshot test hit the head")
 	_player.head.rotation.x = 0.0

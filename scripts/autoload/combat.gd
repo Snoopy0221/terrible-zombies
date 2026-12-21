@@ -142,9 +142,11 @@ func melee(attacker: Node3D, origin: Vector3, forward: Vector3, weapon: WeaponDe
 ## Damage for this round: wonder weapons (round_damage_scaling > 0) grow with
 ## the zombies' health multiplier so they stay strong in high rounds.
 func weapon_damage(weapon: WeaponDef) -> float:
-	if weapon.round_damage_scaling <= 0.0:
-		return weapon.damage
 	var r := maxi(RoundManager.round_number, 1)
+	if weapon.round_damage_scaling <= 0.0:
+		if weapon.round_damage_growth > 0.0:
+			return weapon.damage * pow(Config.rounds.health_multiplier(r), weapon.round_damage_growth)
+		return weapon.damage
 	var mult := Config.rounds.health_multiplier(r)
 	# Keeps pace until outpace_from_round, then pulls ahead.
 	var pace := Config.rounds.health_multiplier(mini(r, maxi(weapon.outpace_from_round, 1)))

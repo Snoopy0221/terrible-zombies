@@ -477,7 +477,7 @@ func _add_game_nodes() -> void:
 	player.position = spawn.position
 	_add(_root, player)
 	for s in ["RoundHud:res://scenes/ui/round_hud.tscn", "AmmoHud:res://scenes/ui/ammo_hud.tscn",
-			"DamageOverlay:res://scenes/ui/damage_overlay.tscn"]:
+			"DamageOverlay:res://scenes/ui/damage_overlay.tscn", "HitIndicator:res://scenes/ui/hit_indicator.tscn"]:
 		var parts: PackedStringArray = String(s).split(":", true, 1)
 		var n: Node = load(parts[1]).instantiate()
 		n.name = parts[0]
