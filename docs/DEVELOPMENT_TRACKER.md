@@ -473,7 +473,10 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - **`Net` autoload** (`scripts/net/net.gd`), ENet, up to 4 players. The host runs rounds, zombie AI and ragdolls, and every hit.
   - Joining players send their shots, meatballs and knife swings to the host, which fires them from that player's figure.
   - Zombie damage and points go back to the player they belong to.
-- **`PlayerPuppet`:** how other players appear (a simple figure, name tag, muzzle flash). It's in the "player" group, so zombies chase it.
+- **`PlayerPuppet`:** how other players appear: one of the four 1920s people (`assets/models/humans/`, built by `art/humans/build_1920s_humans.py`), with a name tag and muzzle flash. It's in the "player" group, so zombies chase it.
+  - **Who's who:** the host shuffles the four once per session and deals them in join order (host first), so everyone in a session is a different person. A player who leaves frees theirs for the next to join. `Net.looks` holds the deal; the status line says "you're the Lady".
+  - **Posed in code** (the models have no animations): legs walk at the speed the figure really moves (backwards too), spine and head follow the aim, both hands hold the gun they have out (that gun's own model at real size, two-bone IK), and a downed player lies on their back. Everyone is scaled most of the way to one height so heads sit where the camera is.
+  - Your own player is still first-person with no body.
 - **`ZombiePuppet`:** a joining player's copy of a host zombie, posed from 16-part snapshots sent 20 times a second and drawn 100 ms behind. Arms that come off are synced.
 - **Zombies** go after the nearest player still standing.
 - **Dying:** a downed co-op player respawns after `Config.net_respawn_time` (5 s).
@@ -485,7 +488,7 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - **First scene:** the game now opens on `scenes/ui/main_menu.tscn`, built in code by `scripts/ui/main_menu.gd` from the mockup (`docs/mockups/main_menu.dc.html`): the casino front, the neon sign, the turning wheel and its ball.
 - **PLAY** starts single-player. **CO-OP** hosts or joins by IP; a join that gets no answer in 8 s returns to the menu, still single-player. `-- --host` / `-- --join=<IP>` skip the menu.
 - **SETTINGS:** mouse sensitivity, field of view and master volume, saved with the best round and the last IP in `user://settings.cfg` by the new `GameSettings` autoload. `player.gd` reads sensitivity and FOV in `_ready` (two lines).
-- **Map check:** name the map now that it isn't the main scene: `--headless --path . res://scenes/map.tscn --quit-after 600`.
+- **Map check:** name the map now that it isn't the main scene: `--headless --path . res://scenes/casino.tscn --quit-after 600` (PLAY loads the casino map).
 
 ## 2026-12-20: Partner's main menu and co-op merged; the mystery box moves
 - Merged `multiplayer-prototype` (main menu as the first screen, co-op host/join).

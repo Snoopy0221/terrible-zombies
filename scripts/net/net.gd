@@ -17,8 +17,11 @@ extends Node
 ##    for zombies near another player, 5-10 for far ones, about one for
 ##    ones lying still; drawn a little behind so they can be smoothed;
 ##  - gets its own damage and points back from the host.
-## Everyone sees every other player as a PlayerPuppet. The mystery box, ammo
-## and health regen stay per player.
+## Everyone sees every other player as a PlayerPuppet: one of the four 1920s
+## people (PlayerPuppet.LOOKS). The host shuffles them once per session and
+## deals them out in join order (the host first), so each player in a session
+## is someone different; a player who leaves frees theirs for the next to join.
+## The mystery box, ammo and health regen stay per player.
 
 const PORT := 24680
 const MAX_PLAYERS := 4
@@ -57,6 +60,8 @@ var _rate_t := 0.0
 var _bytes := 0
 var _seq := 0
 var _label: Label
+var looks := {}                     ## peer id -> index into PlayerPuppet.LOOKS (dealt by the host)
+var _look_order: Array[int] = []    ## the host's shuffled deck of looks for this session
 
 
 func _ready() -> void:
@@ -86,6 +91,11 @@ func host(port := PORT) -> Error:
 		return err
 	multiplayer.multiplayer_peer = peer
 	mode = Mode.HOST
+	_look_order.clear()
+	for i in PlayerPuppet.LOOKS.size():
+		_look_order.append(i)
+	_look_order.shuffle()
+	looks = {1: _look_order[0]}
 	status = "Hosting on port %d" % port
 	return OK
 
@@ -109,6 +119,7 @@ func leave() -> void:
 	mode = Mode.OFFLINE
 	status = ""
 	Config.rounds_autostart = true
+	looks.clear()
 	_player_puppets.clear()
 	_zombie_puppets.clear()
 	_zombie_ids.clear()
@@ -237,6 +248,12 @@ func _send_pose() -> void:
 func _on_peer_connected(id: int) -> void:
 	if is_host():
 		status = "Hosting: %d joined" % multiplayer.get_peers().size()
+		for look in _look_order:   # the next free look in this session's shuffled order
+			if not looks.values().has(look):
+				looks[id] = look
+				break
+		_set_looks.rpc(looks)
+		_apply_looks()
 
 
 func _on_peer_disconnected(id: int) -> void:
@@ -246,6 +263,28 @@ func _on_peer_disconnected(id: int) -> void:
 	_player_puppets.erase(id)
 	if is_host():
 		status = "Hosting: %d joined" % multiplayer.get_peers().size()
+		looks.erase(id)
+		_set_looks.rpc(looks)
+
+
+## Who each player is this session: the host deals them, everyone shows them.
+@rpc("authority", "reliable")
+func _set_looks(dealt: Dictionary) -> void:
+	looks = dealt
+	_apply_looks()
+
+
+func _apply_looks() -> void:
+	for id: int in _player_puppets:
+		var p: PlayerPuppet = _player_puppets[id]
+		if is_instance_valid(p):
+			p.set_look(looks.get(id, -1))
+
+
+## The look this machine's player has been dealt ("" before it's known).
+func my_look() -> String:
+	var i: int = looks.get(multiplayer.get_unique_id(), -1) if is_online() else -1
+	return PlayerPuppet.LOOKS[i] if i >= 0 else ""
 
 
 func _on_connected() -> void:
@@ -258,6 +297,7 @@ func _on_server_gone() -> void:
 	status = "The host left"
 	multiplayer.multiplayer_peer = null
 	mode = Mode.OFFLINE
+	looks.clear()
 
 
 func _puppet_for(id: int) -> PlayerPuppet:
@@ -268,6 +308,7 @@ func _puppet_for(id: int) -> PlayerPuppet:
 		return null
 	p = PlayerPuppet.new()
 	p.peer_id = id
+	p.look = looks.get(id, -1)
 	p.name = "Peer%d" % id
 	_scene.add_child(p)
 	_player_puppets[id] = p
@@ -595,6 +636,8 @@ func _update_label(delta: float) -> void:
 	if not _label.visible:
 		return
 	var line := status
+	if my_look() != "":
+		line += "  ·  you're the %s" % my_look().capitalize()
 	if is_host():
 		line += "  ·  %d zombies synced  ·  %.0f KB/s" % [_zombie_ids.size(), bytes_per_second / 1024.0]
 	elif is_client():
