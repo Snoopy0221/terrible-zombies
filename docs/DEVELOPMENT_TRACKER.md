@@ -669,3 +669,9 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - `dev_tools.gd`: `--round=N` starts the map at round N, `--gun=NAME` starts
   holding that gun, `--all-guns` starts carrying every gun. Debug builds only;
   e.g. `godot --path . res://scenes/casino.tscn -- --round=30 --gun=ak74u`.
+
+## 2026-12-20: Acid Spitter reload: the hand throws the old capsule away
+- `acid_spitter_view.gd`: the left hand comes up from below, grabs the old
+  capsule by its near side while the valve unlocks, lifts it off the mounts and
+  flings it away to the left (the spent copy now flies left), then drops out of
+  view and brings the full one as before. Same timing.
