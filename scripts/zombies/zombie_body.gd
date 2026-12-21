@@ -104,6 +104,12 @@ const UPRIGHT := {"pelvis": [3000.0, 260.0], "torso": [3000.0, 260.0]}
 const HUNCH := 0.12            ## constant forward stoop of the torso
 const LEAN_PER_MPS := 0.06     ## extra stoop per m/s of travel
 const ARM_BOB := 0.05          ## arms swing a touch with the steps, opposite the legs
+const SWAY_ROLL := 0.5         ## share of the walk style's side-to-side roll it gets (the styles' full roll read as a metronome)
+const SWAY_TWIST := 0.6         ## and of its shoulder twist
+const SWAY_LURCH := 0.7         ## and of its forward pitch over each step
+const SWAY_VARY := 0.45         ## how much each step's sway differs from the last (share)
+const SWAY_LAG := 0.7           ## rad the sway's timing drifts off the steps
+const SWAY_WEAVE := 0.05        ## rad of slow, wandering list to either side
 const ARM_SWAY := 0.05         ## slow, out-of-step drift of each arm
 const ARM_RAISE := 0.3         ## how high the arms come up for an attack (on top of where they're held)
 const ARM_RAISE_MAX := 0.25    ## and never past this (radians up from hanging along the torso)
@@ -387,6 +393,7 @@ func _build() -> void:
 	heading = owner_zombie.global_rotation.y if owner_zombie else global_rotation.y
 	desired_heading = heading
 	_seed = randf() * 100.0
+	_phase = randf()   # not every zombie on the same foot
 	gait = ZombieGaitStyle.for_look(look)   # each model moves its own way
 	arm_motion = ZombieArmMotion.pick(gait.walk, gait.temper)
 	var origin: Transform3D = owner_zombie.global_transform if owner_zombie else global_transform
@@ -644,6 +651,15 @@ func _drive_lean(_cons: float) -> void:
 
 # --- Muscles -------------------------------------------------------------------
 
+## Smooth noise in -1..1 for this zombie: three unrelated sines at rates set
+## by its seed, so it never repeats and no two zombies share it.
+func _noise(rate: float, salt: float) -> float:
+	var k := _seed * 1.37 + salt * 11.0
+	return (sin(_time * rate * (1.0 + fposmod(k, 0.5)) + k)
+			+ sin(_time * rate * 2.31 + k * 1.9) * 0.6
+			+ sin(_time * rate * 0.47 + k * 3.7) * 0.4) / 2.0
+
+
 ## Where the anchors want the pelvis and torso: upright and facing `heading`,
 ## stooped forward as it walks, kicked by hits; face down when crawling.
 func _place_anchors() -> void:
@@ -657,9 +673,13 @@ func _place_anchors() -> void:
 	_stoop = stoop
 	# This zombie's walk (ZombieGaitStyle): it pitches forward as each foot lands
 	# and its shoulders twist with the steps.
+	# Toned down (SWAY_*) and never quite the same twice: how big each step's
+	# sway is and when it peaks wander on this zombie's own slow noise.
 	var stride := clampf(speed / 0.6, 0.0, 1.0) * (1.0 - _run)
-	stoop += gait.lurch * (0.5 + 0.5 * cos(_phase * TAU * 2.0)) * stride
-	var twist := Basis(Vector3.UP, sin(_phase * TAU) * gait.twist * stride)
+	var amp := 1.0 + SWAY_VARY * _noise(1.3, 1.0)
+	var late := SWAY_LAG * _noise(1.7, 2.0)
+	stoop += gait.lurch * SWAY_LURCH * amp * (0.5 + 0.5 * cos(_phase * TAU * 2.0 + late)) * stride
+	var twist := Basis(Vector3.UP, sin(_phase * TAU + late) * gait.twist * SWAY_TWIST * amp * stride)
 	var pelvis_basis := face
 	var torso_basis := kick * face * twist * Basis(Vector3.RIGHT, -stoop)
 	if _getup_t >= 0.0:
@@ -674,7 +694,8 @@ func _place_anchors() -> void:
 		pelvis_basis = Basis(-face.z, roll) * face
 		# This zombie's walk: a roll over each step, or a list to one side.
 		var walking := clampf(speed / 0.6, 0.0, 1.0) * (1.0 - _run)
-		roll += (sin(_phase * TAU) * gait.roll * walking + gait.lean_side) * (1.0 - _run)
+		var weave := SWAY_WEAVE * _noise(0.6, 3.0)   # drifts off upright now and then
+		roll += (sin(_phase * TAU + late) * gait.roll * SWAY_ROLL * amp * walking + gait.lean_side + weave * walking) * (1.0 - _run)
 		torso_basis = Basis(-face.z, roll * 0.6) * torso_basis
 		if _kick.length() > 0.001:
 			pelvis_basis = Basis(_kick.normalized(), _kick.length() * 0.4) * pelvis_basis
