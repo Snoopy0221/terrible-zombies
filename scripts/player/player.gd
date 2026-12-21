@@ -272,8 +272,10 @@ func _shoot(weapon: WeaponDef, origin: Vector3, forward: Vector3) -> void:
 	if weapon.projectile_speed > 0.0:
 		_launch_projectile(weapon, origin, forward, target_point, spread_scale, view)
 	elif not Net.relay_shot(self, weapon, origin, forward, spread_scale):   # co-op: the host fires it
-		Combat.fire_ray(self, origin, forward, weapon, _exclude, spread_scale)
-		Combat.energy_wave(self, origin, forward, weapon, _exclude)
+		if weapon.wave_range > 0.0:
+			Combat.energy_wave(self, origin, forward, weapon, _exclude)   # the wave is the shot
+		else:
+			Combat.fire_ray(self, origin, forward, weapon, _exclude, spread_scale)
 	if view != null:
 		view.on_fire(target_point)
 	else:

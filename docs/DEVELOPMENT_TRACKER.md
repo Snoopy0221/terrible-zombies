@@ -561,6 +561,21 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
   - The chase test is 10/10 in both rooms, and 10/10 for runners.
   - The windowed frame with 24 zombies is about 8.8 ms.
 
+## 2026-12-20: Susie's wave is the whole shot
+- The energy wave now does the Susie's damage (`wave_damage` 20 -> 264, what the
+  8 pellets did together) and the invisible pellets are gone (`player.gd`,
+  `net.gd`: guns with `wave_range` fire only the wave).
+- `Combat.energy_wave`: the hit area follows the rings you see, opening from the
+  barrel over the first 3 m to `wave_radius` (+0.2 m for body parts) and ending
+  at `wave_range` (12 m); it passes through every zombie in it. Damage and push
+  fade like the rings, to `wave_edge_fraction` at the end.
+
+## 2026-12-20: Susie kills in one shot per 10 rounds
+- New `WeaponDef.wave_kill_rounds` (Susie: 10): shots to kill a zombie anywhere
+  in the wave = ceil(round / 10), i.e. 1 shot rounds 1-10, 2 shots 11-20, 3
+  shots 21-30... Each hit is a torso hit for that share of the zombie's full
+  torso HP (`zombie.gd`: `health_max(region)`), so it never just breaks a limb.
+  Kills pay as body kills. Push still fades along the wave.
 ## 2026-12-20: Less, and less regular, walking sway
 
 - The walk styles' side-to-side roll, shoulder twist and forward pitch over each step read as a metronome, the same on every zombie. `_place_anchors` now changes them in three ways:

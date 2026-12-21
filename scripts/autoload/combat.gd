@@ -53,10 +53,14 @@ func fire_ray(attacker: Node3D, origin: Vector3, forward: Vector3, weapon: Weapo
 
 
 
-## Energy wave (WeaponDef.wave_range > 0): every zombie, damageable thing and
-## loose prop with a part inside a column wave_radius around the aim line, up to
-## wave_range ahead, is hit once with a BLAST (launched if strong enough), the
-## impulse fading with distance. Walls block it.
+## Energy wave (WeaponDef.wave_range > 0): the gun's whole shot. Every zombie,
+## damageable thing and loose prop with a part inside the rings you see is hit
+## once with a BLAST (launched if strong enough): the rings open from the
+## barrel to wave_radius over the first WAVE_OPEN_LENGTH metres and run out to
+## wave_range. Damage and push fade with distance the way the rings fade (to
+## wave_edge_fraction at the end). Walls block it.
+const WAVE_OPEN_LENGTH := 3.0   ## matches EnergyWave.BUILD_LENGTH
+const WAVE_PART_MARGIN := 0.2   ## a body part counts as inside if its centre is this close to the rings
 func energy_wave(attacker: Node3D, origin: Vector3, forward: Vector3, weapon: WeaponDef,
 		exclude: Array[RID] = []) -> void:
 	if weapon.wave_range <= 0.0:
@@ -64,7 +68,7 @@ func energy_wave(attacker: Node3D, origin: Vector3, forward: Vector3, weapon: We
 	var space := attacker.get_world_3d().direct_space_state
 	var fwd := forward.normalized()
 	var sphere := SphereShape3D.new()
-	sphere.radius = weapon.wave_range * 0.5 + weapon.wave_radius
+	sphere.radius = weapon.wave_range * 0.5 + weapon.wave_radius + WAVE_PART_MARGIN
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = sphere
 	query.transform = Transform3D(Basis.IDENTITY, origin + fwd * weapon.wave_range * 0.5)
@@ -80,7 +84,9 @@ func energy_wave(attacker: Node3D, origin: Vector3, forward: Vector3, weapon: We
 		var rel := node.global_position - origin
 		var along := rel.dot(fwd)
 		var off := (rel - fwd * along).length()
-		if along < 0.0 or along > weapon.wave_range or off > weapon.wave_radius:
+		var x := clampf(along / WAVE_OPEN_LENGTH, 0.0, 1.0)
+		var ring := lerpf(0.035, weapon.wave_radius, 1.0 - pow(1.0 - x, 2.0))
+		if along < 0.0 or along > weapon.wave_range or off > ring + WAVE_PART_MARGIN:
 			continue
 		var resolved := resolve(node)
 		var target: Node = resolved[0]
@@ -96,9 +102,17 @@ func energy_wave(attacker: Node3D, origin: Vector3, forward: Vector3, weapon: We
 		var point: Vector3 = e[1]
 		if not _clear_line(space, origin, point, exclude):
 			continue
-		var k := lerpf(1.0, weapon.wave_edge_fraction, float(e[0]) / weapon.wave_range)
-		apply_hit(target, Hit.new(attacker, Hit.Kind.BLAST, weapon.wave_damage * k,
-				weapon.wave_impulse * k, point, fwd, e[2]))
+		var k := lerpf(1.0, weapon.wave_edge_fraction, pow(float(e[0]) / weapon.wave_range, 2.0))
+		var damage := weapon.wave_damage * k
+		var region: Hit.Region = e[2]
+		if weapon.wave_kill_rounds > 0 and target is Zombie:
+			# A set number of shots per block of rounds, anywhere in the wave: a
+			# torso hit for that share of its full torso HP (never just a limb).
+			var shots := ceili(float(maxi(RoundManager.round_number, 1)) / weapon.wave_kill_rounds)
+			damage = (target as Zombie).health_max(Hit.Region.TORSO) / shots + 0.01
+			region = Hit.Region.TORSO
+		apply_hit(target, Hit.new(attacker, Hit.Kind.BLAST, damage,
+				weapon.wave_impulse * k, point, fwd, region))
 	for body in props:
 		if is_instance_valid(body) and _clear_line(space, origin, body.global_position, exclude):
 			body.apply_central_impulse(fwd * weapon.wave_impulse)
