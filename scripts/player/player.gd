@@ -117,6 +117,11 @@ const BOB_SIDE := Vector2(0.01, 0.018)
 const BOB_ROLL := Vector2(0.004, 0.011)
 ## The gun's own bob (a figure eight), walking / sprinting.
 const GUN_BOB := Vector2(0.007, 0.016)
+## Sprinting arms: the jolt at each footfall (m down, m back), its muzzle dip
+## (rad), and how far the arms pump forward and back with the stride (m).
+const SPRINT_JOLT := Vector3(0.0, 0.009, 0.014)
+const SPRINT_JOLT_PITCH := 0.035
+const SPRINT_PUMP := 0.007
 const GUN_BOB_TURN := Vector2(0.012, 0.04)
 const SPRINT_IN := 0.3    ## s into the sprint pose
 const SPRINT_OUT := 0.18  ## s back to ready (quicker: you want to shoot)
@@ -534,6 +539,13 @@ func _update_motion(delta: float) -> Array:
 	var sway := _look_sway * calm
 	var offset := Vector3(sin(lag) * g - sway.x * 0.15, -(0.5 - 0.5 * cos(lag * 2.0)) * g * 0.8 - land * 0.6 + sway.y * 0.1, 0.0)
 	var rot := Vector3(cos(lag * 2.0) * r * 0.35 - sway.y * 0.6, sin(lag) * r * 0.5 - sway.x * 0.8, sin(lag) * r)
+	# Running, the arms are carried by the body: a short jolt at each footfall
+	# (the gun knocks back toward the chest, muzzle dips, then recovers) and the
+	# arms pump forward and back with the stride.
+	var run := s * w
+	var jolt := pow(0.5 + 0.5 * cos(lag * 2.0), 6.0) * run
+	offset += Vector3(0.0, -jolt * SPRINT_JOLT.y, jolt * SPRINT_JOLT.z + sin(lag) * SPRINT_PUMP * run)
+	rot.x -= jolt * SPRINT_JOLT_PITCH
 	return [offset, rot]
 
 

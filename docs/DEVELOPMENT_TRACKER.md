@@ -737,3 +737,7 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 ## 2026-12-21: Sprint arms and hands QC in gameplay
 - Screenshots of all 7 guns walking, mid-sprint and 8 frames after letting go (casino main floor, HUD hidden). Each gun keeps both hands on it through the sprint pose (grip plus handguard or forend; the pistol's grip hand), sleeves meet the hands with no gaps or floating, skin tone matches across all the guns, and the gun is almost back at the ready pose 8 frames after stopping (the 0.18 s blend out), no snap.
 - With the per-frame measurements from the earlier pass (gun moves at most about 2.6 degrees a frame through walk/sprint/stop on every gun, camera bob at most 1 cm a frame), nothing needed changing in the arms.
+
+## 2026-12-21: Sprinting arms jolt with each footfall
+- `player.gd` `_update_motion`: while sprinting, the arms now react to the stride instead of only swaying: a short jolt at each footfall (gun knocks 1.4 cm back toward the chest and 0.9 cm down, muzzle dips 2 degrees, then recovers) and the arms pump 0.7 cm forward and back with the stride. Constants `SPRINT_JOLT`, `SPRINT_JOLT_PITCH`, `SPRINT_PUMP`; scaled by the sprint blend, so walking and aiming are unchanged and it fades in and out with the sprint.
+- Measured on all 7 guns mid-sprint: gun moves at most 0.015 m and 1.5 degrees a frame (was 1.1 degrees without it), 2.1-2.4 cm fore-aft over a stride, no pops.
