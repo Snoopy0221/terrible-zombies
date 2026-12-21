@@ -499,3 +499,10 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - The box sits outside the navmesh region now, so moving it leaves no hole.
 - Co-op: only the host picks the spot; guests see the default spot (not synced yet).
 - Known flaky check: the MPL headshot in `weapons_check.gd` sometimes hits the torso.
+
+## 2026-12-20: Mystery box synced in co-op
+- The host decides for everyone: the start spot, the shared spin count, each
+  spin's white-ball roll and the next spot. `net.gd` sends it (`_box_spot`,
+  `_box_roll`, `_box_roll_result`); a late joiner gets the current spot with
+  `_request_world`. Spots are indexed by name so every machine agrees.
+- Not synced yet: other players don't see someone else's spin or the gun it lands.

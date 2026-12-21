@@ -41,6 +41,8 @@ var _deny_t := 0.0
 var _uses := 0          # spins at this spot
 var _ball := false     # this spin lands the white ball
 var _ball_node: MeshInstance3D
+var _spot := -1         # index into _spots()
+var _next_spot := -1    # where the box goes once the white ball has shown
 
 @onready var _wheel: Node3D = find_child("Wheel", true, false)
 var _anchor: Node3D
@@ -65,7 +67,7 @@ func _ready() -> void:
 	_light.position = SHOW_POINT + Vector3(0.0, 0.25, 0.3)
 	add_child(_light)
 	_build_prompt()
-	_move_to_spot.call_deferred(true)
+	_pick_start_spot.call_deferred()
 
 
 func _build_prompt() -> void:
@@ -138,8 +140,13 @@ func _use(player: Node3D) -> void:
 				_say_no("Not enough points")
 				return
 			_prize = pool.pick_random()
-			_uses += 1
-			_ball = _uses > Config.mystery_box_safe_uses and randf() < Config.mystery_box_move_chance
+			_ball = false
+			if _net_client():
+				_net().request_box_roll()   # the host rolls; the answer comes during the spin
+			else:
+				var r := roll()
+				_ball = r[0]
+				_next_spot = r[1]
 			state = State.SPINNING
 			_t = 0.0
 			_next_swap = 0.0
@@ -317,22 +324,96 @@ func _update_moving(delta: float) -> void:
 		_ball_node = null
 		_light.light_color = Color(1.0, 0.82, 0.45)
 		_ball = false
-		_uses = 0
 		_clear()
-		_move_to_spot(false)
+		var to := _next_spot
+		_next_spot = -1
+		if to >= 0:
+			set_spot(to)
 
 
-## Puts the box on a random spot: any spot at the start of a game, a different
-## one when it moves. In co-op only the host chooses (guests keep the default).
-func _move_to_spot(first: bool) -> void:
-	var net := get_node_or_null("/root/Net")
-	if net and net.is_online() and not net.is_host():
+
+# --- Spots, and who decides (co-op: the host) -------------------------------------
+# Offline, the box decides everything itself. In co-op the host does: it picks
+# the start spot, counts every player's spins, rolls each spin's white ball and
+# picks where the box goes; Net sends that to the others.
+
+## The box's spots, in a fixed order (by name), the same on every machine.
+func _spots() -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	for s in get_tree().get_nodes_in_group("mystery_box_spot"):
+		out.append(s as Node3D)
+	out.sort_custom(func(a: Node3D, b: Node3D) -> bool: return String(a.name) < String(b.name))
+	return out
+
+
+func spot_index() -> int:
+	return _spot
+
+
+## Moves the box to spot `index`. Mid white-ball it moves once the ball is gone.
+func set_spot(index: int) -> void:
+	var spots := _spots()
+	if index < 0 or index >= spots.size():
 		return
-	var spots: Array[Node] = get_tree().get_nodes_in_group("mystery_box_spot")
-	if not first:
-		spots = spots.filter(func(s: Node) -> bool:
-			return (s as Node3D).global_position.distance_to(global_position) > 1.0)
+	if state == State.MOVING:
+		_next_spot = index
+		return
+	_spot = index
+	global_transform = spots[index].global_transform
+
+
+## The start of a game: a random spot (offline or host); guests wait for the host.
+func _pick_start_spot() -> void:
+	if _net_client():
+		return
+	var spots := _spots()
 	if spots.is_empty():
 		return
-	var spot := spots.pick_random() as Node3D
-	global_transform = spot.global_transform
+	set_spot(randi() % spots.size())
+	if _net_host():
+		_net().send_box_spot(_spot)
+
+
+## Offline or host: one spin. Returns [lands the white ball, spot to move to
+## (-1 if not)]. On a white ball the host tells everyone where the box went
+## once the ball has had its moment.
+func roll() -> Array:
+	_uses += 1
+	var ball := _uses > Config.mystery_box_safe_uses and randf() < Config.mystery_box_move_chance
+	if not ball:
+		return [false, -1]
+	_uses = 0
+	var others: Array[int] = []
+	for i in _spots().size():
+		if i != _spot:
+			others.append(i)
+	var to: int = others.pick_random() if not others.is_empty() else _spot
+	if _net_host():
+		var net := _net()
+		get_tree().create_timer(maxf(Config.mystery_box_move_time, 0.5) + maxf(Config.mystery_box_spin_time, 0.1)) \
+				.timeout.connect(func() -> void:
+					if is_instance_valid(self):
+						set_spot(to)
+						net.send_box_spot(to))
+	return [true, to]
+
+
+## Guest: the host's roll for the spin in progress.
+func take_roll(ball: bool, to: int) -> void:
+	if state == State.SPINNING:
+		_ball = ball
+		_next_spot = to
+
+
+func _net() -> Node:
+	return get_node_or_null("/root/Net")
+
+
+func _net_client() -> bool:
+	var n := _net()
+	return n != null and n.is_client()
+
+
+func _net_host() -> bool:
+	var n := _net()
+	return n != null and n.is_online() and n.is_host()
