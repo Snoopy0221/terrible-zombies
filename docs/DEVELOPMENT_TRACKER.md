@@ -476,7 +476,9 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - **`PlayerPuppet`:** how other players appear: one of the four 1920s people (`assets/models/humans/`, built by `art/humans/build_1920s_humans.py`), with a name tag and muzzle flash. It's in the "player" group, so zombies chase it.
   - **Who's who:** the host shuffles the four once per session and deals them in join order (host first), so everyone in a session is a different person. A player who leaves frees theirs for the next to join. `Net.looks` holds the deal; the status line says "you're the Lady".
   - **Posed in code** (the models have no animations): legs walk at the speed the figure really moves (backwards too), spine and head follow the aim, both hands hold the gun they have out (that gun's own model at real size, two-bone IK), and a downed player lies on their back. Everyone is scaled most of the way to one height so heads sit where the camera is.
-  - Your own player is still first-person with no body.
+  - Each other player carries a flashlight like yours (shadow-casting), so their light throws everyone's shadows.
+- **Your own shadow** (single-player too): Net keeps a shadow-only `PlayerPuppet` on the local player (your character; a random one offline), arms down and no gun so nothing sits in front of your own flashlight. The casino lamps don't cast shadows, so `NearLampShadows` (`scripts/world/near_lamp_shadows.gd`) turns shadows on for the 3 lamps nearest you, re-picked every 0.4 s.
+- **First-person hands:** the pistol reload now rolls the gun onto its side, grip turned in, and a left hand brings the new magazine up into it (`player.gd`, `_update_reload_hand`). Every reload hand (`ViewHand`) has your character's sleeve colour (`PlayerPuppet.SLEEVES`).
 - **`ZombiePuppet`:** a joining player's copy of a host zombie, posed from 16-part snapshots sent 20 times a second and drawn 100 ms behind. Arms that come off are synced.
 - **Zombies** go after the nearest player still standing.
 - **Dying:** a downed co-op player respawns after `Config.net_respawn_time` (5 s).

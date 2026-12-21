@@ -5,7 +5,13 @@ extends Node3D
 ## smoothed. The models have no animations, so the body is posed here in code:
 ## legs walk at the speed the figure really moves, the spine and head follow the
 ## player's aim, and both hands hold the gun they have out (two-bone IK onto the
-## gun). Down, they lie on their back until they're up again.
+## gun). Down, they lie on their back until they're up again. Each carries a
+## flashlight like the player's own, which casts shadows (the casino's lamps
+## don't), so players see each other's shadows.
+##
+## With shadow_only, the figure is this machine's own player: never drawn, only
+## its shadow (Net keeps it on the local player). It holds no gun and keeps its
+## arms down, so nothing of it sits in front of the player's own flashlight.
 ##
 ## It's in the "player" group, so on the host zombies chase and swipe at it like
 ## the local player; take_hit() passes the damage on to that player's own game.
@@ -24,6 +30,13 @@ const PISTOL_AT := Vector3(0.04, 0.0, -0.42)
 ## hand down the pistol grip, the left along the underside of the barrel.
 const HAND_R := Vector3(-0.15, -0.5, -1.0)
 const HAND_L := Vector3(0.3, -0.1, -1.0)
+## The flashlight each other player carries (as WorldLighting's own).
+const LAMP_ENERGY := 9.0
+const LAMP_RANGE := 24.0
+const LAMP_ANGLE := 26.0
+## Sleeves of each look, for the first-person hands (ViewHand): suit, bare arm,
+## shirt, dress (seed 1927's colours).
+const SLEEVES := [Color(0.12, 0.19, 0.14), Color(0.86, 0.69, 0.6), Color(0.84, 0.84, 0.82), Color(0.6, 0.54, 0.7)]
 ## Elbows point down and out.
 const POLE_R := Vector3(0.7, -1.0, 0.3)
 const POLE_L := Vector3(-0.7, -1.0, 0.3)
@@ -31,6 +44,7 @@ const POLE_L := Vector3(-0.7, -1.0, 0.3)
 var peer_id := 0
 var alive := true
 var look := -1                ## index into LOOKS; set by Net when the host deals it
+var shadow_only := false      ## this machine's own player: only the shadow shows
 
 var _target_pos := Vector3.ZERO
 var _target_yaw := 0.0
@@ -40,6 +54,7 @@ var _pitch := 0.0
 var _flash: OmniLight3D
 var _flash_t := 0.0
 var _label: Label3D
+var _lamp: SpotLight3D
 
 var _body: Node3D             ## tips over when down
 var _model: Node3D
@@ -66,15 +81,29 @@ var _phase := 0.0
 
 
 func _ready() -> void:
-	add_to_group("player")
-	add_to_group("net_puppet")
 	_body = Node3D.new()
 	add_child(_body)
-
 	_flash = OmniLight3D.new()
 	_flash.light_color = Color(1.0, 0.8, 0.45)
 	_flash.omni_range = 4.0
 	_flash.light_energy = 0.0
+	if shadow_only:
+		look = maxi(look, 0)
+		_build_model(look)
+		return
+	add_to_group("player")
+	add_to_group("net_puppet")
+
+	_lamp = SpotLight3D.new()
+	_lamp.light_color = Color(1.0, 0.93, 0.82)
+	_lamp.light_energy = LAMP_ENERGY
+	_lamp.spot_range = LAMP_RANGE
+	_lamp.spot_angle = LAMP_ANGLE
+	_lamp.spot_angle_attenuation = 1.8
+	_lamp.spot_attenuation = 0.6
+	_lamp.light_volumetric_fog_energy = 0.7
+	_lamp.shadow_enabled = true
+	_lamp.shadow_bias = 0.05
 
 	_label = Label3D.new()
 	_label.text = "Host" if peer_id == 1 else "Player %d" % peer_id
@@ -129,7 +158,7 @@ func flash() -> void:
 
 
 func _process(delta: float) -> void:
-	var k := 1.0 - exp(-SMOOTH * delta)
+	var k := 1.0 if shadow_only else 1.0 - exp(-SMOOTH * delta)
 	global_position = global_position.lerp(_target_pos, k)
 	rotation.y = lerp_angle(rotation.y, _target_yaw, k)
 	_pitch = lerpf(_pitch, clampf(_target_pitch, -1.2, 1.2), k)
@@ -152,6 +181,8 @@ func _process(delta: float) -> void:
 	_body.position.y = lerpf(_body.position.y, 0.0 if alive else 0.14, k * 0.5)
 	if _gun:
 		_gun.visible = alive
+	if _lamp:
+		_lamp.visible = alive
 	_flash_t -= delta
 	_flash.light_energy = 3.0 if _flash_t > 0.0 else 0.0
 	if _sk:
@@ -162,8 +193,9 @@ func _process(delta: float) -> void:
 
 func _build_model(index: int) -> void:
 	if _model:
-		if _flash.get_parent():
-			_flash.get_parent().remove_child(_flash)
+		for light: Node in [_flash, _lamp]:
+			if light and light.get_parent():
+				light.get_parent().remove_child(light)
 		_model.queue_free()
 		_model = null
 	_sk = null
@@ -201,16 +233,26 @@ func _build_model(index: int) -> void:
 		_hand[side] = [(knuckles - h).normalized(), h.distance_to(knuckles)]
 	if _weapon_set:
 		_build_gun()
+	_shade(_model)
+
+
+## Own player: drawn nowhere, shadow only.
+func _shade(node: Node) -> void:
+	if not shadow_only or node == null:
+		return
+	for g: GeometryInstance3D in node.find_children("*", "GeometryInstance3D", true, false):
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 
 
 ## The gun in their hands: the weapon's own model at its real size.
 func _build_gun() -> void:
 	if _gun:
-		if _flash.get_parent() == _gun:
-			_gun.remove_child(_flash)
+		for light: Node in [_flash, _lamp]:
+			if light and light.get_parent() == _gun:
+				_gun.remove_child(light)
 		_gun.queue_free()
 		_gun = null
-	if _sk == null:
+	if _sk == null or shadow_only:
 		return
 	_gun = Node3D.new()
 	_sk.add_child(_gun)
@@ -261,6 +303,10 @@ func _build_gun() -> void:
 		_grip_l = Vector3(-0.03, -0.07, 0.03) * unit
 		_flash.position = Vector3(0, 0, -0.2) * unit
 	_gun.add_child(_flash)
+	if _lamp:
+		# Just past the muzzle, so the gun doesn't shade its own beam.
+		_lamp.position = _flash.position + Vector3(0, 0, -0.06) * unit
+		_gun.add_child(_lamp)
 
 
 func _weapon_key() -> String:
@@ -319,7 +365,7 @@ func _pose_body() -> void:
 	var gun_xf := Transform3D(aim, pivot + aim * (at * unit))
 	if _gun:
 		_gun.transform = gun_xf
-	if alive:
+	if alive and _gun:
 		_hold(rot, "Right", gun_xf * _grip_r, aim * HAND_R.normalized(), POLE_R)
 		_hold(rot, "Left", gun_xf * (_grip_l + Vector3(-0.015, -0.02, 0) * unit), aim * HAND_L.normalized(), POLE_L)
 	else:

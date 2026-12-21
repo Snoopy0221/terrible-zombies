@@ -62,6 +62,8 @@ var _seq := 0
 var _label: Label
 var looks := {}                     ## peer id -> index into PlayerPuppet.LOOKS (dealt by the host)
 var _look_order: Array[int] = []    ## the host's shuffled deck of looks for this session
+var _offline_look := -1             ## single-player: a random look per game
+var _self_body: PlayerPuppet        ## the local player's own body: only its shadow shows
 
 
 func _ready() -> void:
@@ -204,6 +206,7 @@ func _physics_process(delta: float) -> void:
 		_on_new_scene()
 	_clock += delta
 	_update_label(delta)
+	_update_self_body()
 	if not is_online() or multiplayer.multiplayer_peer.get_connection_status() \
 			!= MultiplayerPeer.CONNECTION_CONNECTED or _scene == null:
 		return
@@ -221,6 +224,7 @@ func _physics_process(delta: float) -> void:
 
 func _on_new_scene() -> void:
 	# The old scene freed its puppets with it.
+	_make_self_body()
 	_player_puppets.clear()
 	_zombie_puppets.clear()
 	_zombie_ids.clear()
@@ -279,6 +283,40 @@ func _apply_looks() -> void:
 		var p: PlayerPuppet = _player_puppets[id]
 		if is_instance_valid(p):
 			p.set_look(looks.get(id, -1))
+
+
+## This machine's player's look: the host's deal online, a random one offline
+## (-1 while a joining player waits for the deal).
+func _my_look_index() -> int:
+	return looks.get(multiplayer.get_unique_id(), -1) if is_online() else _offline_look
+
+
+## Your own body, shadow only (the camera sits in its head), so you see your
+## shadow in other players' flashlights and the moonlight.
+func _make_self_body() -> void:
+	_self_body = null
+	if local_player() == null:
+		return
+	_offline_look = randi() % PlayerPuppet.LOOKS.size()
+	_self_body = PlayerPuppet.new()
+	_self_body.name = "OwnShadow"
+	_self_body.shadow_only = true
+	_self_body.look = _my_look_index()
+	_scene.add_child(_self_body)
+	_scene.add_child(NearLampShadows.new())   # the lamps that throw that shadow
+
+
+func _update_self_body() -> void:
+	var p := local_player()
+	if not is_instance_valid(_self_body) or p == null:
+		return
+	var i := _my_look_index()
+	if i >= 0:
+		_self_body.set_look(i)
+		ViewHand.sleeve = PlayerPuppet.SLEEVES[i]
+	var head := p.get_node_or_null("Head") as Node3D
+	var alive: bool = p.is_alive() if p.has_method("is_alive") else true
+	_self_body.set_pose(p.global_position, p.rotation.y, head.rotation.x if head else 0.0, null, alive)
 
 
 ## The look this machine's player has been dealt ("" before it's known).
