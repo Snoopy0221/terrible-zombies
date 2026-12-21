@@ -536,3 +536,16 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
   - `crawl_snag_check` passes.
   - The chase test is 10/10 in both rooms, and 10/10 for runners.
   - The windowed frame with 24 zombies is about 8.8 ms.
+
+## 2026-12-20: Less, and less regular, walking sway
+
+- The walk styles' side-to-side roll, shoulder twist and forward pitch over each step read as a metronome, the same on every zombie. `_place_anchors` now changes them in three ways:
+  - It scales them down (`SWAY_ROLL` 0.5, `SWAY_TWIST` 0.6, `SWAY_LURCH` 0.7).
+  - How big each step's sway is (±45%) and when it peaks (up to 0.7 rad off the step) wander on the zombie's own smooth noise (`_noise`, seeded per zombie).
+  - A slow, wandering list (`SWAY_WEAVE`) goes on top.
+- Each zombie also starts on a random step, so a group spawned together doesn't sway in unison.
+- `ZombieGaitStyle` itself is unchanged: each model still walks its own way, only less pronounced.
+- **Measured** with 8 walking zombies:
+  - Torso roll fell from 4.2° to 2.2° RMS on average (bloated from 8° to 4.5°).
+  - Each zombie's own rhythm regularity fell from 0.93 to 0.80.
+- **Checks:** `zombie_ragdoll_check` and `crawl_snag_check` pass, and the chase test is 10/10 in both rooms.
