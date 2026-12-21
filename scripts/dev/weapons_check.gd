@@ -266,7 +266,7 @@ func _run() -> void:
 	for attempt in 4:
 		if not hz[0].is_alive():
 			break
-		_aim_at(_head(hz[0]))
+		_aim_at_visible_head(hz[0])
 		await _frames(2)
 		if attempt == 0:
 			await _shot("20_mpl_head_aim")
@@ -424,6 +424,25 @@ func _aim_at(point: Vector3) -> void:
 	_player.head.rotation.x = atan2(to.y, Vector2(to.x, to.z).length())
 
 
+## Aims at a part of the zombie's head the camera can actually see. Some zombie
+## looks lean or hold their head so the torso hitbox covers the head's middle
+## from the front; this test checks headshot damage, so it aims where a player
+## would: at the visible part of the head (the middle, else a little above or
+## to the side).
+func _aim_at_visible_head(zombie: Node3D) -> void:
+	var centre := _head(zombie)
+	var cam: Camera3D = _player.camera
+	for off in [Vector3.ZERO, Vector3(0, 0.06, 0), Vector3(0, 0.1, 0), Vector3(0, 0.13, 0),
+			Vector3(0, 0.06, 0.06), Vector3(0, 0.06, -0.06), Vector3(0, -0.05, 0)]:
+		_aim_at(centre + off)
+		var q := PhysicsRayQueryParameters3D.create(cam.global_position, cam.global_position - cam.global_basis.z * 20.0)
+		q.exclude = [_player.get_rid()]
+		var hit := cam.get_world_3d().direct_space_state.intersect_ray(q)
+		if hit and (hit.collider as Node).name == "head":
+			return
+	_aim_at(centre)
+
+
 ## A zombie's chest in world space (its ragdoll's upper body, even when knocked down).
 func _chest(zombie: Node3D) -> Vector3:
 	var body = zombie.get("body")
@@ -441,7 +460,13 @@ func _head(zombie: Node3D) -> Vector3:
 	if body != null:
 		var parts: Dictionary = body.get("bodies")
 		if parts.has("head"):
-			return (parts["head"] as Node3D).global_position
+			# The middle of the head's hitbox: its collision shape sits offset from
+			# the body's origin (near the neck), so aiming at the origin clips the torso.
+			var head_body := parts["head"] as Node3D
+			for c in head_body.get_children():
+				if c is CollisionShape3D:
+					return (c as Node3D).global_position
+			return head_body.global_position
 	return zombie.global_position + Vector3.UP * 1.6
 
 
@@ -494,7 +519,7 @@ func _test_ak() -> void:
 	for attempt in 4:
 		if not akh[0].is_alive():
 			break
-		_aim_at(_head(akh[0]))
+		_aim_at_visible_head(akh[0])
 		await _frames(2)
 		await _press("fire")
 		await _seconds(0.15)
