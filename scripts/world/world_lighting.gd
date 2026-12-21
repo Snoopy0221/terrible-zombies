@@ -23,6 +23,10 @@ const FLICKER_GROUP := "flicker_lamp"
 const DYING_GROUP := "dying_lamp"
 const ALARM_GROUP := "alarm_lamp"
 ## Flashlight: a warm spot on the player's camera that trails the view a touch.
+const DYING_CYCLE := 11.0     ## s between a dying lamp's sputters (each lamp starts at its own point)
+const DYING_SPUTTER := 0.9    ## s it sputters
+const FLICKER_EVERY := 9.0    ## s between a flickering lamp's stutters
+const FLICKER_FOR := 0.3      ## s a stutter lasts
 const FLASHLIGHT_ENERGY := 9.0
 const FLASHLIGHT_RANGE := 24.0
 const FLASHLIGHT_ANGLE := 26.0
@@ -51,6 +55,7 @@ var _flash_warmup := 0.0
 
 
 func _ready() -> void:
+	process_priority = 100   # after the player has placed its camera this frame, so the flashlight is on it
 	if OS.has_feature("lighting_low"):
 		quality = Quality.LOW
 	var env: Environment = ($WorldEnvironment as WorldEnvironment).environment
@@ -96,21 +101,28 @@ func _process(delta: float) -> void:
 func _lamp_level(kind: String, t: float) -> float:
 	match kind:
 		DYING_GROUP:
-			# Out more than it's on: bursts of stutter, then dark for a while.
-			var cycle := fmod(t, 7.0)
-			if cycle < 2.2:
-				return 1.0 if sin(t * 61.0) + sin(t * 23.0) > 0.3 else 0.05
-			if cycle < 4.0:
-				return 0.9 + 0.1 * sin(t * 50.0)
-			return 0.03
+			# Mostly a weak, buzzing glow; now and then it sputters a moment and
+			# drops low for a while. Never a hard strobe: each blink is eased over a
+			# few frames, so it reads the same at any frame rate.
+			var cycle := fmod(t, DYING_CYCLE)
+			if cycle < DYING_SPUTTER:
+				return lerpf(0.2, 1.0, _blink(t * 9.0))
+			if cycle < DYING_CYCLE * 0.62:
+				return 0.85 + 0.08 * sin(t * 31.0)
+			return 0.22 + 0.05 * sin(t * 7.0)
 		ALARM_GROUP:
 			var p := 0.5 + 0.5 * sin(t * TAU * 0.6)
 			return 0.1 + 0.9 * p * p
-	# Mostly steady with a faint hum, now and then a quick stutter.
-	var hum := 0.94 + 0.06 * sin(t * 47.0)
-	if fmod(t, 5.3) < 0.35:
-		return hum * (0.15 if sin(t * 90.0) > 0.2 else 1.0)
+	# Mostly steady with a faint hum, now and then a short, soft stutter.
+	var hum := 0.95 + 0.04 * sin(t * 37.0)
+	if fmod(t, FLICKER_EVERY) < FLICKER_FOR:
+		return hum * lerpf(0.45, 1.0, _blink(t * 11.0))
 	return hum
+
+
+## 0..1, a blinking that's eased (no single-frame jumps) and uneven.
+func _blink(x: float) -> float:
+	return smoothstep(-0.4, 0.4, sin(x) + 0.6 * sin(x * 2.3 + 1.1))
 
 
 func _unhandled_input(event: InputEvent) -> void:

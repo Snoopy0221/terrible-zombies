@@ -11,7 +11,11 @@ const KNUCKLE_SIZE := Vector3(0.088, 0.02, 0.05)
 const THUMB_SIZE := Vector3(0.03, 0.03, 0.06)
 const SLEEVE_WIDTH := 0.06
 
+## Sleeve colour: the player's character's (set by Net from PlayerPuppet.SLEEVES).
+static var sleeve := SLEEVE_COLOR
+
 var _sleeve: MeshInstance3D
+var _sleeve_mat: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -20,13 +24,16 @@ func _ready() -> void:
 	_part(BoxMesh.new(), FIST_SIZE, Vector3.ZERO, glove)
 	_part(BoxMesh.new(), KNUCKLE_SIZE, Vector3(0.0, 0.04, -0.008), _material(KNUCKLE_COLOR, 0.7))
 	_part(BoxMesh.new(), THUMB_SIZE, Vector3(0.0, 0.012, 0.035), glove)
-	_sleeve = _part(BoxMesh.new(), Vector3.ONE, Vector3.ZERO, _material(SLEEVE_COLOR, 0.95))
+	_sleeve_mat = _material(sleeve, 0.95)
+	_sleeve = _part(BoxMesh.new(), Vector3.ONE, Vector3.ZERO, _sleeve_mat)
 	_sleeve.top_level = true
 
 
 ## Fist at `hand` with its palm side (-Z) toward `grip` (what it holds), and the
 ## sleeve running from the wrist back to `elbow`. All points in world space.
 func place(hand: Vector3, grip: Vector3, elbow: Vector3) -> void:
+	if _sleeve_mat.albedo_color != sleeve:
+		_sleeve_mat.albedo_color = sleeve
 	var to_grip := grip - hand
 	var fwd := to_grip.normalized() if to_grip.length_squared() > 0.000001 else Vector3.RIGHT
 	var up := Vector3.UP if absf(fwd.dot(Vector3.UP)) < 0.95 else Vector3.BACK

@@ -473,7 +473,12 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - **`Net` autoload** (`scripts/net/net.gd`), ENet, up to 4 players. The host runs rounds, zombie AI and ragdolls, and every hit.
   - Joining players send their shots, meatballs and knife swings to the host, which fires them from that player's figure.
   - Zombie damage and points go back to the player they belong to.
-- **`PlayerPuppet`:** how other players appear (a simple figure, name tag, muzzle flash). It's in the "player" group, so zombies chase it.
+- **`PlayerPuppet`:** how other players appear: one of the four 1920s people (`assets/models/humans/`, built by `art/humans/build_1920s_humans.py`), with a name tag and muzzle flash. It's in the "player" group, so zombies chase it.
+  - **Who's who:** the host shuffles the four once per session and deals them in join order (host first), so everyone in a session is a different person. A player who leaves frees theirs for the next to join. `Net.looks` holds the deal; the status line says "you're the Lady".
+  - **Posed in code** (the models have no animations): legs walk at the speed the figure really moves (backwards too), spine and head follow the aim, both hands hold the gun they have out (that gun's own model at real size, two-bone IK), and a downed player lies on their back. Everyone is scaled most of the way to one height so heads sit where the camera is.
+  - Each other player carries a flashlight like yours (shadow-casting), so their light throws everyone's shadows.
+- **Your own shadow** (single-player too): Net keeps a shadow-only `PlayerPuppet` on the local player (your character; a random one offline), arms down and no gun so nothing sits in front of your own flashlight. The casino lamps don't cast shadows, so `NearLampShadows` (`scripts/world/near_lamp_shadows.gd`) turns shadows on for the 3 lamps nearest you, re-picked every 0.4 s.
+- **First-person hands:** the pistol reload now rolls the gun onto its side, grip turned in, and a left hand brings the new magazine up into it (`player.gd`, `_update_reload_hand`). Every reload hand (`ViewHand`) has your character's sleeve colour (`PlayerPuppet.SLEEVES`).
 - **`ZombiePuppet`:** a joining player's copy of a host zombie, posed from 16-part snapshots sent 20 times a second and drawn 100 ms behind. Arms that come off are synced.
 - **Zombies** go after the nearest player still standing.
 - **Dying:** a downed co-op player respawns after `Config.net_respawn_time` (5 s).
@@ -485,7 +490,7 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - **First scene:** the game now opens on `scenes/ui/main_menu.tscn`, built in code by `scripts/ui/main_menu.gd` from the mockup (`docs/mockups/main_menu.dc.html`): the casino front, the neon sign, the turning wheel and its ball.
 - **PLAY** starts single-player. **CO-OP** hosts or joins by IP; a join that gets no answer in 8 s returns to the menu, still single-player. `-- --host` / `-- --join=<IP>` skip the menu.
 - **SETTINGS:** mouse sensitivity, field of view and master volume, saved with the best round and the last IP in `user://settings.cfg` by the new `GameSettings` autoload. `player.gd` reads sensitivity and FOV in `_ready` (two lines).
-- **Map check:** name the map now that it isn't the main scene: `--headless --path . res://scenes/map.tscn --quit-after 600`.
+- **Map check:** name the map now that it isn't the main scene: `--headless --path . res://scenes/casino.tscn --quit-after 600` (PLAY loads the casino map).
 
 ## 2026-12-20: Partner's main menu and co-op merged; the mystery box moves
 - Merged `multiplayer-prototype` (main menu as the first screen, co-op host/join).
@@ -611,3 +616,18 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
   black polymer, blued steel) and a low top rail under the sight line.
 - `susie_view.gd`: the model's HandL hides while the reload hand loads shells;
   guns without the energy wave also throw a smoke puff and sparks per shot.
+## 2026-12-20: Calmer dying and flickering lamps
+
+- Lamp animation (`world_lighting.gd`):
+  - **Dying lamps** used to strobe hard on and off at about 10 Hz for 2.2 s out of every 7. Now they hold a weak buzzing glow, sputter for 0.9 s about every 11 s, then sit low (not black) for a while.
+  - **Flickering lamps** stutter for 0.3 s about every 9 s, dipping softly instead of cutting out.
+  - Every blink is eased over a few frames (`_blink`), so it looks the same at any frame rate. Each lamp still starts at its own random point.
+- **Why:** the garage spawn sits between a dying and a flickering lamp, so the room strobed constantly.
+- **Measured:** the garage flicker score while strafing and turning fell from 4.65 to 3.55; lamps held perfectly steady score 3.22.
+- **Found while looking, not fixed here:** at a 144 Hz screen the camera moves only on 60 Hz physics ticks. Physics interpolation is off and the player moves in `_physics_process`, so in 70 of 119 drawn frames while walking the view doesn't move at all. Bright lamp pools in a dark room make that judder read as flicker. Fixed in the same change:
+  - `Player._smooth_camera` puts the camera, each drawn frame, where the body was that far between the last two physics ticks. It runs one tick behind, like Godot's own interpolation.
+  - Only position is smoothed; mouse look stays instant.
+  - A jump over 1.5 m in one tick (a respawn) snaps instead of gliding.
+  - The camera goes back to its true spot at the start of each tick, so aim and shots are unchanged; `weapons_check` output is identical before and after.
+  - `WorldLighting` now processes after the player (`process_priority` 100), so the flashlight sits on the smoothed camera.
+  - **Measured** at 144 fps: the camera stood still in 71 of 119 drawn frames while walking and 72 of 120 while sprinting; now 5 and 4, the turnarounds. Step-size spread fell from ±3.1 to ±1.0 cm (walk) and ±5.0 to ±1.6 cm (sprint).

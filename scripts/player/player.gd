@@ -55,6 +55,10 @@ var _switch_left := 0.0              # seconds until the new gun can fire; 0 = n
 var _switch_from := 0                # gun shown while the old one dips out
 var _bloom := 0.0                     # 0..1, extra spread built up by holding an automatic gun
 
+## Where the body was at the last two physics ticks, for _smooth_camera.
+var _tick_prev := Vector3.ZERO
+var _tick_now := Vector3.ZERO
+const CAMERA_SNAP := 1.5   ## m in one tick: a teleport, not a step
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera3D
 @onready var health: Health = $Health
@@ -73,6 +77,11 @@ const PISTOL_ADS := Vector3(0.0, -0.0235, -0.24)
 const SWING_TIME := 0.88    # knife slash, seconds (was 0.38)
 const SLIDE_TRAVEL := 0.022
 const MAG_DROP := 0.12      # how far the magazine falls out during a reload
+# Pistol reload, left hand (camera space, metres): comes up from below the
+# bottom-left of the view with the new magazine, pushes it home, drops away.
+const RELOAD_HAND_FROM := Vector3(-0.16, -0.34, -0.3)
+const RELOAD_HAND_ELBOW := Vector3(-0.3, -0.5, -0.1)
+const RELOAD_HAND_UNDER := 0.035   # fist this far below the magazine base
 ## Weapon switch: how far the old gun dips out and the new one rises from (metres).
 const SWITCH_DIP := 0.3
 ## Projectiles start this far along the aim line if the gun has no muzzle node.
@@ -85,9 +94,12 @@ var _swing := -1.0   # 0..1 while the knife is slashing, -1 when idle
 var _ads := 0.0      # 0 = hip, 1 = fully aimed down the sights
 var _base_fov := 80.0
 var _magazine_rest: Vector3
+var _reload_hand: ViewHand
 
 
 func _ready() -> void:
+	_tick_prev = global_position
+	_tick_now = global_position
 	add_to_group("player")
 	_exclude.append(get_rid())
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -95,6 +107,10 @@ func _ready() -> void:
 	mouse_sensitivity *= GameSettings.sensitivity_scale()
 	_base_fov = camera.fov
 	_magazine_rest = _magazine.position
+	_reload_hand = ViewHand.new()
+	_reload_hand.name = "ReloadHand"
+	_reload_hand.visible = false
+	camera.add_child(_reload_hand)
 	health.max_health = Config.player_max_health
 	health.changed.connect(func(current: float, maximum: float) -> void:
 		Events.player_health_changed.emit(current, maximum))
@@ -188,6 +204,7 @@ func _handle_switch_input(event: InputEvent) -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	camera.position = Vector3.ZERO   # the true spot for this tick's aim and shots (see _smooth_camera)
 	if not is_on_floor():
 		velocity += get_gravity() * delta
 	elif Input.is_action_just_pressed("jump"):
@@ -205,8 +222,25 @@ func _physics_process(delta: float) -> void:
 	velocity.x = lerpf(velocity.x, target.x, weight)
 	velocity.z = lerpf(velocity.z, target.z, weight)
 	move_and_slide()
+	_tick_prev = _tick_now
+	_tick_now = global_position
+	if _tick_prev.distance_to(_tick_now) > CAMERA_SNAP:
+		_tick_prev = _tick_now   # teleported (respawn): don't glide across
 
 	_update_weapons(delta)
+
+
+## The body moves 60 times a second (physics), the screen draws more often: a
+## camera that only moves on those ticks stands still for some frames and jumps
+## on others, which judders, and in a dark room with bright lamp pools reads as
+## the lighting flickering. Each drawn frame puts the camera where the body was
+## that far between the last two ticks (one tick behind, as Godot's own physics
+## interpolation is). Only its position: turning stays instant, straight from
+## the mouse.
+func _smooth_camera() -> void:
+	var f := clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0)
+	var at := _tick_prev.lerp(_tick_now, f)
+	camera.position = head.global_basis.orthonormalized().inverse() * (at - _tick_now)
 
 
 ## Weapons are polled here, in the physics step, so their physics queries are safe.
@@ -332,6 +366,7 @@ func _spread(forward: Vector3, degrees: float) -> Vector3:
 
 
 func _process(delta: float) -> void:
+	_smooth_camera()
 	# Aim down the sights: slide the gun onto the centre line and zoom in.
 	var ads_time := primary_weapon.ads_time if primary_weapon else 0.18
 	_ads = move_toward(_ads, 1.0 if is_aiming() else 0.0, delta / maxf(ads_time, 0.01))
@@ -364,7 +399,9 @@ func _process(delta: float) -> void:
 		view.holster = holster
 
 	var kick := lerpf(1.0, 0.4, aim)
-	# Reload: tilt the gun in and down, drop the magazine, seat a new one, raise it.
+	# Reload: the gun rolls onto its side with the grip turned in towards the
+	# middle of the view, the magazine drops out, the left hand brings a new one
+	# up into the grip, then the gun settles back.
 	var reload := _reload_progress()
 	var lower := 0.0
 	var mag_out := 0.0
@@ -372,12 +409,13 @@ func _process(delta: float) -> void:
 		lower = smoothstep(0.0, 0.2, reload) * (1.0 - smoothstep(0.8, 1.0, reload))
 		mag_out = smoothstep(0.2, 0.4, reload) * (1.0 - smoothstep(0.5, 0.7, reload))
 	_pistol.position = PISTOL_REST.lerp(PISTOL_ADS, aim) \
-			+ Vector3(-0.04 * lower, -dip - 0.07 * lower, _recoil * 0.08 * kick + 0.03 * lower) \
+			+ Vector3(-0.03 * lower, -dip + 0.07 * lower, _recoil * 0.08 * kick + 0.03 * lower) \
 			+ GunView.HOLSTER_OFFSET * holster
-	_pistol.rotation = Vector3(_recoil * 0.25 * kick + 0.35 * lower, 0.0, 0.6 * lower) \
+	_pistol.rotation = Vector3(_recoil * 0.25 * kick + 0.3 * lower, 0.15 * lower, -1.05 * lower) \
 			+ GunView.HOLSTER_ROTATION * holster
 	_magazine.position = _magazine_rest + Vector3(0.0, -MAG_DROP * mag_out, 0.0)
-	_magazine.visible = mag_out < 0.95
+	_magazine.visible = mag_out < 0.95 or reload > 0.45   # the new one, in the hand
+	_update_reload_hand(reload if _pistol.visible and holster <= 0.0 else -1.0)
 	# Slide snaps back on the shot and returns before the kick settles. On the
 	# last round it locks back until a reload releases it near the end.
 	var slide := clampf((_recoil - 0.4) * 2.0, 0.0, 1.0)
@@ -557,6 +595,23 @@ func _emit_weapon_changed() -> void:
 
 
 # --- Ammo ----------------------------------------------------------------
+
+## Pistol reload: the left hand brings the new magazine up from below, pushes it
+## into the grip, then drops back out of view. `reload` is 0..1, < 0 = none.
+func _update_reload_hand(reload: float) -> void:
+	if reload < 0.36 or reload > 0.86:
+		_reload_hand.visible = false
+		return
+	var cam_t := camera.global_transform
+	var up := (_magazine.get_parent() as Node3D).global_basis.y.normalized()   # the grip's axis
+	var from := cam_t * RELOAD_HAND_FROM
+	var under := _magazine.global_position - up * RELOAD_HAND_UNDER
+	var hand := from.lerp(under, smoothstep(0.36, 0.46, reload))
+	if reload > 0.72:
+		hand = under.lerp(from, smoothstep(0.72, 0.86, reload))
+	_reload_hand.visible = true
+	_reload_hand.place(hand, _magazine.global_position + up * 0.05, cam_t * RELOAD_HAND_ELBOW)
+
 
 func is_reloading() -> bool:
 	return _reload_left >= 0.0
