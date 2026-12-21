@@ -224,8 +224,15 @@ func _apply_blast(center: Vector3) -> void:
 		if Config.blast_line_of_sight and not _clear_line(space, center, point):
 			continue
 		var scaled := lerpf(_weapon.blast_edge_fraction, 1.0, Hit.blast_falloff(dist, radius))
-		var hit := Hit.new(_attacker, _weapon.hit_kind, Combat.weapon_damage(_weapon) * scaled,
-				_weapon.impulse * scaled, point, _blast_direction(center, point), entry[2])
+		var damage := Combat.weapon_damage(_weapon) * scaled
+		var region: Hit.Region = entry[2]
+		if target is Zombie:
+			# Wonder weapon: anything the blast reaches dies, at any round, and
+			# never as a crawler (a hit on the legs would only break them).
+			region = Hit.Region.TORSO
+			damage = maxf(damage, (target as Zombie).health_left(Hit.Region.TORSO) + 1.0)
+		var hit := Hit.new(_attacker, _weapon.hit_kind, damage,
+				_weapon.impulse * scaled, point, _blast_direction(center, point), region)
 		Combat.apply_hit(target, hit)
 
 	for body in props:
