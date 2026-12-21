@@ -664,3 +664,8 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - Pistol: right hand on the grip. Knife: closed fist instead of the box glove.
 - SPAS-12 model no longer bakes its own hands in (`build_gun(hands=False)`).
 - `scripts/dev/hands_check.gd` (new): screenshots of every gun's hands for any look.
+
+## 2026-12-20: Dev launch options
+- `dev_tools.gd`: `--round=N` starts the map at round N, `--gun=NAME` starts
+  holding that gun, `--all-guns` starts carrying every gun. Debug builds only;
+  e.g. `godot --path . res://scenes/casino.tscn -- --round=30 --gun=ak74u`.
