@@ -55,6 +55,7 @@ var _flash_warmup := 0.0
 
 
 func _ready() -> void:
+	process_priority = 100   # after the player has placed its camera this frame, so the flashlight is on it
 	if OS.has_feature("lighting_low"):
 		quality = Quality.LOW
 	var env: Environment = ($WorldEnvironment as WorldEnvironment).environment

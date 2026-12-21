@@ -597,4 +597,10 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
   - Every blink is eased over a few frames (`_blink`), so it looks the same at any frame rate. Each lamp still starts at its own random point.
 - **Why:** the garage spawn sits between a dying and a flickering lamp, so the room strobed constantly.
 - **Measured:** the garage flicker score while strafing and turning fell from 4.65 to 3.55; lamps held perfectly steady score 3.22.
-- **Found while looking, not fixed here:** at a 144 Hz screen the camera moves only on 60 Hz physics ticks. Physics interpolation is off and the player moves in `_physics_process`, so in 70 of 119 drawn frames while walking the view doesn't move at all. Bright lamp pools in a dark room make that judder read as flicker. The fix is camera interpolation in `scripts/player/player.gd`.
+- **Found while looking, not fixed here:** at a 144 Hz screen the camera moves only on 60 Hz physics ticks. Physics interpolation is off and the player moves in `_physics_process`, so in 70 of 119 drawn frames while walking the view doesn't move at all. Bright lamp pools in a dark room make that judder read as flicker. Fixed in the same change:
+  - `Player._smooth_camera` puts the camera, each drawn frame, where the body was that far between the last two physics ticks. It runs one tick behind, like Godot's own interpolation.
+  - Only position is smoothed; mouse look stays instant.
+  - A jump over 1.5 m in one tick (a respawn) snaps instead of gliding.
+  - The camera goes back to its true spot at the start of each tick, so aim and shots are unchanged; `weapons_check` output is identical before and after.
+  - `WorldLighting` now processes after the player (`process_priority` 100), so the flashlight sits on the smoothed camera.
+  - **Measured** at 144 fps: the camera stood still in 71 of 119 drawn frames while walking and 72 of 120 while sprinting; now 5 and 4, the turnarounds. Step-size spread fell from ±3.1 to ±1.0 cm (walk) and ±5.0 to ±1.6 cm (sprint).
