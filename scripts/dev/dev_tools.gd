@@ -5,6 +5,9 @@ extends CanvasLayer
 ##   F3  slow motion on / off
 ##   F4  restart the scene (back to round 1)
 ##   F5  skip to the next round   F6  skip ahead 5 rounds
+##   F8  mark this spot: saves where you stand and which way you face to
+##       dev_marks.txt (project folder when run from the editor), and leaves a
+##       numbered arrow on the floor
 ##   F12 hide / show this overlay
 ## In release builds (exported without debug) the overlay starts hidden and the
 ## hotkeys are off, so players can't skip rounds or spawn zombies.
@@ -15,6 +18,8 @@ var ai_frozen := false
 
 var _label: Label
 var _last_hit := "-"
+var _marks := 0
+var _last_mark := ""
 
 
 func _ready() -> void:
@@ -45,12 +50,15 @@ func _process(_delta: float) -> void:
 		lines.append("Player HP %d / %d" % [player.health.current, player.health.max_health])
 	lines.append(_round_text())
 	lines.append("Last hit: " + _last_hit)
+	if player:
+		lines.append("You: %s   facing %s   [F8] mark%s" % [_pos_text(player), _facing_text(player),
+				("   last: " + _last_mark) if _last_mark != "" else ""])
 	var zombies := get_tree().get_nodes_in_group("zombies")
 	for i in mini(zombies.size(), MAX_ZOMBIE_LINES):
 		lines.append(zombies[i].get_debug_text())
 	if zombies.size() > MAX_ZOMBIE_LINES:
 		lines.append("(+%d more)" % (zombies.size() - MAX_ZOMBIE_LINES))
-	lines.append("[F1] spawn zombie  [F2] freeze AI  [F3] slow-mo  [F4] restart  [F5] next round  [F6] +5 rounds  [F12] hide")
+	lines.append("[F1] spawn zombie  [F2] freeze AI  [F3] slow-mo  [F4] restart  [F5] next round  [F6] +5 rounds  [F8] mark spot  [F12] hide")
 	_label.text = "\n".join(lines)
 
 
@@ -71,6 +79,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			RoundManager.skip_rounds(1)
 		KEY_F6:
 			RoundManager.skip_rounds(5)
+		KEY_F8:
+			mark_spot()
 		KEY_F12:
 			visible = not visible
 
@@ -95,3 +105,89 @@ func _on_hit_applied(target: Node, hit: Hit) -> void:
 	_last_hit = "%s -> %s  %s %s  damage %.0f  impulse %.1f" % [
 			hit.attacker.name if is_instance_valid(hit.attacker) else "?", target.name,
 			Hit.Kind.keys()[hit.kind], Hit.Region.keys()[hit.region], hit.damage, hit.impulse]
+
+
+# --- Spot marking (F8) -----------------------------------------------------------
+
+## Where F8 saves: the project folder when run from the editor, else user://.
+func marks_path() -> String:
+	if OS.has_feature("editor"):
+		return ProjectSettings.globalize_path("res://dev_marks.txt")
+	return ProjectSettings.globalize_path("user://dev_marks.txt")
+
+
+## Saves the player's spot and facing, and drops a numbered arrow there.
+func mark_spot() -> void:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player == null:
+		return
+	_marks += 1
+	var p := player.global_position
+	var yaw := rad_to_deg(player.global_rotation.y)
+	var map := get_tree().current_scene.scene_file_path.get_file() if get_tree().current_scene else "?"
+	var line := "mark %d  map %s  pos (%.2f, %.2f, %.2f)  yaw %.0f deg  facing %s" % [
+			_marks, map, p.x, p.y, p.z, yaw, _facing_text(player)]
+	var path := marks_path()
+	var f := FileAccess.open(path, FileAccess.READ_WRITE if FileAccess.file_exists(path) else FileAccess.WRITE)
+	if f:
+		f.seek_end()
+		if _marks == 1:
+			f.store_line("# session %s" % Time.get_datetime_string_from_system())
+		f.store_line(line)
+		f.close()
+	print("[DevTools] ", line, "  -> ", path)
+	_last_mark = "#%d saved" % _marks
+	_drop_arrow(p, player.global_rotation.y, _marks)
+
+
+func _pos_text(player: Node3D) -> String:
+	var p := player.global_position
+	return "(%.1f, %.1f, %.1f)" % [p.x, p.y, p.z]
+
+
+## Compass facing (-Z is north) plus the yaw in degrees.
+func _facing_text(player: Node3D) -> String:
+	var fwd := -player.global_basis.z
+	var deg := fposmod(rad_to_deg(atan2(fwd.x, -fwd.z)), 360.0)   # 0 = north, 90 = east
+	var names := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+	return "%s (%.0f)" % [names[int(round(deg / 45.0)) % 8], deg]
+
+
+## A glowing arrow on the floor pointing the way the player faced, with its number.
+func _drop_arrow(at: Vector3, yaw: float, n: int) -> void:
+	var scene := get_tree().current_scene
+	if scene == null:
+		return
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(0.2, 1.0, 0.4)
+	var root := Node3D.new()
+	root.name = "DevMark%d" % n
+	scene.add_child(root)
+	root.global_position = at + Vector3.UP * 0.03
+	root.rotation.y = yaw
+	var shaft := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.12, 0.02, 0.6)
+	box.material = mat
+	shaft.mesh = box
+	shaft.position = Vector3(0, 0, -0.1)
+	root.add_child(shaft)
+	var head := MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.0
+	cone.bottom_radius = 0.22
+	cone.height = 0.35
+	cone.material = mat
+	head.mesh = cone
+	head.rotation.x = -PI * 0.5   # tip points along -Z (forward)
+	head.position = Vector3(0, 0, -0.55)
+	root.add_child(head)
+	var label := Label3D.new()
+	label.text = str(n)
+	label.font_size = 64
+	label.pixel_size = 0.006
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.modulate = Color(0.2, 1.0, 0.4)
+	label.position = Vector3(0, 0.6, 0)
+	root.add_child(label)

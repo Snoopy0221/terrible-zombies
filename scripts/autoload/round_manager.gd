@@ -111,7 +111,7 @@ func _update_spawning(delta: float) -> void:
 
 ## Spawns one zombie with this round's health and speed, tracked by the round.
 ## Returns null if the map has no spawn points.
-func spawn_zombie() -> Zombie:
+func spawn_zombie(climb := true) -> Zombie:
 	var marker := _pick_spawn_point()
 	if marker == null:
 		return null
@@ -123,7 +123,14 @@ func spawn_zombie() -> Zombie:
 	zombie.setup_for_round(curves.health_multiplier(r), curves.speed_multiplier(tier) * jitter, tier)
 	zombie.position = marker.global_position
 	zombie.rotation.y = _rng.randf() * TAU
+	var window := climb and marker.has_meta("window_inside")
+	if window:
+		var d: Vector3 = (marker.get_meta("window_inside") as Vector3) - marker.global_position
+		zombie.rotation.y = atan2(-d.x, -d.z)   # face in through the window
 	_map.add_child(zombie)
+	if window:
+		# A window spawn: it stands on the ledge outside and climbs in.
+		zombie.climb_in(marker.get_meta("window_inside"), float(marker.get_meta("window_sill", 0.7)))
 	_alive[zombie] = true
 	zombie.tree_exiting.connect(_on_zombie_exiting.bind(zombie), CONNECT_ONE_SHOT)
 	return zombie
@@ -134,7 +141,7 @@ func spawn_zombie() -> Zombie:
 func spawn_extra() -> Zombie:
 	if _map == null:
 		return null
-	var zombie := spawn_zombie()
+	var zombie := spawn_zombie(false)   # dev and test extras: placed by the caller, no climb
 	if zombie and phase == Phase.ACTIVE:
 		remaining += 1
 		Events.round_progress.emit(remaining, _alive.size())
@@ -201,6 +208,8 @@ func _on_zombie_exiting(zombie: Node) -> void:
 
 
 func _on_player_died() -> void:
+	if Net.is_online():
+		return   # co-op: a downed player comes back (Player._respawn_later); the rounds go on
 	# The player script restarts the scene, which calls begin() again.
 	if phase != Phase.IDLE:
 		phase = Phase.GAME_OVER

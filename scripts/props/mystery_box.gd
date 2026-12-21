@@ -10,8 +10,14 @@ extends Node3D
 ## The model is assets/models/props/roulette_table.glb (art/props/roulette_table.py):
 ## its "Wheel" node spins about its own centre. The table's front, where the
 ## player stands, is local +Z.
+##
+## It starts each game at a random spot (Marker3D nodes in the group
+## "mystery_box_spot"; the table's front is the marker's +Z). After
+## Config.mystery_box_safe_uses spins at a spot, each spin has a
+## Config.mystery_box_move_chance chance of landing the white ball instead of a
+## gun: the points come back, and the box moves to another spot.
 
-enum State { IDLE, SPINNING, READY }
+enum State { IDLE, SPINNING, READY, MOVING }
 
 const USE_DISTANCE := 1.3          ## metres from the table's edge
 const HALF_SIZE := Vector2(1.3, 0.6)   ## the table's footprint (half extents, local X / Z)
@@ -32,6 +38,11 @@ var _shown: Node3D
 var _wheel_speed := WHEEL_IDLE_SPEED
 var _deny := ""
 var _deny_t := 0.0
+var _uses := 0          # spins at this spot
+var _ball := false     # this spin lands the white ball
+var _ball_node: MeshInstance3D
+var _spot := -1         # index into _spots()
+var _next_spot := -1    # where the box goes once the white ball has shown
 
 @onready var _wheel: Node3D = find_child("Wheel", true, false)
 var _anchor: Node3D
@@ -56,6 +67,7 @@ func _ready() -> void:
 	_light.position = SHOW_POINT + Vector3(0.0, 0.25, 0.3)
 	add_child(_light)
 	_build_prompt()
+	_pick_start_spot.call_deferred()
 
 
 func _build_prompt() -> void:
@@ -85,6 +97,8 @@ func _process(delta: float) -> void:
 			_update_spin(delta)
 		State.READY:
 			_update_ready(delta)
+		State.MOVING:
+			_update_moving(delta)
 	var target_speed := WHEEL_IDLE_SPEED
 	if state == State.SPINNING:
 		var k := clampf(_t / maxf(Config.mystery_box_spin_time, 0.1), 0.0, 1.0)
@@ -126,6 +140,13 @@ func _use(player: Node3D) -> void:
 				_say_no("Not enough points")
 				return
 			_prize = pool.pick_random()
+			_ball = false
+			if _net_client():
+				_net().request_box_roll()   # the host rolls; the answer comes during the spin
+			else:
+				var r := roll()
+				_ball = r[0]
+				_next_spot = r[1]
 			state = State.SPINNING
 			_t = 0.0
 			_next_swap = 0.0
@@ -161,6 +182,9 @@ func _update_spin(delta: float) -> void:
 	_anchor.position = SHOW_POINT.lerp(Vector3(SHOW_POINT.x, FELT_HEIGHT, SHOW_POINT.z), 1.0 - rise)
 	_light.light_energy = 1.5 * rise
 	if _t >= spin:
+		if _ball:
+			_land_ball()
+			return
 		_show(_prize)
 		state = State.READY
 		_t = 0.0
@@ -247,6 +271,8 @@ func _update_prompt(player: Node3D, near: bool) -> void:
 		match state:
 			State.IDLE:
 				text = "Press E to spin the Roulette [Cost: %d]" % Config.mystery_box_cost
+			State.MOVING:
+				text = "The box is moving!"
 			State.READY:
 				var slots_full: bool = player.get("carried") != null \
 						and (player.get("carried") as Array).size() >= Config.gun_slots
@@ -258,3 +284,136 @@ func _update_prompt(player: Node3D, near: bool) -> void:
 			text = _deny
 	_prompt.text = text
 	_prompt.visible = text != ""
+
+
+# --- The white ball: the box moves --------------------------------------------
+
+## The spin lands the white ball: no gun, the points come back, and the box
+## leaves after Config.mystery_box_move_time.
+func _land_ball() -> void:
+	_show(null)
+	var ball := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.12
+	mesh.height = 0.24
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.97, 0.97, 0.95)
+	mat.roughness = 0.25
+	mesh.material = mat
+	ball.mesh = mesh
+	_anchor.add_child(ball)
+	_ball_node = ball
+	var points := Points.find(get_tree())
+	if points:
+		points.add(Config.mystery_box_cost, &"mystery_box_refund")
+	state = State.MOVING
+	_t = 0.0
+
+
+func _update_moving(delta: float) -> void:
+	_t += delta
+	var move := maxf(Config.mystery_box_move_time, 0.5)
+	# The ball bobs, then everything sinks and the box goes.
+	var sink := clampf((_t - move * 0.6) / (move * 0.4), 0.0, 1.0)
+	_anchor.position = Vector3(SHOW_POINT.x, lerpf(SHOW_POINT.y, FELT_HEIGHT - 0.1, sink) + sin(_t * 3.0) * 0.04, SHOW_POINT.z)
+	_light.light_color = Color(0.85, 0.9, 1.0)
+	_light.light_energy = lerpf(0.9, 0.0, sink)
+	if _t >= move:
+		if _ball_node:
+			_ball_node.queue_free()
+		_ball_node = null
+		_light.light_color = Color(1.0, 0.82, 0.45)
+		_ball = false
+		_clear()
+		var to := _next_spot
+		_next_spot = -1
+		if to >= 0:
+			set_spot(to)
+
+
+
+# --- Spots, and who decides (co-op: the host) -------------------------------------
+# Offline, the box decides everything itself. In co-op the host does: it picks
+# the start spot, counts every player's spins, rolls each spin's white ball and
+# picks where the box goes; Net sends that to the others.
+
+## The box's spots, in a fixed order (by name), the same on every machine.
+func _spots() -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	for s in get_tree().get_nodes_in_group("mystery_box_spot"):
+		out.append(s as Node3D)
+	out.sort_custom(func(a: Node3D, b: Node3D) -> bool: return String(a.name) < String(b.name))
+	return out
+
+
+func spot_index() -> int:
+	return _spot
+
+
+## Moves the box to spot `index`. Mid white-ball it moves once the ball is gone.
+func set_spot(index: int) -> void:
+	var spots := _spots()
+	if index < 0 or index >= spots.size():
+		return
+	if state == State.MOVING:
+		_next_spot = index
+		return
+	_spot = index
+	global_transform = spots[index].global_transform
+
+
+## The start of a game: a random spot (offline or host); guests wait for the host.
+func _pick_start_spot() -> void:
+	if _net_client():
+		return
+	var spots := _spots()
+	if spots.is_empty():
+		return
+	set_spot(randi() % spots.size())
+	if _net_host():
+		_net().send_box_spot(_spot)
+
+
+## Offline or host: one spin. Returns [lands the white ball, spot to move to
+## (-1 if not)]. On a white ball the host tells everyone where the box went
+## once the ball has had its moment.
+func roll() -> Array:
+	_uses += 1
+	var ball := _uses > Config.mystery_box_safe_uses and randf() < Config.mystery_box_move_chance
+	if not ball:
+		return [false, -1]
+	_uses = 0
+	var others: Array[int] = []
+	for i in _spots().size():
+		if i != _spot:
+			others.append(i)
+	var to: int = others.pick_random() if not others.is_empty() else _spot
+	if _net_host():
+		var net := _net()
+		get_tree().create_timer(maxf(Config.mystery_box_move_time, 0.5) + maxf(Config.mystery_box_spin_time, 0.1)) \
+				.timeout.connect(func() -> void:
+					if is_instance_valid(self):
+						set_spot(to)
+						net.send_box_spot(to))
+	return [true, to]
+
+
+## Guest: the host's roll for the spin in progress.
+func take_roll(ball: bool, to: int) -> void:
+	if state == State.SPINNING:
+		_ball = ball
+		_next_spot = to
+
+
+func _net() -> Node:
+	return get_node_or_null("/root/Net")
+
+
+func _net_client() -> bool:
+	var n := _net()
+	return n != null and n.is_client()
+
+
+func _net_host() -> bool:
+	var n := _net()
+	return n != null and n.is_online() and n.is_host()

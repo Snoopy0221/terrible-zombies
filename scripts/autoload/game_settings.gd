@@ -1,0 +1,49 @@
+extends Node
+## The player's own settings and records (autoload "GameSettings"), kept in
+## user://settings.cfg between games. The main menu changes them; the player
+## reads sensitivity and field of view when it spawns.
+
+const PATH := "user://settings.cfg"
+const BASE_SENSITIVITY := 4.0   ## the slider value that means "as the game was tuned"
+
+var sensitivity := BASE_SENSITIVITY   ## 1..10
+var fov := 80.0                       ## degrees, 60..110
+var volume := 80.0                    ## master volume, 0..100
+var best_round := 0                   ## highest round reached, any mode
+var last_ip := "127.0.0.1"            ## the last host joined from the menu
+
+
+func _ready() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(PATH) == OK:
+		sensitivity = cfg.get_value("controls", "sensitivity", sensitivity)
+		fov = cfg.get_value("video", "fov", fov)
+		volume = cfg.get_value("audio", "volume", volume)
+		best_round = cfg.get_value("records", "best_round", best_round)
+		last_ip = cfg.get_value("coop", "last_ip", last_ip)
+	apply_volume()
+	Events.round_started.connect(func(number: int, _count: int) -> void:
+		if number > best_round:
+			best_round = number
+			save())
+
+
+## Multiplier for the player's mouse sensitivity.
+func sensitivity_scale() -> float:
+	return sensitivity / BASE_SENSITIVITY
+
+
+func apply_volume() -> void:
+	var bus := AudioServer.get_bus_index("Master")
+	AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(volume, 0.001) / 100.0))
+	AudioServer.set_bus_mute(bus, volume <= 0.0)
+
+
+func save() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("controls", "sensitivity", sensitivity)
+	cfg.set_value("video", "fov", fov)
+	cfg.set_value("audio", "volume", volume)
+	cfg.set_value("records", "best_round", best_round)
+	cfg.set_value("coop", "last_ip", last_ip)
+	cfg.save(PATH)

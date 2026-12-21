@@ -1,0 +1,642 @@
+extends Node
+## Co-op networking (prototype, autoload "Net").
+##
+## Start the game with one of these after `--` on the command line:
+##   godot --path . -- --host                 host a game (port 24680)
+##   godot --path . -- --join=192.168.1.20    join one (default 127.0.0.1)
+## Either flag skips the main menu. Without one the game opens on the menu,
+## where PLAY is single-player and CO-OP hosts or joins.
+##
+## The host runs the real game: rounds, zombies (AI and ragdoll physics) and
+## every hit. A joining player:
+##  - moves and aims locally and sends its pose ~30 times a second;
+##  - sends its shots, projectiles and knife swings to the host, which fires
+##    them from that player's puppet (so hits and points are decided there);
+##  - sees the host's zombies as ZombiePuppets: skins posed from snapshots of
+##    every zombie's 16 body parts, packed to ~200 bytes each: 20 a second
+##    for zombies near another player, 5-10 for far ones, about one for
+##    ones lying still; drawn a little behind so they can be smoothed;
+##  - gets its own damage and points back from the host.
+## Everyone sees every other player as a PlayerPuppet. The mystery box, ammo
+## and health regen stay per player.
+
+const PORT := 24680
+const MAX_PLAYERS := 4
+const POSE_RATE := 30.0             ## player pose messages a second
+const SNAP_RATE := 20.0             ## zombie snapshot ticks a second (the most a zombie is sent)
+const PACKET_BYTES := 1100          ## a snapshot packet stays under one MTU, even through a VPN
+## How often a zombie is sent, by its distance to the nearest other player:
+## [up to metres, seconds between snapshots]. Past the last: FAR_PERIOD.
+const NEAR_TIERS := [[14.0, 0.05], [28.0, 0.1]]
+const FAR_PERIOD := 0.2
+const STILL_MOVE := 0.01            ## metres a part must move for a zombie to count as moving
+const STILL_PERIOD := 1.0           ## a zombie lying still is still sent this often
+const POS_SCALE := 4000.0           ## part offsets from the pelvis: 1/4 mm steps, up to ±8 m
+const ROT_SCALE := 32767.0
+## Body parts in snapshot order (ZombieRig.make_layout's names).
+const PARTS := ["pelvis", "torso", "neck", "head",
+		"arm_l", "forearm_l", "hand_l", "arm_r", "forearm_r", "hand_r",
+		"thigh_l", "shin_l", "foot_l", "thigh_r", "shin_r", "foot_r"]
+
+enum Mode { OFFLINE, HOST, CLIENT }
+
+var mode := Mode.OFFLINE
+var status := ""
+var bytes_per_second := 0.0         ## zombie snapshot bytes the host sent last second
+
+var _scene: Node
+var _player_puppets := {}           ## peer id -> PlayerPuppet
+var _zombie_ids := {}               ## Zombie -> id (host)
+var _sent := {}                     ## Zombie -> {t, pos: PackedVector3Array} at its last snapshot (host)
+var _clock := 0.0
+var _next_zombie_id := 1
+var _zombie_puppets := {}           ## id -> ZombiePuppet (clients)
+var _pose_t := 0.0
+var _snap_t := 0.0
+var _rate_t := 0.0
+var _bytes := 0
+var _seq := 0
+var _label: Label
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	for arg in OS.get_cmdline_user_args():
+		if arg == "--host":
+			host()
+		elif arg == "--join" or arg.begins_with("--join="):
+			join(arg.get_slice("=", 1) if arg.contains("=") else "127.0.0.1")
+	multiplayer.peer_connected.connect(_on_peer_connected)
+	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+	multiplayer.connected_to_server.connect(_on_connected)
+	multiplayer.connection_failed.connect(func() -> void: status = "Couldn't reach the host")
+	multiplayer.server_disconnected.connect(_on_server_gone)
+	Events.round_started.connect(func(n: int, c: int) -> void: if is_host(): _round_started.rpc(n, c))
+	Events.round_ended.connect(func(n: int, t: float) -> void: if is_host(): _round_ended.rpc(n, t))
+	Events.round_progress.connect(func(r: int, a: int) -> void: if is_host(): _round_progress.rpc(r, a))
+	Events.limb_lost.connect(_on_limb_lost)
+	_build_label()
+
+
+func host(port := PORT) -> Error:
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_server(port, MAX_PLAYERS - 1)
+	if err != OK:
+		status = "Couldn't host on port %d" % port
+		return err
+	multiplayer.multiplayer_peer = peer
+	mode = Mode.HOST
+	status = "Hosting on port %d" % port
+	return OK
+
+
+func join(address: String, port := PORT) -> Error:
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_client(address, port)
+	if err != OK:
+		status = "Couldn't join %s" % address
+		return err
+	multiplayer.multiplayer_peer = peer
+	mode = Mode.CLIENT
+	Config.rounds_autostart = false   # the host runs the rounds
+	status = "Joining %s..." % address
+	return OK
+
+
+## Back to single-player: drops the connection (a failed join from the menu).
+func leave() -> void:
+	multiplayer.multiplayer_peer = null
+	mode = Mode.OFFLINE
+	status = ""
+	Config.rounds_autostart = true
+	_player_puppets.clear()
+	_zombie_puppets.clear()
+	_zombie_ids.clear()
+	_sent.clear()
+
+
+func is_online() -> bool:
+	return mode != Mode.OFFLINE
+
+
+func is_host() -> bool:
+	return mode == Mode.HOST
+
+
+func is_client() -> bool:
+	return mode == Mode.CLIENT
+
+
+## The player this machine controls (the map's own Player node).
+func local_player() -> Node3D:
+	return _scene.get_node_or_null("Player") as Node3D if is_instance_valid(_scene) else null
+
+
+# --- Hooks the game calls ------------------------------------------------------
+
+## On a joining player: sends a hitscan shot to the host instead of firing it
+## here. Returns true if it did (the caller then skips its own hit detection).
+func relay_shot(player: Node, weapon: WeaponDef, origin: Vector3, forward: Vector3,
+		spread_scale: float) -> bool:
+	if not is_client() or player != local_player():
+		return false
+	_shot.rpc_id(1, _weapon_index(player, weapon), origin, forward, spread_scale)
+	return true
+
+
+## On a joining player: the host launches the same projectile from its puppet.
+## (The local one still flies, for the look of it; it can't hurt anything here.)
+func relay_projectile(player: Node, weapon: WeaponDef, from: Vector3, velocity: Vector3) -> void:
+	if is_client() and player == local_player():
+		_projectile.rpc_id(1, _weapon_index(player, weapon), from, velocity)
+
+
+## On a joining player: sends a knife swing to the host. Returns true if it did.
+func relay_melee(player: Node, origin: Vector3, forward: Vector3) -> bool:
+	if not is_client() or player != local_player():
+		return false
+	_melee.rpc_id(1, origin, forward)
+	return true
+
+
+## Host: a zombie hit another player's puppet; that player takes the damage.
+func hurt_peer(peer: int, hit: Hit) -> void:
+	if is_host():
+		_hurt.rpc_id(peer, hit.damage, hit.impulse, hit.direction, int(hit.kind))
+
+
+## Host: points earned by another player (Points works them out from hits).
+func award(peer: int, amount: int, reason: StringName) -> void:
+	if is_host():
+		_award.rpc_id(peer, amount, String(reason))
+
+
+func _weapon_index(player: Node, weapon: WeaponDef) -> int:
+	var list: Array = player.get("weapons")
+	return list.find(weapon) if list != null else -1
+
+
+func _weapon(index: int) -> WeaponDef:
+	var p := local_player()
+	if p == null or index < 0:
+		return null
+	var list: Array = p.get("weapons")
+	return list[index] if index < list.size() else null
+
+
+# --- Per frame ------------------------------------------------------------------
+
+func _physics_process(delta: float) -> void:
+	var scene := get_tree().current_scene
+	if scene != _scene:
+		_scene = scene
+		_on_new_scene()
+	_clock += delta
+	_update_label(delta)
+	if not is_online() or multiplayer.multiplayer_peer.get_connection_status() \
+			!= MultiplayerPeer.CONNECTION_CONNECTED or _scene == null:
+		return
+	_pose_t -= delta
+	if _pose_t <= 0.0:
+		_pose_t = 1.0 / POSE_RATE
+		_send_pose()
+	if is_host():
+		_track_zombies()
+		_snap_t -= delta
+		if _snap_t <= 0.0:
+			_snap_t = 1.0 / SNAP_RATE
+			_send_snapshots()
+
+
+func _on_new_scene() -> void:
+	# The old scene freed its puppets with it.
+	_player_puppets.clear()
+	_zombie_puppets.clear()
+	_zombie_ids.clear()
+	_sent.clear()
+	if is_client() and local_player() != null and multiplayer.multiplayer_peer.get_connection_status() \
+			== MultiplayerPeer.CONNECTION_CONNECTED:
+		_request_world.rpc_id(1)
+	elif is_host():
+		_clear_zombies.rpc()
+
+
+func _send_pose() -> void:
+	var p := local_player()
+	if p == null:
+		return
+	var head := p.get_node_or_null("Head") as Node3D
+	var pitch := head.rotation.x if head else 0.0
+	var alive: bool = p.is_alive() if p.has_method("is_alive") else true
+	var weapon: WeaponDef = p.get("primary_weapon")
+	_pose.rpc(p.global_position, p.rotation.y, pitch, _weapon_index(p, weapon), alive)
+
+
+# --- Players ---------------------------------------------------------------------
+
+func _on_peer_connected(id: int) -> void:
+	if is_host():
+		status = "Hosting: %d joined" % multiplayer.get_peers().size()
+
+
+func _on_peer_disconnected(id: int) -> void:
+	var p: Node = _player_puppets.get(id)
+	if is_instance_valid(p):
+		p.queue_free()
+	_player_puppets.erase(id)
+	if is_host():
+		status = "Hosting: %d joined" % multiplayer.get_peers().size()
+
+
+func _on_connected() -> void:
+	status = "Joined (you are player %d)" % multiplayer.get_unique_id()
+	if local_player() != null:   # still on the menu: asked for once the map loads
+		_request_world.rpc_id(1)
+
+
+func _on_server_gone() -> void:
+	status = "The host left"
+	multiplayer.multiplayer_peer = null
+	mode = Mode.OFFLINE
+
+
+func _puppet_for(id: int) -> PlayerPuppet:
+	var p: PlayerPuppet = _player_puppets.get(id)
+	if is_instance_valid(p):
+		return p
+	if local_player() == null:   # not in the game (yet)
+		return null
+	p = PlayerPuppet.new()
+	p.peer_id = id
+	p.name = "Peer%d" % id
+	_scene.add_child(p)
+	_player_puppets[id] = p
+	return p
+
+
+@rpc("any_peer", "unreliable_ordered")
+func _pose(pos: Vector3, yaw: float, pitch: float, weapon: int, alive: bool) -> void:
+	var p := _puppet_for(multiplayer.get_remote_sender_id())
+	if p:
+		p.set_pose(pos, yaw, pitch, _weapon(weapon), alive)
+
+
+@rpc("any_peer", "reliable")
+func _shot(weapon_index: int, origin: Vector3, forward: Vector3, spread_scale: float) -> void:
+	var p := _puppet_for(multiplayer.get_remote_sender_id())
+	var weapon := _weapon(weapon_index)
+	if not is_host() or p == null or weapon == null:
+		return
+	Combat.fire_ray(p, origin, forward, weapon, [], spread_scale)
+	Combat.energy_wave(p, origin, forward, weapon)
+	p.flash()
+
+
+@rpc("any_peer", "reliable")
+func _projectile(weapon_index: int, from: Vector3, velocity: Vector3) -> void:
+	var p := _puppet_for(multiplayer.get_remote_sender_id())
+	var weapon := _weapon(weapon_index)
+	if not is_host() or p == null or weapon == null:
+		return
+	Meatball.launch(_scene, from, velocity, weapon, p, [])
+	p.flash()
+
+
+@rpc("any_peer", "reliable")
+func _melee(origin: Vector3, forward: Vector3) -> void:
+	var p := _puppet_for(multiplayer.get_remote_sender_id())
+	var lp := local_player()
+	if not is_host() or p == null or lp == null:
+		return
+	Combat.melee(p, origin, forward, lp.get("melee_weapon"), [])
+
+
+@rpc("authority", "reliable")
+func _hurt(damage: float, impulse: float, direction: Vector3, kind: int) -> void:
+	var p := local_player()
+	if p and p.has_method("take_hit"):
+		p.take_hit(Hit.new(null, kind as Hit.Kind, damage, impulse, p.global_position + Vector3.UP, direction))
+
+
+@rpc("authority", "reliable")
+func _award(amount: int, reason: String) -> void:
+	var points := Points.find(get_tree())
+	if points:
+		points.add(amount, StringName(reason))
+
+
+# --- Rounds (host -> everyone) -----------------------------------------------------
+
+@rpc("authority", "reliable")
+func _round_started(number: int, count: int) -> void:
+	RoundManager.round_number = number
+	Events.round_started.emit(number, count)
+
+
+@rpc("authority", "reliable")
+func _round_ended(number: int, next_in: float) -> void:
+	Events.round_ended.emit(number, next_in)
+
+
+@rpc("authority", "reliable")
+func _round_progress(remaining: int, alive: int) -> void:
+	RoundManager.remaining = remaining
+	Events.round_progress.emit(remaining, alive)
+
+
+# --- Zombies (host -> joining players) ------------------------------------------------
+
+## A joining player's map has loaded: send it the round and every zombie.
+@rpc("any_peer", "reliable")
+func _request_world() -> void:
+	if not is_host():
+		return
+	var to := multiplayer.get_remote_sender_id()
+	_clear_zombies.rpc_id(to)
+	_sent.clear()   # send every zombie on the next tick, still ones too
+	for z: Node in _zombie_ids:
+		if is_instance_valid(z):
+			_zombie_spawn.rpc_id(to, _zombie_ids[z], _look_path(z))
+	var box := _mystery_box()
+	if box and box.spot_index() >= 0:
+		_box_spot.rpc_id(to, box.spot_index())
+	if RoundManager.round_number > 0:
+		_round_started.rpc_id(to, RoundManager.round_number, RoundManager.remaining)
+		_round_progress.rpc_id(to, RoundManager.remaining, RoundManager.alive_count())
+
+
+func _track_zombies() -> void:
+	for z: Node in get_tree().get_nodes_in_group("zombies"):
+		if _zombie_ids.has(z) or not (z is Zombie) or (z as Zombie).body == null:
+			continue
+		var id := _next_zombie_id
+		_next_zombie_id += 1
+		_zombie_ids[z] = id
+		z.tree_exiting.connect(_on_zombie_exiting.bind(z), CONNECT_ONE_SHOT)
+		_zombie_spawn.rpc(id, _look_path(z))
+
+
+func _look_path(z: Node) -> String:
+	var look: Resource = z.get("look")
+	return look.resource_path if look else ""
+
+
+func _on_zombie_exiting(z: Node) -> void:
+	if not _zombie_ids.has(z):
+		return
+	var id: int = _zombie_ids[z]
+	_zombie_ids.erase(z)
+	_sent.erase(z)
+	if is_host() and multiplayer.multiplayer_peer:
+		_zombie_gone.rpc(id)
+
+
+func _on_limb_lost(zombie: Node, region: Hit.Region) -> void:
+	if is_host() and _zombie_ids.has(zombie):
+		_zombie_sever.rpc(_zombie_ids[zombie], int(region))
+
+
+## Sends the zombies that are due. A zombie near another player goes 20 times
+## a second, farther ones less often, and one lying still about once a second.
+## Each is packed into 16 + 12 per part bytes (see _pack_zombie).
+func _send_snapshots() -> void:
+	if _player_puppets.is_empty():
+		return   # nobody else is in the game to see them
+	_seq += 1
+	var packet := PackedByteArray()
+	for z: Node in _zombie_ids:
+		if not is_instance_valid(z):
+			continue
+		var bodies: Dictionary = (z as Zombie).body.bodies
+		var pos := PackedVector3Array()
+		pos.resize(PARTS.size())
+		for i in PARTS.size():
+			var b: Node3D = bodies.get(PARTS[i]) as Node3D if is_instance_valid(bodies.get(PARTS[i])) else null
+			pos[i] = b.global_position if b != null and b.is_inside_tree() else Vector3.INF
+		var last: Dictionary = _sent.get(z, {})
+		var since := _clock - float(last.get("t", -INF))
+		if since < _period_for(pos[0]) - 0.001:
+			continue
+		if since < STILL_PERIOD and not _moved(last.get("pos", PackedVector3Array()), pos):
+			continue
+		_sent[z] = {"t": _clock, "pos": pos}
+		var bytes := _pack_zombie(_zombie_ids[z], bodies)
+		if packet.size() + bytes.size() > PACKET_BYTES:
+			_flush(packet)
+			packet = PackedByteArray()
+		packet.append_array(bytes)
+	if not packet.is_empty():
+		_flush(packet)
+
+
+## Seconds between snapshots of a zombie whose pelvis is at `at`.
+func _period_for(at: Vector3) -> float:
+	var nearest := INF
+	for p: Node3D in _player_puppets.values():
+		if is_instance_valid(p):
+			nearest = minf(nearest, p.global_position.distance_to(at))
+	for tier: Array in NEAR_TIERS:
+		if nearest <= float(tier[0]):
+			return float(tier[1])
+	return FAR_PERIOD
+
+
+func _moved(before: PackedVector3Array, now: PackedVector3Array) -> bool:
+	if before.size() != now.size():
+		return true
+	for i in now.size():
+		if is_inf(now[i].x) != is_inf(before[i].x):
+			return true
+		if not is_inf(now[i].x) and now[i].distance_squared_to(before[i]) > STILL_MOVE * STILL_MOVE:
+			return true
+	return false
+
+
+## One zombie: id (u16), which parts exist (u16, a bit each), the pelvis
+## position (3 × f32), then per part its offset from the pelvis (3 × s16, 1/4 mm)
+## and rotation (3 × s16: the quaternion with w made positive and left out).
+func _pack_zombie(id: int, bodies: Dictionary) -> PackedByteArray:
+	var parts: Array[Node3D] = []
+	var mask := 0
+	for i in PARTS.size():
+		var b: Node3D = bodies.get(PARTS[i]) as Node3D if is_instance_valid(bodies.get(PARTS[i])) else null
+		if b != null and b.is_inside_tree():
+			mask |= 1 << i
+			parts.append(b)
+	var out := PackedByteArray()
+	out.resize(16 + parts.size() * 12)
+	out.encode_u16(0, id & 0xFFFF)
+	out.encode_u16(2, mask)
+	var base: Vector3 = parts[0].global_position if not parts.is_empty() else Vector3.ZERO
+	out.encode_float(4, base.x)
+	out.encode_float(8, base.y)
+	out.encode_float(12, base.z)
+	var at := 16
+	for b in parts:
+		var t := b.global_transform
+		var d := (t.origin - base) * POS_SCALE
+		var q := t.basis.get_rotation_quaternion()
+		if q.w < 0.0:
+			q = -q
+		for v: float in [d.x, d.y, d.z]:
+			out.encode_s16(at, clampi(roundi(v), -32767, 32767))
+			at += 2
+		for v: float in [q.x, q.y, q.z]:
+			out.encode_s16(at, clampi(roundi(v * ROT_SCALE), -32767, 32767))
+			at += 2
+	return out
+
+
+func _flush(packet: PackedByteArray) -> void:
+	_bytes += packet.size() + 12   # payload plus a rough RPC header
+	_snapshot.rpc(_seq, packet)
+
+
+@rpc("authority", "reliable")
+func _zombie_spawn(id: int, look_path: String) -> void:
+	if local_player() == null or _zombie_puppets.has(id):
+		return
+	var look: ZombieLook = load(look_path) if look_path != "" else null
+	var p := ZombiePuppet.new()
+	p.look = look
+	p.name = "ZombiePuppet%d" % id
+	_scene.add_child(p)
+	_zombie_puppets[id] = p
+
+
+@rpc("authority", "reliable")
+func _zombie_gone(id: int) -> void:
+	var p: Node = _zombie_puppets.get(id)
+	if is_instance_valid(p):
+		p.queue_free()
+	_zombie_puppets.erase(id)
+
+
+@rpc("authority", "reliable")
+func _zombie_sever(id: int, region: int) -> void:
+	var p: ZombiePuppet = _zombie_puppets.get(id)
+	if is_instance_valid(p):
+		p.sever(ZombieBody.ARM_CHAIN.get(region, []))
+
+
+@rpc("authority", "reliable")
+func _clear_zombies() -> void:
+	for p: Node in _zombie_puppets.values():
+		if is_instance_valid(p):
+			p.queue_free()
+	_zombie_puppets.clear()
+
+
+@rpc("authority", "unreliable")
+func _snapshot(seq: int, data: PackedByteArray) -> void:
+	var at := 0
+	while at + 16 <= data.size():
+		var z := _unpack_zombie(data, at)
+		if z.is_empty():
+			return
+		at = z.next
+		var p: ZombiePuppet = _zombie_puppets.get(z.id)
+		if is_instance_valid(p):
+			p.push(seq, z.xf)
+
+
+## Reads one zombie packed by _pack_zombie at `at`: {id, xf: part -> Transform3D,
+## next: where the next one starts}, or {} if the packet is cut short.
+func _unpack_zombie(data: PackedByteArray, at: int) -> Dictionary:
+	var id := data.decode_u16(at)
+	var mask := data.decode_u16(at + 2)
+	var base := Vector3(data.decode_float(at + 4), data.decode_float(at + 8), data.decode_float(at + 12))
+	at += 16
+	var xf := {}
+	for i in PARTS.size():
+		if mask & (1 << i) == 0:
+			continue
+		if at + 12 > data.size():
+			return {}
+		var d := Vector3(data.decode_s16(at), data.decode_s16(at + 2), data.decode_s16(at + 4)) / POS_SCALE
+		var x := data.decode_s16(at + 6) / ROT_SCALE
+		var y := data.decode_s16(at + 8) / ROT_SCALE
+		var z := data.decode_s16(at + 10) / ROT_SCALE
+		var w := sqrt(maxf(0.0, 1.0 - x * x - y * y - z * z))
+		xf[PARTS[i]] = Transform3D(Basis(Quaternion(x, y, z, w).normalized()), base + d)
+		at += 12
+	return {"id": id, "xf": xf, "next": at}
+
+
+# --- Status line ---------------------------------------------------------------------
+
+func _build_label() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 50
+	add_child(layer)
+	_label = Label.new()
+	_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_label.offset_left = -520.0
+	_label.offset_right = -16.0
+	_label.offset_top = 36.0
+	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var s := LabelSettings.new()
+	s.font_size = 15
+	s.outline_size = 4
+	s.outline_color = Color(0, 0, 0, 0.8)
+	_label.label_settings = s
+	layer.add_child(_label)
+
+
+func _update_label(delta: float) -> void:
+	_rate_t += delta
+	if _rate_t >= 1.0:
+		bytes_per_second = _bytes / _rate_t
+		_bytes = 0
+		_rate_t = 0.0
+	_label.visible = is_online() or status != ""
+	if not _label.visible:
+		return
+	var line := status
+	if is_host():
+		line += "  ·  %d zombies synced  ·  %.0f KB/s" % [_zombie_ids.size(), bytes_per_second / 1024.0]
+	elif is_client():
+		line += "  ·  %d zombies" % _zombie_puppets.size()
+	_label.text = line
+
+
+# --- Mystery box (the host decides where it is and when it moves) -----------------
+
+func _mystery_box() -> Node:
+	return get_tree().get_first_node_in_group("mystery_box")
+
+
+## Host: everyone puts the box on spot `index`.
+func send_box_spot(index: int) -> void:
+	if is_host():
+		_box_spot.rpc(index)
+
+
+@rpc("authority", "reliable")
+func _box_spot(index: int) -> void:
+	var box := _mystery_box()
+	if box:
+		box.set_spot(index)
+
+
+## Guest: a spin started here; ask the host to roll it.
+func request_box_roll() -> void:
+	_box_roll.rpc_id(1)
+
+
+@rpc("any_peer", "reliable")
+func _box_roll() -> void:
+	if not is_host():
+		return
+	var box := _mystery_box()
+	if box == null:
+		return
+	var r: Array = box.roll()
+	_box_roll_result.rpc_id(multiplayer.get_remote_sender_id(), r[0], r[1])
+
+
+@rpc("authority", "reliable")
+func _box_roll_result(ball: bool, to: int) -> void:
+	var box := _mystery_box()
+	if box:
+		box.take_roll(ball, to)
