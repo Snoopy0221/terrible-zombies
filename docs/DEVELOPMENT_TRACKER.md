@@ -760,3 +760,15 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - Cashier: about 70 bills blown out of the window across the floor, a dropped cash tray with bills.
 - Lounge bar: 22 bottles along the back of the bar top (some knocked over), broken bottle glass on the floor, a tipped ice bucket.
 - Decoration only (no collision): navmesh unchanged at 2645 polygons; garage decks check passes.
+
+## 2026-12-21: Fast zombies reaching the player
+- Every tier (runners 6.18, joggers 5.22, walkers 4.25 m/s) arriving at a standing player from 17 m away stops at 0.81-0.87 m, switches to its attack and stays on its feet (0 falls in 4 runs).
+
+## 2026-12-21: Casino detail pass 2 (`_detail_pass_2()` in casino_overhaul.gd)
+- Backup: `Documents/terrible-zombies-backups/before-detail-pass2-0719`.
+- High Rollers: champagne flutes knocked over round both poker tables with spills, a tipped ice bucket with a bottle and broken glass, a velvet-rope stanchion pair with one pulled over, about 14 dropped high-value plaques.
+- Lobby: four suitcases and nine room keycards by the desk, a toppled brochure stand with leaflets, dark blood footprints from the fountain toward the parking doors.
+- Buffet: trays, plates, food and the smashed sneeze-guard glass in front of both serving lines.
+- Security: papers across the floor in front of the desk, a cold coffee mug.
+- Navmesh 2645 -> 2678 polygons (suitcases and the standing stanchion are small obstacles). Garage decks check and weapons check pass.
+- Not done: nothing new on garage P1; the brochure stand reads as a small box; flutes are hard to see from standing height.
