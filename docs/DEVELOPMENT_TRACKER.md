@@ -675,3 +675,15 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
   capsule by its near side while the valve unlocks, lifts it off the mounts and
   flings it away to the left (the spent copy now flies left), then drops out of
   view and brings the full one as before. Same timing.
+
+## 2026-12-20: Casino expanded 1.5x (layout only)
+- `build_casino_map.gd`: every room, doorway (3 -> 4.5 m) and the lounge ramp is
+  K = 1.5 times bigger across; walls 4 m tall. Furniture keeps its size: `_g(x, y)`
+  moves each group (a table with its chairs and chips, a bar with its stools...)
+  out to K times where it stood, as one piece; wall-hugging groups anchor to their
+  wall. Slot rows run the longer hall in two runs of 12 with a cross aisle (144
+  machines). Lamps hang higher with more reach; two more lounge lamps. Windows,
+  box spots, player start and the mist moved with the walls.
+- `casino_details.gd`: the same grouping (`g()`) for the room dressing; no art changed.
+- Dev checks: weapons test spot and crawl-snag starts moved to the same spots on the
+  bigger map.

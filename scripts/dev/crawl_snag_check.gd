@@ -16,9 +16,9 @@ const CRAWL_TIME := 12.0       ## s each crawler gets
 # Start spots (x, z) in the casino lobby: right behind the front desk, at its
 # ends, along the west wall, in the south-west corner, beside the fountain and
 # out in the open. The player stands north of the desk at PLAYER_AT.
-const PLAYER_AT := Vector3(0.0, 0.0, 1.5)
-const STARTS := [Vector2(0.0, 5.5), Vector2(-2.0, 5.0), Vector2(3.0, 5.2), Vector2(-7.2, 3.5),
-		Vector2(-6.0, 12.5), Vector2(-3.5, 9.5), Vector2(6.0, 10.0)]
+const PLAYER_AT := Vector3(0.0, 0.0, 3.25)
+const STARTS := [Vector2(0.0, 7.25), Vector2(-2.0, 6.75), Vector2(3.0, 6.95), Vector2(-11.2, 5.25),
+		Vector2(-10.0, 18.4), Vector2(-3.5, 14.0), Vector2(9.0, 15.0)]
 
 var _failures := PackedStringArray()
 var _shots_dir := ""

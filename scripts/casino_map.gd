@@ -16,6 +16,6 @@ func _ready() -> void:
 			old.visible = false
 		var mist := wl.get_node_or_null("GroundMist") as FogVolume
 		if mist:
-			mist.size = Vector3(66, 2.2, 70)
-			wl.set("_mist_home", Vector3(0, 0.6, -4))
+			mist.size = Vector3(99, 2.2, 105)   # the casino, expanded 1.5x
+			wl.set("_mist_home", Vector3(0, 0.6, -6))
 	super()
