@@ -89,6 +89,7 @@ func _run() -> void:
 	load("res://scripts/dev/casino_overhaul.gd").new(self).build()   # architecture, detailed pieces, fixtures, decay
 	_zombie_spawns()
 	_windows()
+	load("res://scripts/dev/casino_garage_levels.gd").new(self).build()   # garage decks P2 and P3, stairs, outside
 
 	# Bake the navmesh now, so the map loads with it.
 	root.add_child(_root)
@@ -258,7 +259,8 @@ func _walls() -> void:
 	_wall_x("WallNorth", 20 * K, -30 * K, 30 * K, _k([[-3, 3]]))
 	_wall_y("WallWest", -30 * K, -14 * K, 20 * K)
 	_wall_y("WallEast", 30 * K, -14 * K, 20 * K)
-	_wall_y("GarageWest", -16 * K, -28 * K, -14 * K, _window_gaps(-16 * K, false))
+	# The stair core's door (casino_garage_levels.gd) is in the west wall too.
+	_wall_y("GarageWest", -16 * K, -28 * K, -14 * K, _window_gaps(-16 * K, false) + [[-28.35, -26.6]])
 	_wall_y("GarageEast", 16 * K, -28 * K, -14 * K, _window_gaps(16 * K, false))
 	_wall_y("LobbyWest", -8 * K, -14 * K, 0, _k([[-8, -5]]))
 	_wall_y("LobbyEast", 8 * K, -14 * K, 0, _k([[-8, -5]]))
@@ -656,6 +658,7 @@ const BOX_SPOTS := [
 	["Buffet", -12.8, -2.4, 0.0, Vector2(-1, 0)],
 	["Security", 37.5, -20.2, 0.0, Vector2(0, 1)],
 	["Lounge", 14.2, 36.0, LOUNGE_Z, Vector2(-1, 0)],
+	["GarageP3", 4.0, -21.55, 8.5, Vector2(0, -1)],
 ]
 
 

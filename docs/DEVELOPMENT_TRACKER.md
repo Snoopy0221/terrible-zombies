@@ -707,3 +707,24 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - Headshot test fix (`weapons_check.gd`): the test zombies were set up with `look_at(..., true)`, which turns their +Z to the player, but zombies face along -Z (`zombie_body.gd` desired_heading; chasing zombies turn -Z toward you). So every test zombie had its back to the gun, and on hunched looks the back hides the head: the centre ray hit the torso 0.35 m in front of the head (traced at the shot; happened at either pace). Line-ups now face the player, and the head target is the head's hitbox rather than the head body's origin. Not a gameplay problem: chasing zombies face you. Full weapons check: 4 of 4 runs pass at 0.85 pace, every headshot on the first shot.
 - Sprint transitions measured on all 7 guns (walk/sprint/stop and sprint into fire, reload, knife, aim), at draw time: gun moves at most about 2.6 deg a frame through walk/sprint/stop (no pops); larger steps are the existing recoil kick, the pistol's reload roll and the knife dip. Camera bob is a smooth sine, at most 1 cm a frame, peak 3.3 cm.
 - Crawl snag check at 0.85 pace: worst gap 0.066-0.130 m over 5 runs (1 just over the 0.12 limit), the same spread as the casino overhaul at the old pace (0.091-0.133), so the pace doesn't make it worse.
+
+## 2026-12-21: Parking garage P2 and P3 (casino_garage_levels.gd)
+- Backup before this stage: `Documents/terrible-zombies-backups/before-garage-levels-20261221-0227` (casino.tscn, the three builder scripts, the baked meshes).
+- New pass `scripts/dev/casino_garage_levels.gd`, run by `build_casino_map.gd` after the windows. Two upper decks over the garage: P2 floor 4.25 m, P3 8.5 m, roof at 12.5 m.
+  - Ramps along the north wall: P1 -> P2 rising east (x 5..21), P2 -> P3 rising west (x -5..-21), 15 degrees, kerb walls and rails round the openings, hazard paint, clearance bar on P1.
+  - Stair core west of the garage (x -30.5..-24, y -28.5..-21): two flights a storey, steps and handrails over smooth invisible collision slopes, a door on each deck in the x = -24 wall (P1's is a new gap in GarageWest), deck numbers, exit signs, lights.
+  - Lifts on the garage face of the core on each deck, out of order; forced open on P3.
+  - Deck edges: parapets, an open band with player-only panes (layer 64, like the windows), spandrels, columns.
+  - P2 "valet overflow": cold fluorescent light (one flickering, one dying), parking stalls and wheel stops, six cars, one into a pillar with glass and a blood trail to the stairs, luggage and a cart by the lifts, a knocked-over barricade at the ramp up, a hanging fixture, sprinkler main, graffiti.
+  - P3 "reserved for high rollers": dying sodium light, gold and black cars in reserved stalls, a burned-out car with scorch and soot, an ambulance with doors open and a stretcher, survivors' sandbag camp by the stairs (cot, ammo crates, lantern and flare lights), a roof cave-in with rebar, leak puddles, HELP painted outside.
+  - Outside: street asphalt, pavement, three street lights (one dead), a crashed police car with flashing lights, jersey barriers.
+  - Four new zombie spawns: scaffolds outside P2 and P3, zombies climb over the parapet (same climb as the windows, sill 1.1 m).
+  - A mystery box spot on P3's north wall.
+- Moved one P1 car (19.5, -25.5 -> -29.6) and its bay lines off the new ramp. P1's ceiling (dark panel, beams, tubes) now built by the new pass.
+- New check `scripts/dev/garage_decks_check.gd` (`-- <shots dir>` for screenshots): zombie paths between all decks both ways, every spawn's landing on the navmesh, the player walking up/down both ramps and both stair flights, parapets keeping the player in. All passed. Navmesh 2042 -> 2645 polygons.
+- Crawl snag check on the map from before the overhaul: 2 of 6 runs over the limit too (0.14, 0.13 m), so the borderline crawler stretch predates the overhaul and the pace change.
+
+### Still to do (next stages)
+- Hallways: widen and dress the connecting passages (lobby doors, buffet/security corridors).
+- More casino decay passes; check performance (FPS) with the new decks lit.
+- Character and weapon animation polish (hands, reloads); the crawler foot-joint stretch.
