@@ -17,6 +17,18 @@ const SOUND := "res://assets/audio/jackpot.wav"   # loaded on use: scripts still
 const SOUND_NEAR := 3.0        ## metres: full volume here, fading from here on
 const SOUND_RANGE := 90.0      ## metres: silent past this
 const SOUND_PANNING := 1.6     ## how far it leans to one ear (1 = Godot's usual)
+## Walls between the listener and the machine muffle it: the highs go (a low-pass
+## on its own audio bus), which also makes it quieter. Lines are cast above head height,
+## so machines, tables and people don't count, and an open doorway lets it through.
+const BUS := &"Jackpot"
+const WALL_CUTOFF := 900.0     ## Hz left when fully behind a wall
+const OPEN_CUTOFF := 20000.0
+const WALL_LAYER := 1          ## the "world" physics layer
+const EAR_RAISE := 0.8         ## metres above the camera the lines start
+const SOURCE_HEIGHT := 2.4     ## metres above the machine's foot they end
+const EAR_SPREAD := [0.0, -0.7, 0.7, -1.4, 1.4]   ## sideways starts: a doorway opens up gradually
+const MUFFLE_EVERY := 0.1      ## seconds between looks
+const MUFFLE_SPEED := 5.0      ## how fast the sound follows, per second
 const FRONT := 0.75            ## metres from the machine's middle to where zombies gather (local +Z)
 const WIND_DOWN := 1.6         ## last seconds: the bells slow and sag, the lights die
 const FLASH_RATE := 7.0        ## light flashes a second
@@ -27,6 +39,9 @@ const LIT := ["slot_sign", "slot_buttons", "slot_reel_glass"]   ## materials tha
 var _left := 0.0               # seconds of jackpot to go
 var _t := 0.0
 var _rest_until := 0.0         # ms: can't be rigged again before this
+var _muffle := 0.0             # 0 = open air, 1 = fully behind a wall
+var _muffle_goal := 0.0
+var _muffle_t := 0.0
 var _light: OmniLight3D
 var _sound: AudioStreamPlayer3D
 var _coins: CPUParticles3D
@@ -37,6 +52,7 @@ var _base_energy := {}         # surface -> its normal glow
 
 func _ready() -> void:
 	set_process(false)
+	set_physics_process(false)
 	add_to_group(GROUP)
 	Jackpots.ensure(self)
 
@@ -69,9 +85,14 @@ func ring(seconds: float) -> void:
 	_t = 0.0
 	add_to_group(LURE_GROUP)
 	_sound.pitch_scale = 1.0
+	_muffle_goal = _wall_share()
+	_muffle = _muffle_goal
+	_muffle_t = 0.0
+	_apply_muffle()
 	_sound.play()
 	_coins.emitting = true
 	set_process(true)
+	set_physics_process(true)
 
 
 func stop() -> void:
@@ -79,6 +100,7 @@ func stop() -> void:
 	remove_from_group(LURE_GROUP)
 	_rest_until = Time.get_ticks_msec() + Config.slot_bait_rest_time * 1000.0
 	set_process(false)
+	set_physics_process(false)
 	for node: Node in [_light, _sound, _coins]:
 		if node:
 			node.queue_free()
@@ -109,6 +131,58 @@ func _process(delta: float) -> void:
 			mat.uv1_offset.y = fposmod(mat.uv1_offset.y + REEL_SPEED * power * delta, 1.0)
 
 
+func _physics_process(delta: float) -> void:
+	_muffle_t -= delta
+	if _muffle_t <= 0.0:
+		_muffle_t = MUFFLE_EVERY
+		_muffle_goal = _wall_share()
+	_muffle = lerpf(_muffle, _muffle_goal, 1.0 - exp(-MUFFLE_SPEED * delta))
+	_apply_muffle()
+
+
+## How much of the way to the listener (the camera) is walled off, 0..1.
+func _wall_share() -> float:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return 0.0
+	var space := get_world_3d().direct_space_state
+	var ear := camera.global_position + Vector3.UP * EAR_RAISE
+	var source := lure_point() + Vector3.UP * SOURCE_HEIGHT
+	var side := (source - ear).cross(Vector3.UP).normalized()
+	var cast := 0
+	var blocked := 0
+	for offset: float in EAR_SPREAD:
+		var from := ear + side * offset
+		if offset != 0.0 and _wall_between(space, ear, from):
+			continue   # that start is on the other side of a wall beside the listener
+		cast += 1
+		if _wall_between(space, from, source):
+			blocked += 1
+	return float(blocked) / cast
+
+
+func _wall_between(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> bool:
+	return not space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, WALL_LAYER)).is_empty()
+
+
+func _apply_muffle() -> void:
+	var low_pass: AudioEffectLowPassFilter = AudioServer.get_bus_effect(_bus(), 0)
+	low_pass.cutoff_hz = OPEN_CUTOFF * pow(WALL_CUTOFF / OPEN_CUTOFF, _muffle)   # even steps to the ear
+
+
+## The jackpot's audio bus, made the first time. One machine rings at a time
+## (Jackpots), so they share it.
+static func _bus() -> int:
+	var i := AudioServer.get_bus_index(BUS)
+	if i < 0:
+		i = AudioServer.bus_count
+		AudioServer.add_bus(i)
+		AudioServer.set_bus_name(i, BUS)
+		AudioServer.set_bus_send(i, &"Master")
+		AudioServer.add_bus_effect(i, AudioEffectLowPassFilter.new())
+	return i
+
+
 ## Made when it first rings, freed after: there are over a hundred machines.
 func _build_effects() -> void:
 	if _light:
@@ -119,6 +193,7 @@ func _build_effects() -> void:
 	_light.shadow_enabled = true
 	add_child(_light)
 
+	_bus()   # it has to exist before the player is pointed at it
 	_sound = AudioStreamPlayer3D.new()
 	var loop: AudioStreamWAV = load(SOUND).duplicate()
 	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
@@ -127,6 +202,7 @@ func _build_effects() -> void:
 	# Heard from the machine: full volume only right at it, half as loud each time
 	# the distance doubles, gone at SOUND_RANGE, and clearly on its own side.
 	_sound.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	_sound.bus = BUS
 	_sound.unit_size = SOUND_NEAR
 	_sound.max_distance = SOUND_RANGE
 	_sound.panning_strength = SOUND_PANNING
