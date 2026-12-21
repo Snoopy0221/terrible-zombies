@@ -450,3 +450,21 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
   - Start room: the blackjack table and stools, one knocked over.
   - Outside: the sign on the building's north wall.
 - **Checks:** chase test still 10/10 in both rooms; `zombie_ragdoll_check` and `crawl_snag_check` pass; the windowed frame with 24 zombies is about 8.7 ms.
+
+## 2026-12-20: Zombie windows, climb-in, F8 marks, partner props in the casino
+- Four Zombies-style windows in the garage walls (east, west, two south), placed
+  from spots marked in game with F8. Each has a frame, a knee-high sill, a ledge
+  outside, and an invisible pane on a new collision layer (64) that only the
+  player collides with (player mask 37 -> 101). Zombies and bullets pass.
+- All zombie spawns are now the window ledges (`ZombieSpawns/Window1..4`, with
+  `window_inside` / `window_sill` meta). RoundManager calls `Zombie.climb_in()`;
+  the zombie waits, puts its hands on the sill, hauls over on its belly, swings
+  its legs through and drops inside (new `CLIMB` state). A hit mid-climb ends it.
+  `spawn_extra()` (dev keys, tests) skips the climb.
+- Dev key F8: saves position and facing to `dev_marks.txt` (git-ignored) and
+  drops a numbered arrow; the overlay shows your position and facing.
+- Partner props moved into the casino builder: the mystery box on the main floor,
+  108 slot machines in the slot hall, blackjack tables with stools in the pit,
+  bar stools in the lounge, the neon sign; floors and walls use the PBR materials.
+- `weapons_check.gd`: `_aim_at` turns to the target too (recoil could leave it
+  off to the side, missing the MPL headshot).

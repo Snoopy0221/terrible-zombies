@@ -17,6 +17,17 @@ const WALL_H := 3.0
 const WALL_T := 0.3
 const LOUNGE_Z := 3.0
 const PLAYER_START := Vector2(0.0, -21.5)   # blockout x, y
+const WINDOW_W := 1.6     ## m wide
+const WINDOW_SILL := 0.7  ## m from the floor to the sill
+const WINDOW_TOP := 2.7   ## m from the floor to the top of the opening
+## Zombie windows (centre x, y on the wall line; outward normal), from the
+## spots marked in game with F8. Zombies spawn outside and climb in.
+const WINDOWS := [
+	[16.0, -20.95, Vector2(1, 0)],     # garage east wall
+	[-16.0, -21.38, Vector2(-1, 0)],   # garage west wall
+	[3.17, -28.0, Vector2(0, -1)],     # garage south wall, right of the valet booth
+	[-10.62, -28.0, Vector2(0, -1)],   # garage south wall, between the cars
+]
 
 var _root: Node3D
 var _nav: NavigationRegion3D
@@ -24,6 +35,7 @@ var _geo: CSGCombiner3D
 var _decor: Node3D
 var _mats := {}
 var _grime: Texture2D
+var _props: Node3D   # partner props (slot machines, tables, the mystery box), carved into the navmesh
 
 
 func _initialize() -> void:
@@ -48,6 +60,9 @@ func _run() -> void:
 	_geo.name = "Geometry"
 	_geo.use_collision = true
 	_add(_nav, _geo)
+	_props = Node3D.new()
+	_props.name = "Props"
+	_add(_nav, _props)
 	_decor = Node3D.new()
 	_decor.name = "Decor"
 	_add(_root, _decor)
@@ -66,6 +81,7 @@ func _run() -> void:
 	_signs()
 	_lamps()
 	_zombie_spawns()
+	_windows()
 
 	# Bake the navmesh now, so the map loads with it.
 	root.add_child(_root)
@@ -158,22 +174,22 @@ func _paint(name: String, x0: float, y0: float, x1: float, y1: float, m: Materia
 
 func _floors() -> void:
 	var rooms := [
-		["Garage", -16, -28, 16, -14, Color(0.3, 0.3, 0.32)],
-		["Lobby", -8, -14, 8, 0, Color(0.72, 0.64, 0.5)],
-		["Buffet", -30, -14, -8, 0, Color(0.55, 0.45, 0.35)],
-		["Security", 8, -14, 30, 0, Color(0.36, 0.38, 0.42)],
-		["SlotHall", -30, 0, -12, 20, Color(0.32, 0.13, 0.36)],
-		["MainFloor", -12, 0, 12, 20, Color(0.45, 0.07, 0.09)],
-		["Pit", 12, 0, 30, 20, Color(0.1, 0.28, 0.18)],
+		["Garage", -16, -28, 16, -14, "asphalt"],
+		["Lobby", -8, -14, 8, 0, "casino_carpet"],
+		["Buffet", -30, -14, -8, 0, "dark_planks"],
+		["Security", 8, -14, 30, 0, "concrete_block"],
+		["SlotHall", -30, 0, -12, 20, "casino_carpet"],
+		["MainFloor", -12, 0, 12, 20, "casino_carpet"],
+		["Pit", 12, 0, 30, 20, "casino_carpet"],
 	]
 	for r in rooms:
-		_box("Floor" + r[0], r[1], r[2], -0.5, r[3], r[4], 0.0, _mat("Floor" + r[0], r[5], 0.9))
+		_box("Floor" + r[0], r[1], r[2], -0.5, r[3], r[4], 0.0, _pbr(r[5]))
 	# The lounge sits on a solid podium north of the main floor.
 	_box("LoungePodium", -10, 20, -0.5, 10, 36, LOUNGE_Z, _mat("Podium", Color(0.12, 0.11, 0.12), 0.6))
 
 
 func _wall_x(name: String, y: float, x0: float, x1: float, gaps := [], z0 := 0.0, h := WALL_H, m: Material = null) -> void:
-	m = m if m else _mat("Wall", Color(0.62, 0.6, 0.57), 0.85)
+	m = m if m else _pbr("painted_concrete")
 	var cuts := [x0]
 	for g in gaps:
 		cuts.append(g[0])
@@ -185,7 +201,7 @@ func _wall_x(name: String, y: float, x0: float, x1: float, gaps := [], z0 := 0.0
 
 
 func _wall_y(name: String, x: float, y0: float, y1: float, gaps := [], z0 := 0.0, h := WALL_H, m: Material = null) -> void:
-	m = m if m else _mat("Wall", Color(0.62, 0.6, 0.57), 0.85)
+	m = m if m else _pbr("painted_concrete")
 	var cuts := [y0]
 	for g in gaps:
 		cuts.append(g[0])
@@ -197,14 +213,14 @@ func _wall_y(name: String, x: float, y0: float, y1: float, gaps := [], z0 := 0.0
 
 
 func _walls() -> void:
-	_wall_x("GarageSouth", -28, -16, 16)
+	_wall_x("GarageSouth", -28, -16, 16, [[-11.42, -9.82], [2.37, 3.97]])
 	_wall_x("WallGarageLobby", -14, -30, 30, [[-1.5, 1.5]])
 	_wall_x("WallMidline", 0, -30, 30, [[-22, -19], [-2, 2], [19, 22]])
 	_wall_x("WallNorth", 20, -30, 30, [[-3, 3]])
 	_wall_y("WallWest", -30, -14, 20)
 	_wall_y("WallEast", 30, -14, 20)
-	_wall_y("GarageWest", -16, -28, -14)
-	_wall_y("GarageEast", 16, -28, -14)
+	_wall_y("GarageWest", -16, -28, -14, [[-22.18, -20.58]])
+	_wall_y("GarageEast", 16, -28, -14, [[-21.75, -20.15]])
 	_wall_y("LobbyWest", -8, -14, 0, [[-8, -5]])
 	_wall_y("LobbyEast", 8, -14, 0, [[-8, -5]])
 	_wall_y("MainWest", -12, 0, 20, [[8, 11]])
@@ -283,24 +299,24 @@ func _main_floor() -> void:
 		_cyl("RouletteFelt", t[0], t[1], 0.9, 1.5, 0.03, felt, 1.6, 0.9)
 		_cyl("RouletteWheel", t[0] - 1.6, t[1], 0.9, 0.6, 0.15, wheel)
 	_box("CashierCage", 7, 15, 0, 11.5, 19.5, 2.6, _mat("Cage", Color(0.75, 0.65, 0.3), 0.4))
-	_box("MysteryBox", -10.5, 16.5, 0, -8.5, 17.5, 1.0, _mat("MysteryBox", Color(0.2, 0.7, 1.0), 0.3, 2.0, false))
+	# The mystery box (roulette table that deals guns), facing into the room.
+	_prop("mystery_box", "MysteryBox", -9.0, 17.2, 0.0, PI)
 
 
 func _slot_hall() -> void:
-	var body := _mat("SlotBody", Color(0.14, 0.11, 0.18), 0.4)
-	var screens := [_mat("SlotPink", Color(1.0, 0.2, 0.6), 0.2, 3.0, false),
-			_mat("SlotCyan", Color(0.2, 0.8, 1.0), 0.2, 3.0, false),
-			_mat("SlotGold", Color(1.0, 0.8, 0.2), 0.2, 3.0, false)]
+	# Rows of real slot machines, back to back, facing the aisles.
 	var n := 0
 	for x in [-27.0, -22.5, -18.0]:
-		# One long double-sided bank per row; screens on both faces.
-		_box("SlotBank", x - 0.85, 2.1, 0, x + 0.85, 17.4, 1.7, body)
-		for i in 15:
-			var y := 2.5 + i
-			for side in [-1.0, 1.0]:
-				var sx: float = x + side * 0.86
-				_box("SlotScreen", sx - 0.02, y - 0.3, 1.0, sx + 0.02, y + 0.3, 1.5, screens[n % 3])
-				n += 1
+		for i in 18:
+			var y := 2.8 + i * 0.8
+			_prop("slot_machine", "Slot%d" % n, x + 0.31, y, 0.0, PI * 0.5)
+			_prop("slot_machine", "Slot%d" % (n + 1), x - 0.31, y, 0.0, -PI * 0.5)
+			n += 2
+	# One toppled machine by the door to the main floor.
+	var t := _prop("slot_machine", "SlotToppled", -14.0, 6.0, 0.3, 0.0)
+	t.rotation = Vector3(-PI * 0.5, 0.35, 0.0)
+	# Neon sign on the west wall, facing the hall.
+	_prop("neon_sign", "NeonSign", -29.8, 10.0, 2.3, -PI * 0.5)
 
 
 func _pit() -> void:
@@ -308,9 +324,9 @@ func _pit() -> void:
 	var wood := _mat("TableWood", Color(0.3, 0.15, 0.08), 0.5)
 	for x in [16.0, 21.0, 26.0]:
 		for y in [4.0, 9.0]:
-			_cyl("BlackjackTable", x, y, 0, 1.4, 0.9, wood)
-			_cyl("BlackjackFelt", x, y, 0.9, 1.3, 0.03, felt)
-			_box("DealerSide", x - 1.5, y + 0.2, 0, x + 1.5, y + 1.5, 0.95, wood)
+			_prop("blackjack_table", "BlackjackTable", x, y, 0.0, PI)
+			_prop("bar_stool", "Stool", x - 0.6, y + 1.35, 0.0, 0.0)
+			_prop("bar_stool", "Stool", x + 0.6, y + 1.35, 0.0, 0.0)
 	var poker := _mat("PokerFelt", Color(0.1, 0.18, 0.45), 1.0, 0.0, false)
 	for x in [17.5, 24.5]:
 		_cyl("PokerTable", x, 15, 0, 1.4, 0.85, wood, 1.8)
@@ -347,6 +363,8 @@ func _lounge() -> void:
 	var bar := _mat("Bar", Color(0.42, 0.22, 0.09), 0.4)
 	_box("Bar", -9.5, 26, z, -8, 34, z + 1.1, bar)
 	_box("BarShelves", -9.85, 26, z + 1.1, -9.6, 34, z + 2.8, _mat("Bottles", Color(0.9, 0.6, 0.2), 0.2, 1.5, false))
+	for i in 6:
+		_prop("bar_stool", "BarStool", -7.3, 26.8 + i * 1.3, z, 0.0)
 	var felt := _mat("VipFelt", Color(0.4, 0.05, 0.1), 1.0, 0.0, false)
 	for t in [[2, 25], [6, 29]]:
 		_cyl("VipTable", t[0], t[1], z, 1.4, 0.9, bar)
@@ -444,18 +462,7 @@ func _zombie_spawns() -> void:
 	var spawns := Node3D.new()
 	spawns.name = "ZombieSpawns"
 	_add(_root, spawns)
-	var pts := [
-		["SpawnGarageW", -14, -27, 0], ["SpawnGarageE", 14, -27, 0],
-		["SpawnKitchen", -28, -12, 0], ["SpawnOffices", 28, -12, 0],
-		["SpawnSlotsS", -28, 2, 0], ["SpawnSlotsN", -28, 18, 0],
-		["SpawnPitS", 28, 2, 0], ["SpawnPitN", 28, 18, 0],
-		["SpawnMainN", -10, 19, 0], ["SpawnLounge", 0, 33, LOUNGE_Z],
-	]
-	for s in pts:
-		var m := Marker3D.new()
-		m.name = s[0]
-		m.position = _p(s[1], s[2], s[3])
-		_add(spawns, m)
+	# Every zombie comes in through a window: see _windows().
 
 
 ## The player, HUD, lighting and scoring nodes every map needs.
@@ -487,3 +494,95 @@ func _add_game_nodes() -> void:
 	var phud: Node = load("res://scenes/ui/points_hud.tscn").instantiate()
 	phud.name = "PointsHud"
 	_add(_root, phud)
+
+
+## A Zombies-style window at each WINDOWS spot: the wall below the sill and
+## above the opening, a wooden frame, a ledge outside to spawn on, an
+## invisible pane only the player bumps into, and a spawn marker that tells
+## RoundManager where the zombie lands inside.
+func _windows() -> void:
+	var trim := _mat("WindowFrame", Color(0.28, 0.18, 0.1), 0.7)
+	var ledge := _mat("Ledge", Color(0.25, 0.25, 0.27), 0.95)
+	var wall := _pbr("painted_concrete")
+	var spawns := _root.get_node("ZombieSpawns")
+	for i in WINDOWS.size():
+		var cx: float = WINDOWS[i][0]
+		var cy: float = WINDOWS[i][1]
+		var n: Vector2 = WINDOWS[i][2]
+		var along_x := absf(n.y) > 0.5   # the wall runs along x
+		var hw := WINDOW_W * 0.5
+		var ht := WALL_T * 0.5
+		var ax := hw if along_x else ht    # half extents of the opening, x and y
+		var ay := ht if along_x else hw
+		_box("WindowSill%d" % i, cx - ax, cy - ay, 0.0, cx + ax, cy + ay, WINDOW_SILL, wall)
+		_box("WindowLintel%d" % i, cx - ax, cy - ay, WINDOW_TOP, cx + ax, cy + ay, WALL_H, wall)
+		# Frame: thin trim around the opening, both faces (decor only).
+		for side in [-1.0, 1.0]:
+			var off: Vector2 = n * float(side) * (ht + 0.03)
+			var t := 0.08
+			var fx: float = cx + off.x
+			var fy: float = cy + off.y
+			var tx := hw + t if along_x else 0.03
+			var ty := 0.03 if along_x else hw + t
+			_trim("WindowFrameSill", fx - tx, fy - ty, WINDOW_SILL - t, fx + tx, fy + ty, WINDOW_SILL, trim)
+			_trim("WindowFrameTop", fx - tx, fy - ty, WINDOW_TOP, fx + tx, fy + ty, WINDOW_TOP + t, trim)
+			for e in [-1.0, 1.0]:
+				var ex: float = fx + (float(e) * (hw + t * 0.5) if along_x else 0.0)
+				var ey: float = fy + (0.0 if along_x else float(e) * (hw + t * 0.5))
+				var sx := t * 0.5 if along_x else 0.03
+				var sy := 0.03 if along_x else t * 0.5
+				_trim("WindowFrameSide", ex - sx, ey - sy, WINDOW_SILL, ex + sx, ey + sy, WINDOW_TOP, trim)
+		# Ledge outside to stand on.
+		var lc := Vector2(cx, cy) + n * (ht + 1.25)
+		var lx := 1.5 if along_x else 1.25
+		var ly := 1.25 if along_x else 1.5
+		_box("WindowLedge%d" % i, lc.x - lx, lc.y - ly, -0.5, lc.x + lx, lc.y + ly, 0.0, ledge)
+		# Invisible pane: blocks the player (layer 64), not zombies or bullets.
+		var pane := StaticBody3D.new()
+		pane.name = "WindowPane%d" % i
+		pane.collision_layer = 64
+		pane.collision_mask = 0
+		pane.position = _p(cx, cy, (WINDOW_SILL + WINDOW_TOP) * 0.5)
+		_add(_root, pane)
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(WINDOW_W if along_x else WALL_T, WINDOW_TOP - WINDOW_SILL + 2.0, WALL_T if along_x else WINDOW_W)
+		shape.shape = box
+		_add(pane, shape)
+		# Spawn marker on the ledge, with where to land inside.
+		var m := Marker3D.new()
+		m.name = "Window%d" % (i + 1)
+		var out := Vector2(cx, cy) + n * 1.3
+		var land := Vector2(cx, cy) - n * 1.1
+		m.position = _p(out.x, out.y, 0.0)
+		m.set_meta("window_inside", _p(land.x, land.y, 0.0))
+		m.set_meta("window_sill", WINDOW_SILL)
+		_add(spawns, m)
+
+
+## Non-colliding box (window trim).
+func _trim(name: String, x0: float, y0: float, z0: float, x1: float, y1: float, z1: float, m: Material) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(absf(x1 - x0), absf(z1 - z0), absf(y1 - y0))
+	mesh.material = m
+	var mi := MeshInstance3D.new()
+	mi.name = name
+	mi.mesh = mesh
+	mi.position = _p((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5)
+	_add(_decor, mi)
+
+
+## A partner material from resources/materials (world-space PBR).
+func _pbr(name: String) -> Material:
+	return load("res://resources/materials/%s.tres" % name)
+
+
+## A partner prop scene from scenes/props, placed at blockout (x, y, z) and
+## turned `yaw` radians about up.
+func _prop(scene: String, name: String, x: float, y: float, z: float, yaw: float) -> Node3D:
+	var n: Node3D = (load("res://scenes/props/%s.tscn" % scene) as PackedScene).instantiate()
+	n.name = name
+	n.position = _p(x, y, z)
+	n.rotation.y = yaw
+	_add(_props, n)
+	return n

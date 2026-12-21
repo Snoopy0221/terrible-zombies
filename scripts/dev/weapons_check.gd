@@ -420,6 +420,7 @@ func _key(code: Key) -> void:
 func _aim_at(point: Vector3) -> void:
 	var cam: Camera3D = _player.camera
 	var to := point - cam.global_position
+	_player.rotation.y = atan2(-to.x, -to.z)   # turn to it too: recoil can leave the aim off to the side
 	_player.head.rotation.x = atan2(to.y, Vector2(to.x, to.z).length())
 
 
