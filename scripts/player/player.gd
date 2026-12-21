@@ -54,6 +54,10 @@ var _switch_left := 0.0              # seconds until the new gun can fire; 0 = n
 var _switch_from := 0                # gun shown while the old one dips out
 var _bloom := 0.0                     # 0..1, extra spread built up by holding an automatic gun
 
+## Where the body was at the last two physics ticks, for _smooth_camera.
+var _tick_prev := Vector3.ZERO
+var _tick_now := Vector3.ZERO
+const CAMERA_SNAP := 1.5   ## m in one tick: a teleport, not a step
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera3D
 @onready var health: Health = $Health
@@ -87,6 +91,8 @@ var _magazine_rest: Vector3
 
 
 func _ready() -> void:
+	_tick_prev = global_position
+	_tick_now = global_position
 	add_to_group("player")
 	_exclude.append(get_rid())
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -187,6 +193,7 @@ func _handle_switch_input(event: InputEvent) -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	camera.position = Vector3.ZERO   # the true spot for this tick's aim and shots (see _smooth_camera)
 	if not is_on_floor():
 		velocity += get_gravity() * delta
 	elif Input.is_action_just_pressed("jump"):
@@ -204,8 +211,25 @@ func _physics_process(delta: float) -> void:
 	velocity.x = lerpf(velocity.x, target.x, weight)
 	velocity.z = lerpf(velocity.z, target.z, weight)
 	move_and_slide()
+	_tick_prev = _tick_now
+	_tick_now = global_position
+	if _tick_prev.distance_to(_tick_now) > CAMERA_SNAP:
+		_tick_prev = _tick_now   # teleported (respawn): don't glide across
 
 	_update_weapons(delta)
+
+
+## The body moves 60 times a second (physics), the screen draws more often: a
+## camera that only moves on those ticks stands still for some frames and jumps
+## on others, which judders, and in a dark room with bright lamp pools reads as
+## the lighting flickering. Each drawn frame puts the camera where the body was
+## that far between the last two ticks (one tick behind, as Godot's own physics
+## interpolation is). Only its position: turning stays instant, straight from
+## the mouse.
+func _smooth_camera() -> void:
+	var f := clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0)
+	var at := _tick_prev.lerp(_tick_now, f)
+	camera.position = head.global_basis.orthonormalized().inverse() * (at - _tick_now)
 
 
 ## Weapons are polled here, in the physics step, so their physics queries are safe.
@@ -331,6 +355,7 @@ func _spread(forward: Vector3, degrees: float) -> Vector3:
 
 
 func _process(delta: float) -> void:
+	_smooth_camera()
 	# Aim down the sights: slide the gun onto the centre line and zoom in.
 	var ads_time := primary_weapon.ads_time if primary_weapon else 0.18
 	_ads = move_toward(_ads, 1.0 if is_aiming() else 0.0, delta / maxf(ads_time, 0.01))
