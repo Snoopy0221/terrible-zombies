@@ -429,3 +429,33 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
   - Start room: the blackjack table and stools, one knocked over.
   - Outside: the sign on the building's north wall.
 - **Checks:** chase test still 10/10 in both rooms; `zombie_ragdoll_check` and `crawl_snag_check` pass; the windowed frame with 24 zombies is about 8.7 ms.
+
+## 2026-12-20: Zombie hands, wrists, elbows and stumbles
+
+- **Fingers are rigged.** `ZombieRig.grip` curls each hand's finger bones (knuckles about 80°, middle joints 95°, tips 60°, the thumb less). The curl axis comes from each finger's own rest bend, so it works on every model.
+  - Walking: hands hang half-clawed, a little different per zombie, with a twitch.
+  - Lunging: the fingers spread.
+  - Falling: they open to catch the floor.
+  - Crawling: they dig in.
+  - Clutching a wound: they squeeze and shake.
+  - Dead: they slowly relax.
+- **Wrists turn the hand** (`_orient_hand`). The palm is turned onto whatever the hand is put to: flat on a wound, palm down when bracing a fall or crawling.
+  - The hand's spin is steered relative to the forearm; a torque is unstable on a body this light.
+  - The forearm's muscle takes up the twist along its length.
+  - The forearm can now twist about 75° each way (it was 6°, so a palm could never turn over).
+- **Clutching a wound bends the arm** (`_clutch_arm_target`):
+  - The elbow bends for the real distance to the wound.
+  - The upper arm swings in across the chest.
+  - Wounds in the back are out of reach, so it doesn't clutch those.
+  - Measured: the hand sits 2–6 cm off the wound with the palm within 5° of flat after about a second, for both a chest and a belly shot.
+- **Stumbles.** A hit or shove that knocks the hips faster than 0.3 m/s makes the zombie stumble:
+  - The hip drive goes slack sideways, so the body is carried with the shove.
+  - Catch steps go to its capture point (the lean plus its drift times the square root of height over g), at a quicker rhythm.
+  - The arms fly out and wave while it's off balance.
+  - Only hits and shoves start a stumble, not bumping into walls or other zombies.
+  - Measured: a light shove wobbles in place; 55–85 N·s gives 2–10 catch steps and 0.1–0.7 m of travel, with none falling.
+- **Checks:**
+  - `zombie_ragdoll_check` passes (windowed and headless).
+  - `crawl_snag_check` passes.
+  - The chase test is 10/10 in both rooms, and 10/10 for runners.
+  - The windowed frame with 24 zombies is about 8.8 ms.

@@ -43,6 +43,12 @@ var _offsets := {}                 # bone index -> Transform3D, bone relative to
 var _order := PackedInt32Array()   # bone indices, parents before children
 var _lost := {}                    # part name -> true (hidden on the zombie)
 var _limbs := []                   # severed-arm copies: {root, skeleton, parts: {name: body}}
+## How far each hand's fingers are curled, 0 = the model's own pose (nearly
+## open), 1 = a fist. ZombieBody sets it every tick.
+var grip := {"l": 0.0, "r": 0.0}
+var _fingers := {"l": [], "r": []}  # side -> [{bone, base: Transform3D, axis: Vector3, max: float}]
+var _grip_shown := {"l": -1.0, "r": -1.0}
+var _palm := {"l": Vector3.BACK, "r": Vector3.BACK}   # side -> palm direction in the hand bone's frame
 
 
 func _init(scene: PackedScene, owner: Node3D) -> void:
@@ -155,6 +161,61 @@ func bind(rest: Dictionary) -> void:
 		_top_parent[i] = q
 		if q != -1 and qpart == "":
 			_fixed_global[q] = skeleton.get_bone_global_pose(q)   # above the hips: never moves
+	_bind_fingers()
+
+
+## Every finger bone with the axis it curls about. Each finger's own rest bend
+## shows which way is the palm: its tip sits a little toward it, so the curl
+## axis is the one that carries the bone's length (+Y) further that way.
+func _bind_fingers() -> void:
+	for side in [["Left", "l"], ["Right", "r"]]:
+		var hand := skeleton.find_bone(side[0] + "Hand")
+		var palm := Vector3.ZERO
+		for finger in ["Index", "Middle", "Ring", "Little", "Thumb"]:
+			var chain: Array = ["Metacarpal", "Proximal", "Distal"] if finger == "Thumb" \
+					else ["Proximal", "Intermediate", "Distal"]
+			var first := skeleton.find_bone(side[0] + finger + chain[0])
+			var last := skeleton.find_bone(side[0] + finger + chain[2])
+			if first == -1 or last == -1:
+				continue
+			var tip := skeleton.get_bone_global_rest(first).affine_inverse() * skeleton.get_bone_global_rest(last).origin
+			var bend := Vector3(tip.x, 0.0, tip.z)
+			var axis := Vector3.RIGHT if bend.length() < 0.02 * tip.length() \
+					else Vector3.UP.cross(bend.normalized()).normalized()
+			if finger != "Thumb" and hand != -1:
+				# This finger's curl direction, seen from the hand bone.
+				var rel := skeleton.get_bone_global_rest(hand).basis.inverse() * skeleton.get_bone_global_rest(first).basis
+				palm += (rel * axis.cross(Vector3.UP)).normalized()   # the way the fingertips curl
+			for k in chain.size():
+				var b := skeleton.find_bone(side[0] + finger + chain[k])
+				if b == -1:
+					continue
+				# Knuckles bend about 80°, the middle joints 95°, the tips 60°; a thumb folds less.
+				var most: float = [1.4, 1.65, 1.05][k] * (0.55 if finger == "Thumb" else 1.0)
+				(_fingers[side[1]] as Array).append({"bone": b, "base": skeleton.get_bone_pose(b), "axis": axis, "max": most})
+		if palm.length() > 0.1:
+			_palm[side[1]] = palm.normalized()
+
+
+## The hand part's palm and finger directions, in the part's own frame
+## (palm = the side the fingers curl toward).
+func hand_axes(side: String) -> Dictionary:
+	var b := skeleton.find_bone(("Left" if side == "l" else "Right") + "Hand")
+	if b == -1 or not _offsets.has(b):
+		return {"palm": Vector3.FORWARD, "fingers": Vector3.DOWN}
+	var basis := (_offsets[b] as Transform3D).basis.orthonormalized()
+	return {"palm": (basis * (_palm[side] as Vector3)).normalized(), "fingers": (basis * Vector3.UP).normalized()}
+
+
+func _pose_fingers() -> void:
+	for side: String in _fingers:
+		var g := clampf(float(grip[side]), 0.0, 1.0)
+		if absf(g - float(_grip_shown[side])) < 0.01 or _lost.has("hand_" + side):
+			continue
+		_grip_shown[side] = g
+		for f: Dictionary in _fingers[side]:
+			var base: Transform3D = f.base
+			skeleton.set_bone_pose(f.bone, Transform3D(base.basis * Basis(f.axis, g * float(f.max)), base.origin))
 
 
 var _prev := {}   ## part -> its transform one physics tick ago
@@ -225,6 +286,7 @@ func update(bodies: Dictionary) -> void:
 					placed[qpart] = inv * _pose_of(qpart, bodies, f)
 				parent_global = (placed[qpart] as Transform3D) * (_offsets[q] as Transform3D)
 			skeleton.set_bone_pose(i, parent_global.affine_inverse() * (placed[part] as Transform3D) * (_offsets[i] as Transform3D))
+	_pose_fingers()
 	for part in _lost:
 		var top := _top_bone(part)
 		if top != -1:
