@@ -687,3 +687,13 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - `casino_details.gd`: the same grouping (`g()`) for the room dressing; no art changed.
 - Dev checks: weapons test spot and crawl-snag starts moved to the same spots on the
   bigger map.
+
+## 2026-12-21: Casino overhaul: architecture, detailed pieces, lighting, decay
+- New `scripts/dev/casino_overhaul.gd` (extends `casino_details.gd`), run by `build_casino_map.gd` after the lamps. Meshes go to `assets/models/casino_details/Ov*.res`.
+- Walls: baseboards, wainscot, chair rails, crown, pilasters with sconces (garage hazard stripes, kitchen tile, grey trim in security/offices).
+- Every doorway is a marble entrance with sconces and a marble/brass threshold (replaces the gold door strips).
+- Ceilings: concrete beams and tubes (garage), coffers (lobby, buffet, slots, pit), drop tiles (kitchen, security, offices), and a 7 m double-height main hall seen from the lounge balcony.
+- The builder's plain blocks (cars, valet booth, reception desk, cashier, office desks, sofas) are now detailed pieces at the same footprints.
+- Chandeliers, pendants, slots neon, nine new lights (some flicker); decay: a fallen chandelier by the ramp, blood, cracked marble, broken glass, a barricade, missing ceiling tiles.
+- Partner props and materials untouched; spawns, windows and box spots unchanged.
+- Checks: weapons check passes. Crawl snag check fails about 3 runs in 8 by up to 13 mm over its 0.12 m limit, on different crawlers each run; the old map passed 3 of 3 (worst 0.115 m).

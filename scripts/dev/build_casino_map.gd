@@ -86,6 +86,7 @@ func _run() -> void:
 	load("res://scripts/dev/casino_details.gd").new(self).build()   # furniture and clutter in every room
 	_signs()
 	_lamps()
+	load("res://scripts/dev/casino_overhaul.gd").new(self).build()   # architecture, detailed pieces, fixtures, decay
 	_zombie_spawns()
 	_windows()
 
@@ -270,17 +271,8 @@ func _walls() -> void:
 	_wall_y("LoungeWest", -10 * K, 20 * K, 36 * K, [], LOUNGE_Z, WALL_H, lw)
 	_wall_y("LoungeEast", 10 * K, 20 * K, 36 * K, [], LOUNGE_Z, WALL_H, lw)
 	_wall_x("LoungeRail", 20 * K + 0.15, -10 * K, 10 * K, _k([[-3, 3]]), LOUNGE_Z, 1.0, lw)
-	# Gold strips where the buyable doors will go (as wide as the doorways).
-	var gold := _mat("DoorStrip", Color(1.0, 0.75, 0.1), 0.4, 1.5, false)
-	var half := 1.3 * K
-	for d in [[0, -14, true], [0, 0, true], [-8, -6.5, false], [8, -6.5, false], [-12, 9.5, false],
-			[12, 9.5, false], [-20.5, 0, true], [20.5, 0, true], [0, 20.2, true]]:
-		var x: float = d[0] * K
-		var y: float = d[1] * K + (0.15 if d[1] > 20 else 0.0)
-		if d[2]:
-			_paint("DoorStrip", x - half, y - 0.25, x + half, y + 0.25, gold, LOUNGE_Z if d[1] > 20 else 0.0)
-		else:
-			_paint("DoorStrip", x - 0.25, y - half, x + 0.25, y + half, gold)
+	# Where the buyable doors will go: marble thresholds with brass inlays, in
+	# casino_overhaul.gd's framed entrances.
 
 
 ## Carpeted ramp from the main floor up to the lounge (blockout y 12 -> 20,
@@ -312,17 +304,8 @@ func _garage() -> void:
 		for y in [-24.0, -18.0]:
 			_g(x, y)
 			_box("Pillar", x - 0.4, y - 0.4, 0, x + 0.4, y + 0.4, WALL_H, concrete)
-	var cars := [_mat("CarRed", Color(0.55, 0.08, 0.08), 0.4), _mat("CarBlue", Color(0.12, 0.18, 0.45), 0.4),
-			_mat("CarWhite", Color(0.75, 0.75, 0.75), 0.4)]
-	var spots := [[-13, -25], [-7, -26], [7, -25.5], [13, -24.5], [-13, -17.5], [13, -17]]
-	for i in spots.size():
-		var x: float = spots[i][0]
-		var y: float = spots[i][1]
-		_g(x, y)
-		_box("Car", x - 1.0, y - 2.2, 0, x + 1.0, y + 2.2, 1.4, cars[i % 3])
-	_g(0, -28)
-	_box("ValetBooth", -2, -27.7, 0, 2, -26, 2.4, _mat("Booth", Color(0.8, 0.7, 0.3)))
 	_g0()
+	# The cars and the valet booth are built in casino_overhaul.gd.
 	# Spawn marker on the floor, just ahead of the start.
 	var green := _mat("SpawnPaint", Color(0.1, 1.0, 0.3), 0.4, 1.2, false)
 	for i in 4:
@@ -331,8 +314,7 @@ func _garage() -> void:
 
 
 func _lobby() -> void:
-	_g(0, -3.5)
-	_box("FrontDesk", -5, -4, 0, 5, -3, 1.1, _mat("Desk", Color(0.35, 0.22, 0.12), 0.5))
+	# The reception desk is built in casino_overhaul.gd.
 	_g(0, -9)
 	_cyl("Fountain", 0, -9, 0, 1.8, 0.6, _mat("Fountain", Color(0.55, 0.55, 0.6), 0.4))
 	_cyl("FountainWater", 0, -9, 0.6, 1.6, 0.02, _mat("Water", Color(0.2, 0.5, 0.8), 0.05, 0.6, false))
@@ -349,9 +331,7 @@ func _main_floor() -> void:
 		_cyl("RouletteTable", t[0], t[1], 0, 1.6, 0.9, wood, 1.6, 0.9)
 		_cyl("RouletteFelt", t[0], t[1], 0.9, 1.5, 0.03, felt, 1.6, 0.9)
 		_cyl("RouletteWheel", t[0] - 1.6, t[1], 0.9, 0.6, 0.15, wheel)
-	_g(12, 20)
-	_box("CashierCage", 7, 15, 0, 11.5, 19.5, 2.6, _mat("Cage", Color(0.75, 0.65, 0.3), 0.4))
-	_g0()
+	# The cashier is built in casino_overhaul.gd.
 	_mystery_box()
 
 
@@ -425,9 +405,7 @@ func _security() -> void:
 	for i in 8:
 		var x := 10.5 + i
 		_box("Monitor", x - 0.4, -0.6, 1.0, x + 0.4, -0.45, 1.6, screen)
-	for d in [[23, -3], [27, -3], [23, -8], [27, -8]]:
-		_g(d[0], d[1])
-		_box("Desk", d[0] - 1, d[1] - 0.6, 0, d[0] + 1, d[1] + 0.6, 0.8, desk)
+	# The office desks are built in casino_overhaul.gd.
 	_g(30, -12.5)
 	_box("PowerSwitch", 29.4, -13, 0.8, 29.85, -12, 2.0, _mat("Power", Color(1.0, 0.85, 0.0), 0.3, 2.5, false))
 
@@ -446,10 +424,7 @@ func _lounge() -> void:
 		_cyl("VipTable", t[0], t[1], z, 1.4, 0.9, bar)
 		_cyl("VipFelt", t[0], t[1], z + 0.9, 1.3, 0.03, felt)
 	var sofa := _mat("Sofa", Color(0.45, 0.08, 0.35), 0.9)
-	_g(-4, 20)
-	_box("Sofa", -6, 22.5, z, -2, 23.5, z + 0.8, sofa)
-	_g(10, 36)
-	_box("Sofa", 5, 33.5, z, 9, 34.5, z + 0.8, sofa)
+	# The sofas are built in casino_overhaul.gd.
 	_g(0, 36)
 	var vault := CSGCylinder3D.new()
 	vault.name = "VaultDoor"
@@ -467,14 +442,14 @@ func _lounge() -> void:
 func _signs() -> void:
 	# [x, y, z, wall along x?, text seen from the south/west side, from the north/east side, colour]
 	var signs := [
-		[0, -14, 3.4, true, "LOBBY", "PARKING", Color(0.9, 0.9, 0.9)],
-		[0, 0, 3.4, true, "CASINO", "LOBBY", Color(1.0, 0.3, 0.3)],
-		[-8, -6.5, 3.4, false, "LOBBY", "BUFFET", Color(1.0, 0.7, 0.3)],
-		[8, -6.5, 3.4, false, "SECURITY", "LOBBY", Color(0.4, 1.0, 0.5)],
-		[-12, 9.5, 3.4, false, "CASINO", "SLOTS", Color(1.0, 0.3, 0.8)],
-		[12, 9.5, 3.4, false, "BLACKJACK", "CASINO", Color(0.3, 1.0, 0.6)],
-		[-20.5, 0, 3.4, true, "SLOTS", "BUFFET", Color(1.0, 0.3, 0.8)],
-		[20.5, 0, 3.4, true, "BLACKJACK", "SECURITY", Color(0.3, 1.0, 0.6)],
+		[0, -14, 3.15, true, "LOBBY", "PARKING", Color(0.9, 0.9, 0.9)],
+		[0, 0, 3.15, true, "CASINO", "LOBBY", Color(1.0, 0.3, 0.3)],
+		[-8, -6.5, 3.15, false, "LOBBY", "BUFFET", Color(1.0, 0.7, 0.3)],
+		[8, -6.5, 3.15, false, "SECURITY", "LOBBY", Color(0.4, 1.0, 0.5)],
+		[-12, 9.5, 3.15, false, "CASINO", "SLOTS", Color(1.0, 0.3, 0.8)],
+		[12, 9.5, 3.15, false, "BLACKJACK", "CASINO", Color(0.3, 1.0, 0.6)],
+		[-20.5, 0, 3.15, true, "SLOTS", "BUFFET", Color(1.0, 0.3, 0.8)],
+		[20.5, 0, 3.15, true, "BLACKJACK", "SECURITY", Color(0.3, 1.0, 0.6)],
 		[0, 20.13, LOUNGE_Z + 3.0, true, "HIGH ROLLERS", "", Color(1.0, 0.8, 0.3)],
 	]
 	for s in signs:
