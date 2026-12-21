@@ -78,11 +78,13 @@ const JOINT_RANGE := {
 	"foot_r": {"x": [-0.9, 0.9], "y": [-0.3, 0.3], "z": [-0.3, 0.3]},
 	"arm_l": {"x": [-1.6, 1.9], "y": [-1.0, 1.0], "z": [-1.6, 1.6]},
 	"arm_r": {"x": [-1.6, 1.9], "y": [-1.0, 1.0], "z": [-1.6, 1.6]},
-	"forearm_l": {"x": [-2.4, 0.05], "y": [-1.0, 1.0], "z": [-0.1, 0.1]},
-	"forearm_r": {"x": [-2.4, 0.05], "y": [-1.0, 1.0], "z": [-0.1, 0.1]},
+	"forearm_l": {"x": [-2.4, 0.05], "y": [-1.0, 1.0], "z": [-1.3, 1.3]},
+	"forearm_r": {"x": [-2.4, 0.05], "y": [-1.0, 1.0], "z": [-1.3, 1.3]},
 	"hand_l": {"x": [-0.8, 0.8], "y": [-0.4, 0.4], "z": [-0.4, 0.4]},
 	"hand_r": {"x": [-0.8, 0.8], "y": [-0.4, 0.4], "z": [-0.4, 0.4]},
 }
+## (A forearm's z is its twist along its length, as the arms are held out in
+## front in the model's stance: about 75° each way, so a palm can turn over.)
 ## Muscles: each joint's spring toward the pose, [stiffness N·m/rad, damping N·m·s/rad],
 ## relative to the parent part. Softer arms swing and lag; the trunk and legs hold.
 const MUSCLES := {
@@ -234,6 +236,35 @@ const CRAWL_LEG_TONE := 0.03    ## broken legs drag limp
 const HAND_KP := 600.0
 const HAND_KD := 25.0
 const HAND_FORCE_MAX := 160.0
+## Wrists: how fast a hand turns its palm where it's put (onto a wound, the
+## floor) and how much of its spin that takes over each tick (1 = all of it).
+const PALM_RATE := 12.0
+const PALM_SPIN_MAX := 14.0
+const PALM_BLEND := 0.45
+const FINGER_PULL := 0.3        ## how hard the fingers are turned the way asked (the palm always is)
+const TWIST_RATE := 4.0         ## per s the forearm muscle takes up the twist the palm still needs
+const TWIST_MAX := 1.25         ## rad: a forearm turns about 70° either way
+const CLUTCH_ARM_TONE := 0.55   ## the clutching arm: elbow and shoulder bent to bring the hand to the wound
+const CLUTCH_BACK := 0.05      ## m behind the middle of the chest a wound is out of a hand's reach
+const CLUTCH_OFF := 0.035       ## m out from the wound the palm sits (the hand's own thickness)
+## Fingers (ZombieRig.grip, 0 open .. 1 fist).
+const GRIP_CLAW := Vector2(0.25, 0.55)   ## a walking zombie's hands hang half-clawed, per zombie
+const GRIP_CLUTCH := 0.55       ## squeezing a wound
+const GRIP_RATE := 4.0          ## per s the fingers close or open
+## Catching its balance: steps go where the body is falling to (its capture
+## point: the lean plus how fast it's moving, ahead by sqrt(height / g)),
+## quicker than walking steps, and the arms go out.
+const STUMBLE_DEADZONE := 0.3   ## m/s the hips can be knocked off the walk before it stumbles
+const STUMBLE_WINDOW := 0.3     ## s after a hit a stumble can build (the shove reaches the hips over a few ticks)
+const STUMBLE_FULL := 0.8       ## m/s beyond that for a full stumble
+const STUMBLE_TIME := 0.8       ## s a full stumble takes to wear off
+const STUMBLE_SLACK := 0.85     ## how much the hip drive lets go sideways at a full stumble
+const CAPTURE_GAIN := 1.1
+const CAPTURE_MAX := 0.6        ## m furthest a catch step lands from the hip
+const CATCH_QUICK := 0.55       ## share of the walking stride time a catch stride takes
+const BALANCE_ARM_OUT := 0.7    ## rad the arms go out to the side when it's off balance
+const BALANCE_ARM_UP := 0.5     ## and forward / up
+const BALANCE_ARM_FLAIL := 0.35 ## and how much they wave
 # Gait (see _drive_gait).
 const STRIDE_TIME_BASE := 1.15  ## s per full stride when barely moving
 const STRIDE_TIME_PER_MPS := 0.17 ## quicker stride per m/s
@@ -298,6 +329,13 @@ var arm_motion: ZombieArmMotion      ## what its arms are doing moment to moment
 var _player_ref: WeakRef
 var _crawling := false
 var _hand_plant := {"l": Vector3.ZERO, "r": Vector3.ZERO}
+var _hand_axes := {}            ## side -> {palm, fingers} in the hand part's frame (ZombieRig.hand_axes)
+var _grip := {"l": 0.0, "r": 0.0}
+var _twist := {"l": 0.0, "r": 0.0}       ## forearm twist the muscles hold (pronation), rad
+var _twist_used := {"l": false, "r": false}
+var _jolt_window := 0.0
+var _stumble := 0.0             ## 0..1: knocked off its feet's support and being carried by it
+var _off_balance := 0.0         ## 0..1: how hard it's working to stay up (arms out)
 var _hand_reaching := {"l": false, "r": false}
 var _hand_reach_t := {"l": 0.0, "r": 0.0}
 var _was_swinging := {"l": false, "r": false}
@@ -427,6 +465,8 @@ func _build() -> void:
 		_anchor_joints[nm] = _joint("UprightJoint_" + nm, at, anchor, bodies[nm], -1.0)
 	stand_height = rig.stand_height
 	rig.bind(rest)
+	for side: String in ["l", "r"]:
+		_hand_axes[side] = rig.hand_axes(side)
 	_finish_build()
 
 
@@ -552,7 +592,9 @@ func _physics_process(delta: float) -> void:
 		desired_vel = desired_vel.move_toward(want, MOVE_ACCEL * delta)
 		state = State.WALK if desired_vel.length() > 0.15 else State.STAND
 		_drive_root(delta, tone)
-		_drive_gait(delta, tone, _balance_error())
+		var be := _balance_error()
+		_off_balance = move_toward(_off_balance, clampf((be - CATCH_LINE * 0.7) / 0.8, 0.0, 1.0), delta * (5.0 if be > CATCH_LINE * 0.7 else 1.5))
+		_drive_gait(delta, tone, be)
 	else:
 		desired_vel = Vector3.ZERO
 		state = State.DEAD if dead else State.FALLEN
@@ -566,7 +608,10 @@ func _physics_process(delta: float) -> void:
 	_drive_muscles(tone if (active or _crawling) else tone * 0.5, not (active or _crawling))
 	if active and _getup_t < 0.0:
 		_drive_clutch(tone)
+	else:
+		_off_balance = 0.0
 	_tick_reactions(delta, tone, active)
+	_tick_grip(delta, active)
 
 	if _was_alive and dead:
 		_was_alive = false
@@ -688,8 +733,14 @@ func _drive_muscles(tone: float, limp := false) -> void:
 					var ik := _arm_ik(side, _getup_hand_goal(side))
 					target = Vector3(-ik.x if nm.begins_with("arm") else (-ik.y if nm.begins_with("forearm") else 0.0), 0.0, 0.0)
 					t *= GETUP_ARM_TONE
-				elif not _clutch.is_empty() and _clutch.side == side:
-					t *= 0.15   # this hand is held to a wound
+				elif not _clutch.is_empty() and _clutch.side == side and is_instance_valid(_clutch.part):
+					# This hand is held to a wound: shoulder and elbow bend to bring
+					# it there; the wrist is left to turn the palm onto it.
+					if nm.begins_with("hand"):
+						t = 0.0
+					else:
+						target = _clutch_arm_target(nm, side)
+						t *= CLUTCH_ARM_TONE
 				elif _guard > 0.05 and not _clutch.is_empty():
 					t *= lerpf(1.0, 0.3, _guard)   # this one covers it
 				else:
@@ -701,6 +752,8 @@ func _drive_muscles(tone: float, limp := false) -> void:
 						var ik := _arm_ik(side, _hang_goal(side))
 						var hang := Vector3(-ik.x if nm.begins_with("arm") else -ik.y, 0.0, 0.0)
 						target = target.lerp(hang, smoothstep(0.0, 1.0, _arm_settle))
+				if nm.begins_with("forearm") and not severed.has(nm):
+					target.z += float(_twist[side])
 				t *= 1.0 - (1.0 - HIT_SLACK) * _slack_share("arm_" + side)
 			"leg", "foot":
 				if broken_legs.has(side):
@@ -747,6 +800,17 @@ func _drive_muscles(tone: float, limp := false) -> void:
 		_spring(joints[nm], MUSCLES[nm], t, target)
 
 
+## The body's mass-weighted velocity.
+func _com_velocity() -> Vector3:
+	var v := Vector3.ZERO
+	var m := 0.0
+	for b in bodies.values():
+		if is_instance_valid(b):
+			v += (b as RigidBody3D).linear_velocity * (b as RigidBody3D).mass
+			m += (b as RigidBody3D).mass
+	return v / m if m > 0.0 else Vector3.ZERO
+
+
 ## Distance to the player (INF if there isn't one), for the arms to grab at.
 func _player_distance() -> float:
 	var p: Node3D = _player_ref.get_ref() if _player_ref else null
@@ -777,8 +841,14 @@ func _arm_target(nm: String, side: String, bob: float) -> Vector3:
 			run_x -= float(arm_motion.lift[side]) * 0.35
 			walk_z = s * clampf(s * walk_z + float(arm_motion.out[side]), -0.1, ARM_OUT_MAX)
 		var run_z := s * gait.run_arm_out
-		return Vector3(maxf(lerpf(walk_x, run_x, _run) - reach * ARM_RAISE, -ARM_RAISE_MAX),
-				0.0, lerpf(walk_z, run_z, _run) * (1.0 - reach))
+		var x := maxf(lerpf(walk_x, run_x, _run) - reach * ARM_RAISE, -ARM_RAISE_MAX)
+		var z := lerpf(walk_z, run_z, _run) * (1.0 - reach)
+		if _off_balance > 0.0:
+			# Off balance: the arms fly out to the sides and wave to catch it.
+			var flail := sin(_time * 7.0 + drift) * BALANCE_ARM_FLAIL
+			x = lerpf(x, -BALANCE_ARM_UP + flail, _off_balance)
+			z = lerpf(z, s * (BALANCE_ARM_OUT + flail * 0.5), _off_balance)
+		return Vector3(x, 0.0, z)
 	if nm.begins_with("forearm"):
 		var walk_f := minf(-FOREARM_FLEX * (0.5 + 0.5 * sin(_time * 1.7 + drift)) + float(gait.elbow[side])
 				+ (float(arm_motion.elbow[side]) if arm_motion else 0.0), 0.0)
@@ -941,6 +1011,20 @@ func _drive_root(delta: float, s: float) -> void:
 		return
 	var ppos := pelvis.global_position
 	_root += desired_vel * delta
+	# Shoved harder than a wobble: it stumbles. The hips are carried along
+	# instead of hauled back to the spot (the drive goes slack sideways for a
+	# moment) and the feet have to step to catch the body.
+	var drift := pelvis.linear_velocity - desired_vel
+	drift.y = 0.0
+	# Only a hit starts one (_seed_reactions opens the window), not bumping into
+	# a wall or another zombie, nor its own catch steps.
+	_jolt_window = maxf(0.0, _jolt_window - delta)
+	if _getup_t < 0.0 and _jolt_window > 0.0 and drift.length() > STUMBLE_DEADZONE:
+		_stumble = maxf(_stumble, clampf((drift.length() - STUMBLE_DEADZONE) / STUMBLE_FULL, 0.0, 1.0))
+	_stumble = move_toward(_stumble, 0.0, delta / STUMBLE_TIME)
+	if _stumble > 0.0:
+		_root.x = lerpf(_root.x, ppos.x, _stumble * 0.5)
+		_root.z = lerpf(_root.z, ppos.z, _stumble * 0.5)
 	var lead := Vector2(_root.x - ppos.x, _root.z - ppos.z)
 	if lead.length() > ROOT_LEAD:
 		var c := lead.normalized() * ROOT_LEAD
@@ -957,6 +1041,10 @@ func _drive_root(delta: float, s: float) -> void:
 		share = float(_getup_pose().height)
 	_root.y = (ground as Vector3).y + stand_height * share
 	var f := (_root - ppos) * ROOT_KP - (pelvis.linear_velocity - desired_vel) * ROOT_KD
+	if _stumble > 0.0:
+		var slack := 1.0 - STUMBLE_SLACK * _stumble
+		f.x *= slack
+		f.z *= slack
 	f += Vector3.UP * _mass_total * _g()
 	if _getup_t >= 0.0:
 		f.y *= _getup_support   # only what the planted hands, knees or feet can push
@@ -987,6 +1075,8 @@ func _drive_gait(delta: float, cons: float, be: float) -> void:
 	_run = move_toward(_run, smoothstep(RUN_FROM, RUN_FULL, speed), delta * 2.0)
 	var period := clampf(STRIDE_TIME_BASE - STRIDE_TIME_PER_MPS * speed, MIN_STEP_PERIOD * 2.0, STRIDE_TIME_BASE)
 	period = lerpf(period * gait.cadence, RUN_STRIDE_TIME, _run)
+	if be > CATCH_LINE:
+		period *= CATCH_QUICK   # quick, short stumbling steps
 	_phase = fposmod(_phase + delta / period, 1.0)
 	var dir := desired_vel.normalized() if speed > 0.05 else -pelvis.global_basis.z
 	# Each foot lands ahead of the hip by half the ground the body covers while
@@ -995,11 +1085,17 @@ func _drive_gait(delta: float, cons: float, be: float) -> void:
 	var swing_share := 1.0 - duty
 	var step_len := clampf(speed * period * duty * 0.5, 0.0, lerpf(MAX_STEP, RUN_MAX_STEP, _run))
 	var max_reach := lerpf(MAX_REACH, RUN_MAX_REACH, _run)
+	var catch_off := Vector3.ZERO
 	if be > CATCH_LINE:
-		var fall := _com_offset()
+		# Step to where the body is falling to: its lean, plus its drift beyond the
+		# walk carried on for sqrt(h / g) (the capture point of an inverted pendulum).
+		var drift := _com_velocity() - desired_vel
+		drift.y = 0.0
+		var fall := _com_offset() + drift * sqrt(maxf(stand_height, 0.3) / _g())
 		if fall.length() > 0.001:
-			dir = fall.normalized()
-			step_len = maxf(step_len, CATCH_DIST)
+			catch_off = (fall * CAPTURE_GAIN).limit_length(CAPTURE_MAX)
+			if catch_off.length() < CATCH_DIST:
+				catch_off = fall.normalized() * CATCH_DIST
 
 	for side: String in ["l", "r"]:
 		var leg := "leg_" + side
@@ -1010,7 +1106,11 @@ func _drive_gait(delta: float, cons: float, be: float) -> void:
 		var hx := -HIP_SPREAD if side == "l" else HIP_SPREAD
 		var hip := pelvis.global_position + pelvis.global_basis.x * hx
 		var power := _leg_power(side)
-		var landing := hip + dir * step_len * power
+		var landing := hip + (dir * step_len + catch_off) * power
+		if catch_off != Vector3.ZERO:
+			var off := (landing - hip)
+			off.y = 0.0
+			landing = hip + off.limit_length(maxf(CAPTURE_MAX, step_len))
 		landing.y = ground_y
 		var swinging := local_ph < swing_share and (speed > 0.05 or be > CATCH_LINE)
 		if swinging and _trip_cd <= 0.0 and (Engine.get_physics_frames() + get_instance_id()) % 2 == 0:
@@ -1178,6 +1278,7 @@ func _tick_crawl(delta: float, tone: float) -> void:
 			_hand_reach_t[side] = float(_hand_reach_t[side]) + delta
 			var p := clampf(out / CRAWL_REACH, 0.0, 1.0)
 			_drive_hand(hand, _reach_goal(side, ground_y, dir), tone)
+			_orient_hand(side, Vector3.DOWN, dir, tone * 0.6)
 			if (float(_hand_reach_t[side]) > 0.35 and p > 0.75 and hand.global_position.y - ground_y < 0.12) \
 					or float(_hand_reach_t[side]) > 1.1:   # lifted, out ahead and back down: grip
 				_hand_reaching[side] = false   # touched down: grip here
@@ -1187,6 +1288,7 @@ func _tick_crawl(delta: float, tone: float) -> void:
 			if Vector2(hand.global_position.x - plant.x, hand.global_position.z - plant.z).length() > 0.15:
 				_hand_plant[side] = Vector3(hand.global_position.x, ground_y + 0.03, hand.global_position.z)   # slipped: grip again here
 			_drive_hand(hand, _hand_plant[side], tone)
+			_orient_hand(side, Vector3.DOWN, dir, tone * 0.6)
 			# Its turn to reach once the body has been hauled up to it, the other
 			# hand is holding, and it's the one further back.
 			var others_turn: bool = other in usable and (_hand_reaching[other] or float(outs[other]) < out)
@@ -1424,11 +1526,138 @@ func _drive_clutch(tone: float) -> void:
 	var side: String = _clutch.side
 	if severed.has("hand_" + side) or broken_arms.has(side):
 		return
+	var n := _clutch_normal()
+	_drive_hand(bodies["hand_" + side], _clutch_point(), tone)
+	# Palm flat on the wound, fingers across the body and a little down.
+	var across := Basis(Vector3.UP, heading).x * (1.0 if side == "l" else -1.0) + Vector3.DOWN * 0.35
+	_orient_hand(side, -n, across, tone)
+
+
+## Shoulder and elbow for a hand on the wound. _arm_ik works in the arm's
+## forward/down plane; a wound across the body is further than that plane
+## shows, so the elbow bends for the real distance and the upper arm swings in
+## across the chest for the rest.
+func _clutch_arm_target(nm: String, side: String) -> Vector3:
+	var goal := _clutch_point()
+	var torso: Node3D = bodies["torso"]
+	var v := torso.global_basis.inverse() * (goal - _shoulder_pos(side))
+	var l1: float = _arm_len[0]
+	var l2: float = _arm_len[1]
+	var d := clampf(v.length(), absf(l1 - l2) + 0.05, l1 + l2 - 0.01)
+	var rest: Vector2 = _arm_rest.get(side, Vector2.ZERO)
+	var elbow := PI - acos(clampf((l1 * l1 + l2 * l2 - d * d) / (2.0 * l1 * l2), -1.0, 1.0))
+	if nm.begins_with("forearm"):
+		return Vector3(-(elbow - rest.y), 0.0, 0.0)
+	var a := acos(clampf((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d), -1.0, 1.0))
+	var line := atan2(-v.z, -v.y)   # forward of straight down
+	var s := 1.0 if side == "l" else -1.0
+	var inward := -v.x * s          # how far toward the middle of the body the wound is
+	var across := atan2(maxf(inward, 0.0), maxf(Vector2(v.y, v.z).length(), 0.05))
+	return Vector3(-(clampf(line - a * 0.5, -0.5, 2.4) - rest.x), 0.0, -s * clampf(across, 0.0, 1.0))
+
+
+## Where the clutching palm goes: on the wound, just off the skin.
+func _clutch_point() -> Vector3:
 	var part: Node3D = _clutch.part
+	return part.to_global(_clutch.local) + _clutch_normal() * CLUTCH_OFF
+
+
+## Outward from the body at the held wound.
+func _clutch_normal() -> Vector3:
+	var part: RigidBody3D = _clutch.part
 	var at := part.to_global(_clutch.local)
-	var out := (at - part.global_position)
-	out = out.normalized() if out.length() > 0.001 else Vector3.ZERO
-	_drive_hand(bodies["hand_" + side], at + out * 0.06, tone)
+	var n := surface_normal(part, at, -(at - part.global_position))
+	return n if n.length() > 0.5 else -Basis(Vector3.UP, heading).z
+
+
+## Turns a hand at the wrist: its palm toward `palm`, its fingers as near
+## `fingers` as that allows. The hand's spin is steered (not pushed with a
+## torque, which a body this light can't take stably), relative to the forearm
+## so the arm's own swing carries through, and the wrist joint's limits still
+## hold it to what a wrist can do.
+func _orient_hand(side: String, palm: Vector3, fingers: Vector3, amount: float) -> void:
+	if amount <= 0.0 or not _hand_axes.has(side) or severed.has("hand_" + side):
+		return
+	var hand: RigidBody3D = bodies["hand_" + side]
+	var forearm: RigidBody3D = bodies["forearm_" + side]
+	var ax: Dictionary = _hand_axes[side]
+	var hb := hand.global_basis.orthonormalized()
+	var cur_fingers := hb * (ax.fingers as Vector3)
+	var cur = _frame(hb * (ax.palm as Vector3), cur_fingers)
+	# The fingers only lean the way asked: the palm going on is what matters, and
+	# turning it the least way there keeps it in what the wrist and forearm can do.
+	var goal = _frame(palm, cur_fingers.normalized().lerp(fingers.normalized(), FINGER_PULL))
+	if cur == null or goal == null:
+		return
+	var q := ((goal as Basis) * (cur as Basis).inverse()).get_rotation_quaternion()
+	if q.w < 0.0:
+		q = -q
+	var angle := q.get_angle()
+	var spin := Vector3.ZERO
+	if angle > 0.001:
+		spin = (q.get_axis().normalized() * angle * PALM_RATE).limit_length(PALM_SPIN_MAX)
+	var want := forearm.angular_velocity + spin
+	var blend := clampf(PALM_BLEND * amount, 0.0, 1.0)
+	hand.angular_velocity = hand.angular_velocity.lerp(want, blend)
+	# A palm turns over mostly in the forearm, which twists along its length: the
+	# forearm's muscle takes up that share of the turn.
+	var along := hand.global_position - forearm.global_position
+	if along.length() < 0.01 or angle <= 0.001:
+		return
+	along = along.normalized()
+	var twist_err := (q.get_axis().normalized() * angle).dot(along)
+	# The elbow joint's twist axis is fixed in the upper arm (its z, which runs
+	# back along the forearm in the model's stance): how it lines up with the
+	# forearm now says which way, and how much, a change of target turns it.
+	var lined := -(bodies["arm_" + side] as Node3D).global_basis.z.normalized().dot(along)
+	_twist[side] = clampf(float(_twist[side]) + twist_err * lined * TWIST_RATE * amount * get_physics_process_delta_time(), -TWIST_MAX, TWIST_MAX)
+	_twist_used[side] = true
+
+
+## A basis with +Z along `palm` and +Y as near `fingers` as is square to it (null if they line up).
+func _frame(palm: Vector3, fingers: Vector3):
+	var z := palm.normalized()
+	var y := fingers - z * fingers.dot(z)
+	if y.length() < 0.05:
+		y = Vector3.UP - z * z.y
+		if y.length() < 0.05:
+			return null
+	y = y.normalized()
+	return Basis(y.cross(z), y, z)
+
+
+## The fingers: half-clawed while it shambles (each zombie its own way), spread
+## to grab when it lunges and to catch the floor, squeezing a wound, digging
+## in when it drags itself, and going slack as it dies.
+func _tick_grip(delta: float, active: bool) -> void:
+	if rig == null:
+		return
+	for side: String in ["l", "r"]:
+		if severed.has("hand_" + side):
+			continue
+		var claw := lerpf(GRIP_CLAW.x, GRIP_CLAW.y, fposmod(_seed * (3.1 if side == "l" else 5.7), 1.0))
+		var goal := claw
+		var rate := GRIP_RATE
+		if dead:
+			goal = 0.3
+			rate = 0.6
+		elif _crawling:
+			goal = 0.05 if _hand_reaching[side] else 0.5   # spread to reach, clawed into the floor to haul
+		elif not active:
+			goal = 0.05   # going over: hands open for the floor
+			rate = 9.0
+		elif not _clutch.is_empty() and _clutch.side == side:
+			goal = GRIP_CLUTCH + sin(_time * 15.0 + _seed) * 0.06   # squeezing, shaking
+		elif _guard > 0.05 and not _clutch.is_empty():
+			goal = 0.3
+		else:
+			goal = lerpf(claw, 0.05, reach)   # fingers spread as the arms come up to grab
+			goal += sin(_time * 2.3 + _seed * 4.0 + (0.0 if side == "l" else 2.0)) * 0.08   # twitching
+		_grip[side] = move_toward(float(_grip[side]), clampf(goal, 0.0, 1.0), rate * delta)
+		rig.grip[side] = _grip[side]
+		if not _twist_used[side]:
+			_twist[side] = move_toward(float(_twist[side]), 0.0, delta * 1.5)   # the forearm untwists
+		_twist_used[side] = false
 
 
 ## The body surface normal at `point` on `part` (capsule, sphere or box).
@@ -1528,6 +1757,7 @@ func part_for(hit_region: int, point: Vector3) -> RigidBody3D:
 
 func push(part: RigidBody3D, impulse: Vector3, point: Vector3) -> void:
 	part.apply_impulse(impulse, point - part.global_position)
+	_jolt_window = STUMBLE_WINDOW   # shoved: it may stumble
 
 
 ## Caught in a blast: every part is thrown the same way at once, so the whole
@@ -1628,6 +1858,7 @@ func _jolt(part: RigidBody3D, point: Vector3, dir: Vector3, energy: float, chain
 ## recoil push along the shot that fades over a few frames (Reel).
 func _seed_reactions(nm: String, hit: Hit, energy: float) -> void:
 	_pain = minf(maxf(_pain, 0.0) + _kind_pain(_wound_kind(hit.kind)) * clampf(energy, 0.3, 2.0) * PAIN_PER_HIT, 1.5)
+	_jolt_window = STUMBLE_WINDOW   # knocked back hard enough, it stumbles (_drive_root)
 	_head_hit = nm == "head" or nm == "neck"
 	if _head_hit:
 		_daze = minf(DAZE_MAX, _daze + DAZE_PER_ENERGY * energy)
@@ -1696,6 +1927,7 @@ func _drive_brace_hands() -> void:
 		var shoulder: Vector3 = (bodies["arm_" + side] as Node3D).global_position
 		var goal := Vector3(shoulder.x, gy + 0.03, shoulder.z) + along * BRACE_REACH
 		_drive_hand(hand, goal, 0.8)
+		_orient_hand(side, Vector3.DOWN, along, 0.8)
 		if hand.global_position.y < gy + 0.1:
 			hand.apply_central_force(Vector3.UP * BRACE_FORCE_MAX * 0.5)
 
@@ -1731,6 +1963,8 @@ func _start_clutch(part: RigidBody3D, point: Vector3, chain: String) -> void:
 		side = "r" if side == "l" else "l"
 		if severed.has("hand_" + side) or broken_arms.has(side) or chain == "arm_" + side:
 			return
+	if chain == "trunk" and (Basis(Vector3.UP, heading).inverse() * (point - (bodies["torso"] as Node3D).global_position)).z > CLUTCH_BACK:
+		return   # in the back: out of reach
 	_clutch = {"side": side, "part": part, "local": part.to_local(point), "t": CLUTCH_TIME}
 
 
