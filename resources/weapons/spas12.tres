@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/weapon_def.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/weapons/spas12_view.tscn" id="2_view"]
+
+[resource]
+script = ExtResource("1_script")
+display_name = "SPAS-12"
+type = 1
+hit_kind = 0
+damage = 34.0
+impulse = 0.35
+fire_rate = 1.25
+max_range = 22.0
+pellets = 8
+spread_degrees = 3.0
+ads_fov = 65.0
+ads_time = 0.25
+ads_spread_multiplier = 0.8
+magazine_size = 8
+reserve_ammo = 32
+reload_time = 0.5
+noise_radius = 45.0
+price = 1500
+automatic = false
+viewmodel = ExtResource("2_view")
+falloff_start = 6.0
+falloff_end = 22.0
+falloff_min_fraction = 0.35
+reload_per_round = true
+round_damage_growth = 0.45

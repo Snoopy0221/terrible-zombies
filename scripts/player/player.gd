@@ -26,6 +26,7 @@ signal hurt(hit: Hit)
 	preload("res://resources/weapons/mpl.tres"),
 	preload("res://resources/weapons/ak74u.tres"),
 	preload("res://resources/weapons/susie.tres"),
+	preload("res://resources/weapons/spas12.tres"),
 ]
 @export var melee_weapon: WeaponDef = preload("res://resources/weapons/knife.tres")
 
