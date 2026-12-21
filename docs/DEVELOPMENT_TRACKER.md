@@ -697,3 +697,10 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - Chandeliers, pendants, slots neon, nine new lights (some flicker); decay: a fallen chandelier by the ramp, blood, cracked marble, broken glass, a barricade, missing ceiling tiles.
 - Partner props and materials untouched; spawns, windows and box spots unchanged.
 - Checks: weapons check passes. Crawl snag check fails about 3 runs in 8 by up to 13 mm over its 0.12 m limit, on different crawlers each run; the old map passed 3 of 3 (worst 0.115 m).
+
+## 2026-12-21: Game 15% slower; first-person sprint
+- `Config.game_pace` (0.85): player walk and sprint speed and zombie chase speed at every tier are multiplied by it (walk 5.0 -> 4.25, sprint 8.0 -> 6.8, shambler walk tier 1.61 -> 1.36 m/s). The zombie walk-to-run blend thresholds scale with it, so slowed joggers still jog. Gravity, jumping, acceleration, aiming and weapon timings are unchanged, so controls stay responsive. Set it to 1.0 for the old pace.
+- Sprinting only counts moving forward (or forward-diagonal) and not while aiming.
+- `player.gd _update_motion()`: camera bob driven by distance walked (dip at each footfall, side sway, a little roll; bigger and longer strides when sprinting, steadier when aimed), a dip on landing, view widens 4 degrees at full sprint, and the gun lags mouse turns.
+- Sprint pose: long guns drop and angle across the body with both hands on (`GunView.SPRINT_OFFSET/ROTATION`); the pistol is held up near the chest (`PISTOL_SPRINT_*`). Blends in over 0.3 s and out over 0.18 s; it comes out when you fire (back after 0.4 s), reload, switch or knife.
+- Checks: crawl snag, ragdoll, round curves and hands checks pass. Weapons check: at 0.85 pace the MPL/AK headshot tests sometimes land on the chest (3 of 4 runs had one fail, 0 of 3 at pace 1.0). Shot spread on a small head target at 5 m; slower zombies are a little farther away when the shots land.

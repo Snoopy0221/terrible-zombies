@@ -89,7 +89,7 @@ func _ready() -> void:
 		look = _pick_look()
 	add_to_group("zombies")
 	_ensure_blood()
-	move_speed = def.move_speed * speed_multiplier
+	move_speed = def.move_speed * speed_multiplier * Config.game_pace
 	for region in Hit.Region.values():
 		_region_hp[region] = def.base_health * health_multiplier \
 				* float(Config.region_hp_fraction[region])

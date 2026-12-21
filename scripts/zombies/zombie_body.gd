@@ -1093,7 +1093,8 @@ func _drive_gait(delta: float, cons: float, be: float) -> void:
 	# A full stride (both steps) takes about a second at a shamble, quicker when
 	# running. Each foot lands ahead of the hip by a quarter of the distance the
 	# body covers in a stride, then stays put while the body passes over it.
-	_run = move_toward(_run, smoothstep(RUN_FROM, RUN_FULL, speed), delta * 2.0)
+	# The thresholds follow Config.game_pace, so a slowed jogger still jogs.
+	_run = move_toward(_run, smoothstep(RUN_FROM * Config.game_pace, RUN_FULL * Config.game_pace, speed), delta * 2.0)
 	var period := clampf(STRIDE_TIME_BASE - STRIDE_TIME_PER_MPS * speed, MIN_STEP_PERIOD * 2.0, STRIDE_TIME_BASE)
 	period = lerpf(period * gait.cadence, RUN_STRIDE_TIME, _run)
 	if be > CATCH_LINE:
