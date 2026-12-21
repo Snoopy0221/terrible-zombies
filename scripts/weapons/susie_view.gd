@@ -69,13 +69,11 @@ var _flash_light: OmniLight3D
 var _flash_mesh: MeshInstance3D
 var _smoke: CPUParticles3D
 var _sparks: CPUParticles3D
-var _hand_on_pump: Node3D   ## the model's own left hand (HandL), hidden while the reload hand loads shells
 
 
 func _ready() -> void:
 	_root = find_child(MODEL_ROOT, true, false) as Node3D
 	_pump = find_child("Pump", true, false) as Node3D
-	_hand_on_pump = find_child("HandL", true, false) as Node3D
 	if _pump:
 		_pump_rest = _pump.position
 	var glow := find_child("Glow", true, false) as MeshInstance3D
@@ -294,8 +292,6 @@ func _animate(delta: float) -> void:
 ## Left hand: brings a shell up under the loading port and pushes it in.
 func _update_hand() -> void:
 	var cam := get_parent() as Node3D
-	if _hand_on_pump:   # one left hand at a time: it lets go of the pump to load shells
-		_hand_on_pump.visible = not _reloading
 	if not _reloading or cam == null or _root == null or _tilt < 0.6:
 		_hand.visible = false
 		_shell.visible = false

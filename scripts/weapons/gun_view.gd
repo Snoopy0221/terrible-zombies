@@ -18,6 +18,18 @@ extends Node3D
 ## These guns have no usable iron sights, so the crosshair stays while aiming.
 @export var keep_crosshair_when_aiming := true
 
+## First-person hands (FPHands), in the model's own space: where the middle of
+## the pistol grip is for the right hand and the middle of the forend for the
+## left (rotation tilts the hand with the grip, scale fits it to the grip's size).
+## The defaults are the SPAS-12's.
+@export var hands := true
+@export var right_hand := Transform3D(Basis(), Vector3(0.0, -0.0422, 0.1074))
+@export var right_pose := "HandR"
+@export var left_hand := Transform3D(Basis(), Vector3(0.0, 0.0194, -0.2224))
+@export var left_pose := "HandL"
+## The model part the left hand rides on (a pump moves it), or "" for the gun itself.
+@export var left_hand_on := ""
+
 ## Where a gun goes while the knife slashes: down, a little right and back,
 ## tipped nose-down and rolled outwards, so it leaves (and returns) along an arc.
 const HOLSTER_OFFSET := Vector3(0.08, -0.55, 0.12)
@@ -35,6 +47,45 @@ var spread_now := 0.0
 ## Set by subclasses in _animate(): extra offset on top of the hip/aim pose.
 var pose_offset := Vector3.ZERO
 var pose_rotation := Vector3.ZERO
+
+var _hand_r: MeshInstance3D
+var _hand_l: MeshInstance3D
+var _reload_hand: Node3D   ## a subclass's ViewHand "LeftHand": while it shows, the left hand is it
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_READY and hands:
+		_add_hands()
+
+
+## Puts both hands on the gun: the right on the grip under the model's root and
+## the left on the forend, under the part named by left_hand_on so it moves with it.
+func _add_hands() -> void:
+	var model := get_node_or_null("Model") as Node3D
+	if model == null:
+		return
+	var root := model.get_child(0) as Node3D if model.get_child_count() > 0 else model
+	_hand_r = FPHands.make(right_pose)
+	root.add_child(_hand_r)
+	_hand_r.transform = _model_to(root, model).affine_inverse() * right_hand
+	_hand_l = FPHands.make(left_pose)
+	var on := root.find_child(left_hand_on, true, false) as Node3D if left_hand_on != "" else null
+	if on == null:
+		on = root
+	on.add_child(_hand_l)
+	_hand_l.transform = _model_to(on, model).affine_inverse() * left_hand
+	_hand_l.name = "HandL"
+	_hand_r.name = "HandR"
+
+
+## The transform from `node`'s space to the model's (its rest pose).
+func _model_to(node: Node, model: Node) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	while node != model and node != null:
+		if node is Node3D:
+			t = (node as Node3D).transform * t
+		node = node.get_parent()
+	return t
 
 
 ## Called when this gun becomes the current weapon / stops being it.
@@ -87,6 +138,10 @@ func _animate(_delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_animate(delta)
+	if _hand_l and _reload_hand == null:
+		_reload_hand = get_node_or_null("LeftHand") as Node3D
+	if _hand_l and _reload_hand:   # one left hand at a time: it lets go to reload
+		_hand_l.visible = not _reload_hand.visible
 	var a := smoothstep(0.0, 1.0, aim)
 	position = hip_position.lerp(ads_position, a) + Vector3(0.0, -dip, 0.0) + pose_offset \
 			+ HOLSTER_OFFSET * holster

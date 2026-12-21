@@ -5,6 +5,9 @@
 
 [node name="AcidSpitterView" type="Node3D"]
 script = ExtResource("1_script")
+right_hand = Transform3D(1.3, 0, 0, 0, 1.3, 0, 0, 0, 1.3, 0, -0.1, 0.075)
+left_hand = Transform3D(1.1, 0, 0, 0, 1.1, 0, 0, 0, 1.1, 0, -0.046, -0.216)
+left_hand_on = "Pump"
 hip_position = Vector3(0.24, -0.25, -0.44)
 ads_position = Vector3(0, -0.27, -0.42)
 

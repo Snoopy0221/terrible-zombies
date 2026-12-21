@@ -37,8 +37,9 @@ def finger_ring(z, r, reach=1.0):
             Vector((-(15 + 0.55 * r) * reach, yf - 8 * reach, z - 3))]
 
 
-def hand_skeleton():
-    """(points, radii, edges, nails): nails are (tip index, outward normal) for each finger."""
+def hand_skeleton(trigger=True):
+    """(points, radii, edges, nails): nails are (tip index, outward normal) for each finger.
+    trigger=False: the index finger wraps the grip too (a closed fist: knife handle, magazine)."""
     pts, rad, edges, nails = [], [], [], []
 
     def add(p, r):
@@ -50,8 +51,11 @@ def hand_skeleton():
     edges += [(wrist, forearm[0]), (forearm[0], forearm[1]), (forearm[1], forearm[2])]
 
     # index on the trigger, middle, ring, little finger round the grip
-    index = [Vector(v) for v in ((27, -166, -38), (21, -121, -44), (10, -88, -46), (3, -81, -61))]   # tip curls down onto the trigger
-    chains = [(index, (10.0, 9.0, 8.0, 7.2), Vector((0.1, 1, -0.25)))]
+    if trigger:
+        index = [Vector(v) for v in ((27, -166, -38), (21, -121, -44), (10, -88, -46), (3, -81, -61))]   # tip curls down onto the trigger
+        chains = [(index, (10.0, 9.0, 8.0, 7.2), Vector((0.1, 1, -0.25)))]
+    else:
+        chains = [(finger_ring(-33, 9.4, 0.95), (10.4, 9.4, 8.6, 8.0), None)]
     for z, r, reach in ((-55, 9.6, 1.0), (-78, 9.2, 0.95), (-99, 8.0, 0.8)):
         ring = finger_ring(z, r, reach)
         chains.append((ring, (r + 1.0, r, r - 0.8, r - 1.4), None))
@@ -290,3 +294,23 @@ def game_materials(prefix=""):
         m.diffuse_color = (*col, 1)
         out.append(m)
     return tuple(out)
+
+
+def mirrored(skeleton):
+    """The same pose for the other hand: x flipped (edges and radii unchanged)."""
+    def build():
+        pts, rad, edges, nails = skeleton()
+        flip = lambda v: Vector((-v.x, v.y, v.z))
+        return ([flip(p) for p in pts], rad, edges,
+                [(i, flip(o), flip(d), r) for i, o, d, r in nails])
+    return build
+
+
+def fist_skeleton():
+    return hand_skeleton(trigger=False)
+
+
+# Where each pose's origin goes (mm, the SPAS-12 frame): the middle of the pistol grip for the right hand and the
+# fists, the middle of the pump forend for the left hand. The game places these origins on each gun's grip/forend.
+GRIP_CENTRE = (0.0, -158.0, -62.0)
+FORE_CENTRE = (0.0, 327.0, (FORE_BOTTOM + FORE_TOP) / 2)

@@ -5,6 +5,7 @@
 
 [node name="SPAS12View" type="Node3D"]
 script = ExtResource("1_script")
+left_hand_on = "Pump"
 hip_position = Vector3(0.2, -0.2, -0.42)
 ads_position = Vector3(0, -0.0707, -0.2)
 keep_crosshair_when_aiming = false

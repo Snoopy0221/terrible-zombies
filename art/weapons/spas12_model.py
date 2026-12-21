@@ -348,9 +348,9 @@ def assemble(B, location):
     return {"root": root, "muzzle": muzzle}
 
 
-def build_gun(palette=CLASSIC, prefix="", location=(0, 0, 0), hands=True):
-    """For the game export: the gun joined into parts under one root, with both hands: HandR on the grip and
-    HandL on the forend, parented to the Pump so it rides back and forth with it."""
+def build_gun(palette=CLASSIC, prefix="", location=(0, 0, 0), hands=False):
+    """For the game export: the gun joined into parts under one root. hands=True adds both hands (HandR on the
+    grip, HandL on the Pump) for renders; the game puts its own (fp_hands.glb, coloured per character)."""
     B, _parts, loc = _build_raw(palette, prefix, location)
     gun = assemble(B, loc)
     if hands:

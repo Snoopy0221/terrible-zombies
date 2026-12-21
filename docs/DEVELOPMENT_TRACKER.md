@@ -648,3 +648,19 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
   - Navmesh: 1080 → 1631 polygons. A path check from every window and the spawn to 11 points across the rooms found all 55 routes open.
   - Frame rate: the same as before (about 245–255 fps at 1600×900 on both maps). The view's draw calls went up by about 100–250.
   - Map, menu and ragdoll checks pass.
+
+## 2026-12-20: Realistic first-person hands on every gun, coloured per character
+- `art/weapons/export_hands_glb.py` (new) builds `assets/models/weapons/fp_hands.glb`
+  from `spas12_hands.py`: HandR (pistol grip, finger on the trigger), HandL
+  (cupping a forend), FistR and FistL (closed round a handle or magazine). Each
+  pose's origin is the middle of what it holds; surfaces are skin, nail, sleeve.
+- `scripts/weapons/fp_hands.gd` (new): shared hand materials coloured for the
+  character being played (skin averaged from each character's own texture,
+  their outfit's sleeve, bare arms for the flapper). Net sets the look.
+- `GunView`: every gun gets both hands (`right_hand`, `left_hand`,
+  `left_hand_on` per view scene; the left rides the pump on the SPAS-12, Susie
+  and Acid Spitter) and the left lets go while the reload hand shows.
+- `ViewHand` (all reload hands) is now the realistic FistL instead of a box glove.
+- Pistol: right hand on the grip. Knife: closed fist instead of the box glove.
+- SPAS-12 model no longer bakes its own hands in (`build_gun(hands=False)`).
+- `scripts/dev/hands_check.gd` (new): screenshots of every gun's hands for any look.

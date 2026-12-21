@@ -5,6 +5,9 @@
 
 [node name="SusieView" type="Node3D"]
 script = ExtResource("1_script")
+right_hand = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.026, 0.082)
+left_hand = Transform3D(0.92, 0, 0, 0, 0.92, 0, 0, 0, 0.92, 0, -0.016, -0.221)
+left_hand_on = "Pump"
 hip_position = Vector3(0.2, -0.21, -0.4)
 ads_position = Vector3(0, -0.147, -0.21)
 keep_crosshair_when_aiming = false
