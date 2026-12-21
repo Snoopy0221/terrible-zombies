@@ -7,6 +7,9 @@ extends CharacterBody3D
 ## Each gun keeps its own magazine and spare ammo.
 ## Esc frees the mouse; click the game window to capture it again.
 
+## Something hurt this player (the hit-direction markers listen; co-op hits too).
+signal hurt(hit: Hit)
+
 @export var walk_speed := 5.0
 @export var sprint_speed := 8.0
 @export var jump_velocity := 4.5
@@ -404,6 +407,8 @@ func _process(delta: float) -> void:
 
 func take_hit(hit: Hit) -> void:
 	health.damage(hit.damage)
+	if hit.damage > 0.0:
+		hurt.emit(hit)
 	var push := Vector3(hit.direction.x, 0.0, hit.direction.z)
 	velocity += push * minf(hit.impulse, 10.0)
 

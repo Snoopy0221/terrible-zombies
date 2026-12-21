@@ -507,6 +507,30 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
   `_request_world`. Spots are indexed by name so every machine agrees.
 - Not synced yet: other players don't see someone else's spin or the gun it lands.
 
+## 2026-12-20: Hit-direction markers
+- `scenes/ui/hit_indicator.tscn` / `scripts/ui/hit_indicator.gd`: when something
+  hurts you from outside your view, a red arc and arrow around the crosshair
+  point at it and follow it as you turn; fades after ~1.8 s. One per attacker.
+  Hits from something on screen show nothing.
+- `player.gd`: new `hurt(hit)` signal, emitted from `take_hit` (co-op guest hits
+  too; with no attacker the marker points back along the hit's direction).
+- Added to the casino by the builder with the other HUD scenes.
+
+## 2026-12-20: AK-74u and MPL scale with the rounds
+- New `WeaponDef.round_damage_growth`: regular guns' damage = damage x (zombie
+  health multiplier ^ growth); used by `Combat.weapon_damage`.
+- AK-74u growth 0.31, MPL 0.32: round 30 takes 13 body shots (AK) and 15 (MPL);
+  round 1 is unchanged (2).
+- Head multiplier 4x -> 0.7x on both: the head has 35% of the HP, so headshots
+  take half the body shots at every round (round 30: 7 AK, 8 MPL).
+- `weapons_check.gd` headshot checks expect 0.7x.
+
+## 2026-12-20: Meat Slinger one-shots, never makes crawlers
+- `meatball.gd`: every zombie the blast reaches is hit in the torso for at least
+  its remaining torso HP, so it dies at any round, wherever it stood in the
+  radius. Before, the nearest part to a floor-level burst was usually a leg, so
+  the blast broke legs and made crawlers (0 of 6 killed in a test at rounds 1-30).
+- `zombie.gd`: `health_left(region)` for that.
 ## 2026-12-20: Zombie hands, wrists, elbows and stumbles
 
 - **Fingers are rigged.** `ZombieRig.grip` curls each hand's finger bones (knuckles about 80°, middle joints 95°, tips 60°, the thumb less). The curl axis comes from each finger's own rest bend, so it works on every model.
@@ -536,3 +560,16 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
   - `crawl_snag_check` passes.
   - The chase test is 10/10 in both rooms, and 10/10 for runners.
   - The windowed frame with 24 zombies is about 8.8 ms.
+
+## 2026-12-20: Less, and less regular, walking sway
+
+- The walk styles' side-to-side roll, shoulder twist and forward pitch over each step read as a metronome, the same on every zombie. `_place_anchors` now changes them in three ways:
+  - It scales them down (`SWAY_ROLL` 0.5, `SWAY_TWIST` 0.6, `SWAY_LURCH` 0.7).
+  - How big each step's sway is (±45%) and when it peaks (up to 0.7 rad off the step) wander on the zombie's own smooth noise (`_noise`, seeded per zombie).
+  - A slow, wandering list (`SWAY_WEAVE`) goes on top.
+- Each zombie also starts on a random step, so a group spawned together doesn't sway in unison.
+- `ZombieGaitStyle` itself is unchanged: each model still walks its own way, only less pronounced.
+- **Measured** with 8 walking zombies:
+  - Torso roll fell from 4.2° to 2.2° RMS on average (bloated from 8° to 4.5°).
+  - Each zombie's own rhythm regularity fell from 0.93 to 0.80.
+- **Checks:** `zombie_ragdoll_check` and `crawl_snag_check` pass, and the chase test is 10/10 in both rooms.
