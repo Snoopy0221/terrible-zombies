@@ -281,8 +281,14 @@ const MAX_REACH := 0.5         ## a planted foot further than this from its hip 
 # quicker, longer stride where each foot is down for less than half of it (both
 # feet are off the ground for a moment), high knees and heels, more lean and
 # bounce, and the arms pump with the legs, elbows bent.
-const RUN_FROM := 2.0
-const RUN_FULL := 3.2
+## m/s, after the game pace: walkers (4.25) stride out in a fast walk that is
+## starting to break into a run, joggers (5.2) mostly run, runners (6.2) run.
+const RUN_FROM := 3.4
+const RUN_FULL := 5.6
+## At sprint speeds the stride quickens instead of only lengthening: a running
+## stride takes RUN_STRIDE_TIME at RUN_CADENCE_SPEED m/s and less above it.
+const RUN_CADENCE_SPEED := 4.5
+const RUN_MIN_STRIDE_TIME := 0.5
 const RUN_STRIDE_TIME := 0.68   ## s per full stride when running
 const RUN_DUTY := 0.36          ## share of a stride each foot is planted when running (walk: 0.5)
 const RUN_MAX_STEP := 0.62
@@ -1095,10 +1101,10 @@ func _drive_gait(delta: float, cons: float, be: float) -> void:
 	# A full stride (both steps) takes about a second at a shamble, quicker when
 	# running. Each foot lands ahead of the hip by a quarter of the distance the
 	# body covers in a stride, then stays put while the body passes over it.
-	# The thresholds follow Config.game_pace, so a slowed jogger still jogs.
-	_run = move_toward(_run, smoothstep(RUN_FROM * Config.game_pace, RUN_FULL * Config.game_pace, speed), delta * 2.0)
+	_run = move_toward(_run, smoothstep(RUN_FROM, RUN_FULL, speed), delta * 2.0)
 	var period := clampf(STRIDE_TIME_BASE - STRIDE_TIME_PER_MPS * speed, MIN_STEP_PERIOD * 2.0, STRIDE_TIME_BASE)
-	period = lerpf(period * gait.cadence, RUN_STRIDE_TIME, _run)
+	var run_period := clampf(RUN_STRIDE_TIME * RUN_CADENCE_SPEED / maxf(speed, 0.1), RUN_MIN_STRIDE_TIME, RUN_STRIDE_TIME)
+	period = lerpf(period * gait.cadence, run_period, _run)
 	if be > CATCH_LINE:
 		period *= CATCH_QUICK   # quick, short stumbling steps
 	_phase = fposmod(_phase + delta / period, 1.0)

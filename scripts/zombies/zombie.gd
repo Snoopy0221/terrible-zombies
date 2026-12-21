@@ -104,7 +104,9 @@ func _ready() -> void:
 	body.owner_zombie = self
 	body.strength = Config.zombie_strength
 	body.walk_speed = move_speed
-	body.crawl_speed = move_speed * CRAWL_SPEED_FACTOR
+	# Crawling is hand over hand whatever the zombie's run: kept to the old
+	# crawl speeds (0.45-1.1 m/s) now that walkers move at the player's walk.
+	body.crawl_speed = clampf(move_speed * CRAWL_SPEED_FACTOR * 0.4, 0.45, 1.1)
 	add_child(body)
 	body.fell.connect(_on_body_fell)
 	body.got_up.connect(_on_body_got_up)
