@@ -12,8 +12,9 @@ extends Node
 ##  - sends its shots, projectiles and knife swings to the host, which fires
 ##    them from that player's puppet (so hits and points are decided there);
 ##  - sees the host's zombies as ZombiePuppets: skins posed from snapshots of
-##    every zombie's 16 body parts, 20 a second, drawn 100 ms behind so they
-##    can be smoothed;
+##    every zombie's 16 body parts, packed to ~200 bytes each: 20 a second
+##    for zombies near another player, 5-10 for far ones, about one for
+##    ones lying still; drawn a little behind so they can be smoothed;
 ##  - gets its own damage and points back from the host.
 ## Everyone sees every other player as a PlayerPuppet. The mystery box, ammo
 ## and health regen stay per player.
@@ -21,9 +22,16 @@ extends Node
 const PORT := 24680
 const MAX_PLAYERS := 4
 const POSE_RATE := 30.0             ## player pose messages a second
-const SNAP_RATE := 20.0             ## zombie snapshots a second
-const ZOMBIES_PER_PACKET := 3       ## keeps each snapshot packet under one MTU (~1.4 KB)
-const MISSING := 1.0e9              ## x of a part that no longer exists
+const SNAP_RATE := 20.0             ## zombie snapshot ticks a second (the most a zombie is sent)
+const PACKET_BYTES := 1100          ## a snapshot packet stays under one MTU, even through a VPN
+## How often a zombie is sent, by its distance to the nearest other player:
+## [up to metres, seconds between snapshots]. Past the last: FAR_PERIOD.
+const NEAR_TIERS := [[14.0, 0.05], [28.0, 0.1]]
+const FAR_PERIOD := 0.2
+const STILL_MOVE := 0.01            ## metres a part must move for a zombie to count as moving
+const STILL_PERIOD := 1.0           ## a zombie lying still is still sent this often
+const POS_SCALE := 4000.0           ## part offsets from the pelvis: 1/4 mm steps, up to ±8 m
+const ROT_SCALE := 32767.0
 ## Body parts in snapshot order (ZombieRig.make_layout's names).
 const PARTS := ["pelvis", "torso", "neck", "head",
 		"arm_l", "forearm_l", "hand_l", "arm_r", "forearm_r", "hand_r",
@@ -38,6 +46,8 @@ var bytes_per_second := 0.0         ## zombie snapshot bytes the host sent last 
 var _scene: Node
 var _player_puppets := {}           ## peer id -> PlayerPuppet
 var _zombie_ids := {}               ## Zombie -> id (host)
+var _sent := {}                     ## Zombie -> {t, pos: PackedVector3Array} at its last snapshot (host)
+var _clock := 0.0
 var _next_zombie_id := 1
 var _zombie_puppets := {}           ## id -> ZombiePuppet (clients)
 var _pose_t := 0.0
@@ -168,6 +178,7 @@ func _physics_process(delta: float) -> void:
 	if scene != _scene:
 		_scene = scene
 		_on_new_scene()
+	_clock += delta
 	_update_label(delta)
 	if not is_online() or multiplayer.multiplayer_peer.get_connection_status() \
 			!= MultiplayerPeer.CONNECTION_CONNECTED or _scene == null:
@@ -189,6 +200,7 @@ func _on_new_scene() -> void:
 	_player_puppets.clear()
 	_zombie_puppets.clear()
 	_zombie_ids.clear()
+	_sent.clear()
 	if is_client() and multiplayer.multiplayer_peer.get_connection_status() \
 			== MultiplayerPeer.CONNECTION_CONNECTED:
 		_request_world.rpc_id(1)
@@ -327,6 +339,7 @@ func _request_world() -> void:
 		return
 	var to := multiplayer.get_remote_sender_id()
 	_clear_zombies.rpc_id(to)
+	_sent.clear()   # send every zombie on the next tick, still ones too
 	for z: Node in _zombie_ids:
 		if is_instance_valid(z):
 			_zombie_spawn.rpc_id(to, _zombie_ids[z], _look_path(z))
@@ -356,6 +369,7 @@ func _on_zombie_exiting(z: Node) -> void:
 		return
 	var id: int = _zombie_ids[z]
 	_zombie_ids.erase(z)
+	_sent.erase(z)
 	if is_host() and multiplayer.multiplayer_peer:
 		_zombie_gone.rpc(id)
 
@@ -365,35 +379,100 @@ func _on_limb_lost(zombie: Node, region: Hit.Region) -> void:
 		_zombie_sever.rpc(_zombie_ids[zombie], int(region))
 
 
+## Sends the zombies that are due. A zombie near another player goes 20 times
+## a second, farther ones less often, and one lying still about once a second.
+## Each is packed into 16 + 12 per part bytes (see _pack_zombie).
 func _send_snapshots() -> void:
+	if _player_puppets.is_empty():
+		return   # nobody else is in the game to see them
 	_seq += 1
-	var batch := PackedFloat32Array()
-	var count := 0
+	var packet := PackedByteArray()
 	for z: Node in _zombie_ids:
 		if not is_instance_valid(z):
 			continue
 		var bodies: Dictionary = (z as Zombie).body.bodies
-		batch.append(float(_zombie_ids[z]))
-		for nm in PARTS:
-			var b: Node3D = bodies.get(nm) as Node3D if is_instance_valid(bodies.get(nm)) else null
-			if b == null or not b.is_inside_tree():
-				batch.append_array([MISSING, 0, 0, 0, 0, 0, 1])
-				continue
-			var t := b.global_transform
-			var q := t.basis.get_rotation_quaternion()
-			batch.append_array([t.origin.x, t.origin.y, t.origin.z, q.x, q.y, q.z, q.w])
-		count += 1
-		if count == ZOMBIES_PER_PACKET:
-			_flush(batch)
-			batch = PackedFloat32Array()
-			count = 0
-	if count > 0:
-		_flush(batch)
+		var pos := PackedVector3Array()
+		pos.resize(PARTS.size())
+		for i in PARTS.size():
+			var b: Node3D = bodies.get(PARTS[i]) as Node3D if is_instance_valid(bodies.get(PARTS[i])) else null
+			pos[i] = b.global_position if b != null and b.is_inside_tree() else Vector3.INF
+		var last: Dictionary = _sent.get(z, {})
+		var since := _clock - float(last.get("t", -INF))
+		if since < _period_for(pos[0]) - 0.001:
+			continue
+		if since < STILL_PERIOD and not _moved(last.get("pos", PackedVector3Array()), pos):
+			continue
+		_sent[z] = {"t": _clock, "pos": pos}
+		var bytes := _pack_zombie(_zombie_ids[z], bodies)
+		if packet.size() + bytes.size() > PACKET_BYTES:
+			_flush(packet)
+			packet = PackedByteArray()
+		packet.append_array(bytes)
+	if not packet.is_empty():
+		_flush(packet)
 
 
-func _flush(batch: PackedFloat32Array) -> void:
-	_bytes += batch.size() * 4 + 12   # payload plus a rough RPC header
-	_snapshot.rpc(_seq, batch)
+## Seconds between snapshots of a zombie whose pelvis is at `at`.
+func _period_for(at: Vector3) -> float:
+	var nearest := INF
+	for p: Node3D in _player_puppets.values():
+		if is_instance_valid(p):
+			nearest = minf(nearest, p.global_position.distance_to(at))
+	for tier: Array in NEAR_TIERS:
+		if nearest <= float(tier[0]):
+			return float(tier[1])
+	return FAR_PERIOD
+
+
+func _moved(before: PackedVector3Array, now: PackedVector3Array) -> bool:
+	if before.size() != now.size():
+		return true
+	for i in now.size():
+		if is_inf(now[i].x) != is_inf(before[i].x):
+			return true
+		if not is_inf(now[i].x) and now[i].distance_squared_to(before[i]) > STILL_MOVE * STILL_MOVE:
+			return true
+	return false
+
+
+## One zombie: id (u16), which parts exist (u16, a bit each), the pelvis
+## position (3 × f32), then per part its offset from the pelvis (3 × s16, 1/4 mm)
+## and rotation (3 × s16: the quaternion with w made positive and left out).
+func _pack_zombie(id: int, bodies: Dictionary) -> PackedByteArray:
+	var parts: Array[Node3D] = []
+	var mask := 0
+	for i in PARTS.size():
+		var b: Node3D = bodies.get(PARTS[i]) as Node3D if is_instance_valid(bodies.get(PARTS[i])) else null
+		if b != null and b.is_inside_tree():
+			mask |= 1 << i
+			parts.append(b)
+	var out := PackedByteArray()
+	out.resize(16 + parts.size() * 12)
+	out.encode_u16(0, id & 0xFFFF)
+	out.encode_u16(2, mask)
+	var base: Vector3 = parts[0].global_position if not parts.is_empty() else Vector3.ZERO
+	out.encode_float(4, base.x)
+	out.encode_float(8, base.y)
+	out.encode_float(12, base.z)
+	var at := 16
+	for b in parts:
+		var t := b.global_transform
+		var d := (t.origin - base) * POS_SCALE
+		var q := t.basis.get_rotation_quaternion()
+		if q.w < 0.0:
+			q = -q
+		for v: float in [d.x, d.y, d.z]:
+			out.encode_s16(at, clampi(roundi(v), -32767, 32767))
+			at += 2
+		for v: float in [q.x, q.y, q.z]:
+			out.encode_s16(at, clampi(roundi(v * ROT_SCALE), -32767, 32767))
+			at += 2
+	return out
+
+
+func _flush(packet: PackedByteArray) -> void:
+	_bytes += packet.size() + 12   # payload plus a rough RPC header
+	_snapshot.rpc(_seq, packet)
 
 
 @rpc("authority", "reliable")
@@ -432,14 +511,39 @@ func _clear_zombies() -> void:
 
 
 @rpc("authority", "unreliable")
-func _snapshot(seq: int, data: PackedFloat32Array) -> void:
-	var stride := 1 + PARTS.size() * 7
-	var i := 0
-	while i + stride <= data.size():
-		var p: ZombiePuppet = _zombie_puppets.get(int(data[i]))
+func _snapshot(seq: int, data: PackedByteArray) -> void:
+	var at := 0
+	while at + 16 <= data.size():
+		var z := _unpack_zombie(data, at)
+		if z.is_empty():
+			return
+		at = z.next
+		var p: ZombiePuppet = _zombie_puppets.get(z.id)
 		if is_instance_valid(p):
-			p.push(seq, data, i + 1)
-		i += stride
+			p.push(seq, z.xf)
+
+
+## Reads one zombie packed by _pack_zombie at `at`: {id, xf: part -> Transform3D,
+## next: where the next one starts}, or {} if the packet is cut short.
+func _unpack_zombie(data: PackedByteArray, at: int) -> Dictionary:
+	var id := data.decode_u16(at)
+	var mask := data.decode_u16(at + 2)
+	var base := Vector3(data.decode_float(at + 4), data.decode_float(at + 8), data.decode_float(at + 12))
+	at += 16
+	var xf := {}
+	for i in PARTS.size():
+		if mask & (1 << i) == 0:
+			continue
+		if at + 12 > data.size():
+			return {}
+		var d := Vector3(data.decode_s16(at), data.decode_s16(at + 2), data.decode_s16(at + 4)) / POS_SCALE
+		var x := data.decode_s16(at + 6) / ROT_SCALE
+		var y := data.decode_s16(at + 8) / ROT_SCALE
+		var z := data.decode_s16(at + 10) / ROT_SCALE
+		var w := sqrt(maxf(0.0, 1.0 - x * x - y * y - z * z))
+		xf[PARTS[i]] = Transform3D(Basis(Quaternion(x, y, z, w).normalized()), base + d)
+		at += 12
+	return {"id": id, "xf": xf, "next": at}
 
 
 # --- Status line ---------------------------------------------------------------------

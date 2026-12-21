@@ -440,5 +440,5 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - **Zombies** go after the nearest player still standing.
 - **Dying:** a downed co-op player respawns after `Config.net_respawn_time` (5 s).
 - **Not synced yet:** the mystery box, blood and hit effects on joining players, downs and revives, internet play beyond port forwarding or a virtual LAN such as Tailscale.
-- **Traffic:** about 67 KB/s for 10 zombies, about 270 KB/s for 40.
+- **Traffic:** snapshots are packed to about 200 bytes a zombie (part offsets from the pelvis in 1/4 mm, rotations as 3 × 16-bit). Zombies within 14 m of another player go 20 times a second, within 28 m 10, farther 5, and ones lying still about once a second. Measured: about 74 KB/s (~0.6 Mbit/s upload) with 32 zombies, down from about 290 KB/s. Precision lost: under 0.3 mm and 0.1°.
 - **Touches:** `player.gd` (shots, dying), `zombie.gd` (targeting), `points.gd`, `round_manager.gd`.

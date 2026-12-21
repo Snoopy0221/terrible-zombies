@@ -2,11 +2,12 @@ class_name ZombiePuppet
 extends Node3D
 ## One of the host's zombies, as a joining player sees it (co-op prototype,
 ## see Net). There's no AI or physics here: the host sends where each of the
-## zombie's 16 body parts is, 20 times a second, and this poses the same skin
-## (ZombieRig) on them. It draws INTERP_DELAY behind the newest snapshot so it
+## zombie's 16 body parts is, 5 to 20 times a second, and this poses the same skin
+## (ZombieRig) on them. It draws a little behind the newest snapshot so it
 ## can blend between two of them instead of stepping.
 
-const INTERP_DELAY := 0.1   ## seconds behind the newest snapshot
+const MIN_DELAY := 0.1      ## seconds behind the newest snapshot, at least
+const MAX_DELAY := 0.35     ## ...and at most
 const KEEP := 6             ## snapshots kept
 
 var look: ZombieLook
@@ -16,6 +17,8 @@ var _parts := {}            ## part name -> RigidBody3D (frozen, no collision: j
 var _snaps: Array = []      ## [{t, seq, xf: {part: Transform3D}}], oldest first
 var _last_seq := -1
 var _clock := 0.0
+var _interval := 0.05       ## typical seconds between this zombie's snapshots
+var _delay := MIN_DELAY
 var _limbs: Array = []
 
 
@@ -41,18 +44,22 @@ func _ready() -> void:
 	_rig.bind(rest)
 
 
-## A snapshot: 16 parts from data[offset], 7 floats each (position, rotation).
-func push(seq: int, data: PackedFloat32Array, offset: int) -> void:
+## A snapshot: part name -> Transform3D. The host sends a zombie 5 to 20 times
+## a second depending on how near it is, and hardly at all while it lies still,
+## so the draw delay follows the gap between snapshots.
+func push(seq: int, xf: Dictionary) -> void:
 	if seq <= _last_seq:
 		return   # arrived late, out of order
 	_last_seq = seq
-	var xf := {}
-	var i := offset
-	for nm: String in Net.PARTS:
-		if data[i] < Net.MISSING * 0.5:
-			var q := Quaternion(data[i + 3], data[i + 4], data[i + 5], data[i + 6]).normalized()
-			xf[nm] = Transform3D(Basis(q), Vector3(data[i], data[i + 1], data[i + 2]))
-		i += 7
+	if not _snaps.is_empty():
+		var last: Dictionary = _snaps.back()
+		var gap := _clock - float(last.t)
+		if gap > maxf(0.3, 2.5 * _interval):
+			# It lay still (or a packet went missing): count the old pose as one
+			# gap ago, so it moves on from there instead of jumping ahead.
+			last.t = _clock - _interval
+		else:
+			_interval = lerpf(_interval, gap, 0.2)
 	_snaps.append({"t": _clock, "xf": xf})
 	if _snaps.size() > KEEP:
 		_snaps.pop_front()
@@ -77,7 +84,8 @@ func _physics_process(delta: float) -> void:
 	_clock += delta
 	if _snaps.is_empty():
 		return
-	var t := _clock - INTERP_DELAY
+	_delay = move_toward(_delay, clampf(_interval * 1.6, MIN_DELAY, MAX_DELAY), 0.25 * delta)
+	var t := _clock - _delay
 	var a: Dictionary = _snaps[0]
 	var b: Dictionary = _snaps[0]
 	for s: Dictionary in _snaps:
