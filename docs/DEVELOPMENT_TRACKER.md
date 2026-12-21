@@ -772,3 +772,12 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - Security: papers across the floor in front of the desk, a cold coffee mug.
 - Navmesh 2645 -> 2678 polygons (suitcases and the standing stanchion are small obstacles). Garage decks check and weapons check pass.
 - Not done: nothing new on garage P1; the brochure stand reads as a small box; flutes are hard to see from standing height.
+
+## 2026-12-21: Sound bait (slot machine jackpots)
+- Face any upright slot machine and press E to rig it (`Config.slot_bait_cost`, 250 points): it rings for 14 s with bells, flashing lights, spinning reels and coins, and zombies within 45 m go for it instead of the player and beat on it. One rings at a time; a machine rests 40 s before it can ring again.
+- During a round one also goes off by itself every 70-130 s, 9-35 m from a player.
+- A zombie within 4 m of a player ignores it, and a zombie that's shot forgets it for 5 s and goes for the player. All numbers are in `Config`, "Sound bait".
+- `scripts/props/slot_machine.gd` (on the slot machine scene), `scripts/props/jackpots.gd` (who rings and when, the prompt; added by the first machine). `zombie.gd` picks its target with `_get_target()`: anything in the group "zombie_lure" with `lure_point()` and `lure_radius()` draws zombies, so other noisy things can use it.
+- Co-op: the host decides and tells everyone (`net.gd`); a guest's points come back if the host refuses. Checked with a host and a guest on one PC. A guest who joins mid-jackpot doesn't see that one.
+- Sound: `assets/audio/jackpot.wav`, the game's first sound file, made by `tools/make_jackpot_sound.py`.
+- New check `scripts/dev/sound_bait_check.gd`: 10 of 10 round-1 walkers reach the machine and leave when it stops. Ragdoll, crawl snag, round curves and weapons checks pass. The weapons check needs a window: headless it can't capture the mouse and fails 88 checks.

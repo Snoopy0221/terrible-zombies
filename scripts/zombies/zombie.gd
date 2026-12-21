@@ -68,6 +68,9 @@ var _impulses := []        # Vector2(time, impulse) inside the knockdown window
 var _player: Node3D
 var _retarget_at := 0.0
 const RETARGET_TIME := 0.5   ## seconds between looks for the nearest player
+var _lure: Node3D          # a ringing slot machine it's going for (group "zombie_lure")
+var _lure_check_at := 0.0
+var _deaf_until := 0.0     # shot: no lure before this
 var _clock := 0.0
 var _timer := 0.0          # time spent in the current state
 var _repath_timer := 0.0
@@ -143,6 +146,8 @@ func take_hit(hit: Hit) -> void:
 		return
 	if state == State.IDLE:
 		_set_state(State.CHASE)
+	_deaf_until = _clock + Config.slot_bait_deaf_time   # being shot beats any noise
+	_lure = null
 
 	body.on_hit(part, hit)
 	var down := state == State.DOWN
@@ -317,20 +322,21 @@ func _process(_delta: float) -> void:
 func _update_chase(delta: float) -> void:
 	if DevTools.ai_frozen:
 		return
-	var player := _get_player()
-	if player == null:
+	var target := _get_target()
+	if target == null:
 		_set_state(State.IDLE)
 		return
-	var to_player := player.global_position - global_position
-	to_player.y = 0.0
-	var dist := to_player.length()
+	var goal := _goal(target)
+	var to_goal := goal - global_position
+	to_goal.y = 0.0
+	var dist := to_goal.length()
 	if dist <= def.attack_range and (body.is_standing() or _is_crawler()):
 		_set_state(State.ATTACK)
 		return
 
 	_repath_timer -= delta
 	if _repath_timer <= 0.0:
-		_agent.target_position = player.global_position
+		_agent.target_position = goal
 		_repath_timer = _ai_tick(dist)
 	body.walk_speed = move_speed * (LIMP_SPEED_FACTOR if not _broken_legs.is_empty() else 1.0)
 
@@ -342,7 +348,7 @@ func _update_chase(delta: float) -> void:
 			_reset_stuck()
 		return
 
-	var dir := _path_direction(to_player)
+	var dir := _path_direction(to_goal)
 	dir = (dir + _separation() * SEPARATION_WEIGHT).normalized()
 	body.travel_dir = dir
 	_face(dir)
@@ -412,13 +418,13 @@ func _reset_stuck() -> void:
 
 
 func _update_attack() -> void:
-	var player := _get_player()
-	if player == null:
+	var target := _get_target()
+	if target == null:
 		_set_state(State.IDLE)
 		return
 	if DevTools.ai_frozen:
 		return
-	var to := player.global_position - global_position
+	var to := target.global_position - global_position
 	to.y = 0.0
 	_face(to)
 	if not _attack_done:
@@ -426,11 +432,11 @@ func _update_attack() -> void:
 	if not _attack_done and _timer >= ATTACK_WINDUP:
 		_attack_done = true
 		_lunge(to.normalized())
-		if to.length() <= def.attack_range + 0.5:
+		if target != _lure and to.length() <= def.attack_range + 0.5:
 			# Every hit is one of Config.player_hits_to_die, whatever the zombie.
 			var damage := ceilf(Config.player_max_health / maxf(Config.player_hits_to_die, 1))
-			Combat.apply_hit(player, Hit.new(self, Hit.Kind.BLUNT, damage, 2.0,
-					player.global_position + Vector3.UP, to.normalized()))
+			Combat.apply_hit(target, Hit.new(self, Hit.Kind.BLUNT, damage, 2.0,
+					target.global_position + Vector3.UP, to.normalized()))
 	if _timer >= def.attack_cooldown:
 		_set_state(State.CHASE)
 
@@ -455,9 +461,9 @@ func _on_body_fell() -> void:
 func _on_body_got_up() -> void:
 	if state == State.DEAD:
 		return
-	var player := _get_player()
-	if player:
-		var d := player.global_position - global_position
+	var target := _get_target()
+	if target:
+		var d := target.global_position - global_position
 		_face(d)
 	_set_state(State.GETTING_UP)
 
@@ -501,6 +507,39 @@ func _set_state(new_state: State) -> void:
 func _face(dir: Vector3) -> void:
 	if Vector2(dir.x, dir.z).length() > 0.01:
 		body.desired_heading = atan2(-dir.x, -dir.z)
+
+
+## What it's after: a noise that has its attention, or else the nearest player.
+func _get_target() -> Node3D:
+	if is_instance_valid(_lure) and not _lure.is_in_group("zombie_lure"):
+		_lure = null   # it stopped
+	if _clock >= _lure_check_at:
+		_lure_check_at = _clock + randf_range(0.3, 0.8)   # they don't all turn at once
+		_lure = _find_lure()
+	return _lure if is_instance_valid(_lure) else _get_player()
+
+
+## The nearest lure in earshot, unless it was just shot or has a player at hand.
+func _find_lure() -> Node3D:
+	if _clock < _deaf_until:
+		return null
+	var best: Node3D = null
+	var best_d := INF
+	for l: Node3D in get_tree().get_nodes_in_group("zombie_lure"):
+		var d := l.global_position.distance_to(global_position)
+		if d <= l.lure_radius() and d < best_d:
+			best = l
+			best_d = d
+	if best:
+		var player := _get_player()
+		if player and player.global_position.distance_to(global_position) < Config.slot_bait_ignore_distance:
+			return null
+	return best
+
+
+## Where to walk to reach a target (a machine is reached from its front).
+func _goal(target: Node3D) -> Vector3:
+	return target.lure_point() if target == _lure else target.global_position
 
 
 ## The player to go after: the nearest one still standing (there's more than

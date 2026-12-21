@@ -724,3 +724,32 @@ func _box_roll_result(ball: bool, to: int) -> void:
 	var box := _mystery_box()
 	if box:
 		box.take_roll(ball, to)
+
+
+# --- Slot machine jackpots (the host decides; see scripts/props/jackpots.gd) -------
+
+## Host: everyone's machine `index` rings.
+func send_jackpot(index: int, seconds: float) -> void:
+	if is_host():
+		_jackpot.rpc(index, seconds)
+
+
+@rpc("authority", "reliable")
+func _jackpot(index: int, seconds: float) -> void:
+	var j := get_tree().get_first_node_in_group("jackpots") as Jackpots
+	if j:
+		j.play(index, seconds)
+
+
+## Guest: this player paid to rig machine `index`.
+func request_jackpot(index: int) -> void:
+	_rig_jackpot.rpc_id(1, index)
+
+
+@rpc("any_peer", "reliable")
+func _rig_jackpot(index: int) -> void:
+	if not is_host():
+		return
+	var j := get_tree().get_first_node_in_group("jackpots") as Jackpots
+	if j == null or not j.start(index):
+		award(multiplayer.get_remote_sender_id(), Config.slot_bait_cost, &"slot_bait_refund")

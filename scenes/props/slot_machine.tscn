@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="PackedScene" path="res://assets/models/casino/slot_machine.glb" id="1_model"]
+[ext_resource type="Script" path="res://scripts/props/slot_machine.gd" id="2_script"]
 
 [sub_resource type="BoxShape3D" id="Shape_0"]
 size = Vector3(0.64, 1.7, 0.6)
@@ -8,6 +9,7 @@ size = Vector3(0.64, 1.7, 0.6)
 [node name="SlotMachine" type="StaticBody3D"]
 collision_layer = 1
 collision_mask = 0
+script = ExtResource("2_script")
 
 [node name="Model" parent="." instance=ExtResource("1_model")]
 

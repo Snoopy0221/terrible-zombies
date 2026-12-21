@@ -135,3 +135,17 @@ var player_carries_all_guns := false  ## true: start with every gun, as before t
 
 # --- Co-op (prototype, see scripts/net/net.gd) ----------------------------
 var net_respawn_time := 5.0         ## seconds a downed co-op player waits to come back
+
+# --- Sound bait (slot machine jackpots, scripts/props/jackpots.gd) --------
+var slot_bait_cost := 250           ## points to rig a machine
+var slot_bait_time := 14.0          ## seconds it rings and draws zombies
+var slot_bait_radius := 45.0        ## metres: zombies nearer than this come to it
+var slot_bait_rest_time := 40.0     ## seconds before the same machine can ring again
+## A zombie this close to a player keeps after the player instead.
+var slot_bait_ignore_distance := 4.0
+## A zombie that's shot forgets the machine for this long and goes for the player.
+var slot_bait_deaf_time := 5.0
+var slot_bait_random_min := 70.0    ## seconds of round between jackpots nobody rigged
+var slot_bait_random_max := 130.0
+var slot_bait_random_near := 9.0    ## those ring at least this far from every player...
+var slot_bait_random_far := 35.0    ## ...and within this of one
