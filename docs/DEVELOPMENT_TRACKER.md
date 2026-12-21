@@ -442,3 +442,9 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - **Not synced yet:** the mystery box, blood and hit effects on joining players, downs and revives, internet play beyond port forwarding or a virtual LAN such as Tailscale.
 - **Traffic:** snapshots are packed to about 200 bytes a zombie (part offsets from the pelvis in 1/4 mm, rotations as 3 × 16-bit). Zombies within 14 m of another player go 20 times a second, within 28 m 10, farther 5, and ones lying still about once a second. Measured: about 74 KB/s (~0.6 Mbit/s upload) with 32 zombies, down from about 290 KB/s. Precision lost: under 0.3 mm and 0.1°.
 - **Touches:** `player.gd` (shots, dying), `zombie.gd` (targeting), `points.gd`, `round_manager.gd`.
+
+## Main menu (branch `multiplayer-prototype`)
+- **First scene:** the game now opens on `scenes/ui/main_menu.tscn`, built in code by `scripts/ui/main_menu.gd` from the mockup (`docs/mockups/main_menu.dc.html`): the casino front, the neon sign, the turning wheel and its ball.
+- **PLAY** starts single-player. **CO-OP** hosts or joins by IP; a join that gets no answer in 8 s returns to the menu, still single-player. `-- --host` / `-- --join=<IP>` skip the menu.
+- **SETTINGS:** mouse sensitivity, field of view and master volume, saved with the best round and the last IP in `user://settings.cfg` by the new `GameSettings` autoload. `player.gd` reads sensitivity and FOV in `_ready` (two lines).
+- **Map check:** name the map now that it isn't the main scene: `--headless --path . res://scenes/map.tscn --quit-after 600`.

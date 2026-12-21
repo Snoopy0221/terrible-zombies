@@ -87,6 +87,8 @@ func _ready() -> void:
 	add_to_group("player")
 	_exclude.append(get_rid())
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	camera.fov = GameSettings.fov                       # from the main menu's settings
+	mouse_sensitivity *= GameSettings.sensitivity_scale()
 	_base_fov = camera.fov
 	_magazine_rest = _magazine.position
 	health.max_health = Config.player_max_health

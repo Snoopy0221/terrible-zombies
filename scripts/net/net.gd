@@ -4,7 +4,8 @@ extends Node
 ## Start the game with one of these after `--` on the command line:
 ##   godot --path . -- --host                 host a game (port 24680)
 ##   godot --path . -- --join=192.168.1.20    join one (default 127.0.0.1)
-## Without either flag the game is single-player, exactly as before.
+## Either flag skips the main menu. Without one the game opens on the menu,
+## where PLAY is single-player and CO-OP hosts or joins.
 ##
 ## The host runs the real game: rounds, zombies (AI and ragdoll physics) and
 ## every hit. A joining player:
@@ -63,7 +64,7 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--host":
 			host()
-		elif arg.begins_with("--join"):
+		elif arg == "--join" or arg.begins_with("--join="):
 			join(arg.get_slice("=", 1) if arg.contains("=") else "127.0.0.1")
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
@@ -100,6 +101,18 @@ func join(address: String, port := PORT) -> Error:
 	Config.rounds_autostart = false   # the host runs the rounds
 	status = "Joining %s..." % address
 	return OK
+
+
+## Back to single-player: drops the connection (a failed join from the menu).
+func leave() -> void:
+	multiplayer.multiplayer_peer = null
+	mode = Mode.OFFLINE
+	status = ""
+	Config.rounds_autostart = true
+	_player_puppets.clear()
+	_zombie_puppets.clear()
+	_zombie_ids.clear()
+	_sent.clear()
 
 
 func is_online() -> bool:
@@ -201,7 +214,7 @@ func _on_new_scene() -> void:
 	_zombie_puppets.clear()
 	_zombie_ids.clear()
 	_sent.clear()
-	if is_client() and multiplayer.multiplayer_peer.get_connection_status() \
+	if is_client() and local_player() != null and multiplayer.multiplayer_peer.get_connection_status() \
 			== MultiplayerPeer.CONNECTION_CONNECTED:
 		_request_world.rpc_id(1)
 	elif is_host():
@@ -237,7 +250,8 @@ func _on_peer_disconnected(id: int) -> void:
 
 func _on_connected() -> void:
 	status = "Joined (you are player %d)" % multiplayer.get_unique_id()
-	_request_world.rpc_id(1)
+	if local_player() != null:   # still on the menu: asked for once the map loads
+		_request_world.rpc_id(1)
 
 
 func _on_server_gone() -> void:
@@ -250,7 +264,7 @@ func _puppet_for(id: int) -> PlayerPuppet:
 	var p: PlayerPuppet = _player_puppets.get(id)
 	if is_instance_valid(p):
 		return p
-	if _scene == null:
+	if local_player() == null:   # not in the game (yet)
 		return null
 	p = PlayerPuppet.new()
 	p.peer_id = id
@@ -477,7 +491,7 @@ func _flush(packet: PackedByteArray) -> void:
 
 @rpc("authority", "reliable")
 func _zombie_spawn(id: int, look_path: String) -> void:
-	if _scene == null or _zombie_puppets.has(id):
+	if local_player() == null or _zombie_puppets.has(id):
 		return
 	var look: ZombieLook = load(look_path) if look_path != "" else null
 	var p := ZombiePuppet.new()
