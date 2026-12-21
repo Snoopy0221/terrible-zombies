@@ -9,6 +9,7 @@ Writes (paths relative to the repo root):
     assets/models/weapons/mpl.glb            (Parkerized)
     assets/models/weapons/ak74u.glb          (Field Issue)
     assets/models/weapons/susie.glb          (Storm Grey)
+    assets/models/weapons/spas12.glb         (Parkerized Black)
 
 Each gun is built alone in a fresh scene at the origin by its model module (same folder as this script).
 Every mesh's object rotation is baked into its vertices, so all nodes rest at rotation 0.
@@ -27,6 +28,7 @@ import acid_spitter_model as asm
 import mpl_model as mpl
 import ak74u_model as ak
 import susie_model as susie
+import spas12_model as spas12
 
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 OUT_DIR = os.path.join(REPO, "assets", "models", "weapons")
@@ -38,6 +40,7 @@ GUNS = (
     ("mpl.glb", mpl, mpl.CLASSIC, 0.17),
     ("ak74u.glb", ak, ak.CLASSIC, 0.17),
     ("susie.glb", susie, susie.CLASSIC, 0.17),
+    ("spas12.glb", spas12, spas12.CLASSIC, 0.17),
 )
 
 

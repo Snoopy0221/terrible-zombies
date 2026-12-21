@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/susie_view.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/models/weapons/spas12.glb" id="2_model"]
+
+[node name="SPAS12View" type="Node3D"]
+script = ExtResource("1_script")
+hip_position = Vector3(0.2, -0.2, -0.42)
+ads_position = Vector3(0, -0.0707, -0.2)
+keep_crosshair_when_aiming = false
+MODEL_ROOT = "SPAS12"
+PUMP_TRAVEL = 0.36
+PORT = Vector3(0, 0.02, -0.2)
+
+[node name="Model" parent="." instance=ExtResource("2_model")]

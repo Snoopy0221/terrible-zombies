@@ -1,5 +1,7 @@
 extends GunView
 ## Susie viewmodel: a big kick per shot, the energy wave out of the muzzle, the
+## Also the SPAS-12's view (MODEL_ROOT, PORT, PUMP_TRAVEL set in its scene): a gun with
+## no energy wave (wave_range 0) gets a muzzle flash instead.
 ## coil and vent glow flaring, then the pump racks back and forward. Reloads one
 ## shell at a time (WeaponDef.reload_per_round): the gun tilts to show its
 ## underside and the left hand pushes each shell into the loading port.
@@ -19,8 +21,12 @@ const AIMED_KICK := 0.6
 const RACK_DELAY := 0.14
 const RACK_BACK := 0.13             ## pump fully back
 const RACK_FORWARD := 0.13          ## and forward again
-const PUMP_TRAVEL := 0.3            ## model units
+@export var PUMP_TRAVEL := 0.3       ## model units
 const RACK_TILT := Vector3(0.0, 0.0, 0.1)   ## the gun rolls a little as it's racked
+
+# --- muzzle flash (guns without the wave)
+const FLASH_TIME := 0.05
+const FLASH_COLOR := Color(1.0, 0.72, 0.32)
 
 # --- glow
 const GLOW_IDLE := 1.0
@@ -39,7 +45,7 @@ const S_REACH := 0.45               ## hand under the port
 const S_PUSH := 0.7                 ## shell pushed in
 ## Loading port, in the model root's space (model units): under the receiver,
 ## just behind the magazine tube.
-const PORT := Vector3(0.0, -0.06, -0.32)
+@export var PORT := Vector3(0.0, -0.06, -0.32)
 const HAND_ELBOW := Vector3(-0.3, -0.45, -0.12)   ## camera space
 const HAND_FROM := Vector3(-0.1, -0.26, -0.33)   ## camera space: where the hand picks up a shell
 const SHELL_COLOR := Color(0.75, 0.08, 0.06)
@@ -58,6 +64,9 @@ var _shell_t := 0.0
 var _shell_len := 0.47
 var _hand: ViewHand
 var _shell: MeshInstance3D
+var _flash_t := -1.0
+var _flash_light: OmniLight3D
+var _flash_mesh: MeshInstance3D
 
 
 func _ready() -> void:
@@ -90,11 +99,39 @@ func _ready() -> void:
 	_shell.visible = false
 	_shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_shell)
+	_build_flash()
+
+
+func _build_flash() -> void:
+	var muzzle := get_muzzle()
+	_flash_light = OmniLight3D.new()
+	_flash_light.light_color = FLASH_COLOR
+	_flash_light.light_energy = 4.0
+	_flash_light.omni_range = 4.0
+	_flash_light.visible = false
+	muzzle.add_child(_flash_light)
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.16, 0.16)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.albedo_color = FLASH_COLOR
+	quad.material = mat
+	_flash_mesh = MeshInstance3D.new()
+	_flash_mesh.mesh = quad
+	_flash_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_flash_mesh.visible = false
+	muzzle.add_child(_flash_mesh)
 
 
 func on_holstered() -> void:
 	_reloading = false
 	_rack_t = -1.0
+	_flash_t = -1.0
+	_flash_light.visible = false
+	_flash_mesh.visible = false
 	_hand.visible = false
 	_shell.visible = false
 
@@ -106,6 +143,10 @@ func on_fire(_target_point: Vector3) -> void:
 	var cam := get_parent() as Node3D
 	var parent: Node = get_tree().current_scene
 	if cam == null or parent == null or weapon == null:
+		return
+	if weapon.wave_range <= 0.0:
+		_flash_t = 0.0
+		_flash_mesh.rotation.z = randf() * TAU
 		return
 	# The wave leaves the barrel and runs to where the crosshair points at the
 	# end of its range, so on screen it comes out of the gun, not the camera.
@@ -167,6 +208,14 @@ func _animate(delta: float) -> void:
 	_glow = move_toward(_glow, GLOW_IDLE, GLOW_FADE * delta)
 	if _glow_mat:
 		_glow_mat.emission_energy_multiplier = _glow
+
+	if _flash_t >= 0.0:
+		_flash_t += delta
+		var on := _flash_t < FLASH_TIME
+		_flash_light.visible = on
+		_flash_mesh.visible = on
+		if not on:
+			_flash_t = -1.0
 
 	pose_offset = pos
 	pose_rotation = rot

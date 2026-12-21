@@ -588,3 +588,15 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
   - Torso roll fell from 4.2° to 2.2° RMS on average (bloated from 8° to 4.5°).
   - Each zombie's own rhythm regularity fell from 0.93 to 0.80.
 - **Checks:** `zombie_ragdoll_check` and `crawl_snag_check` pass, and the chase test is 10/10 in both rooms.
+
+## 2026-12-20: SPAS-12 (gun 7)
+- `art/weapons/spas12_model.py`: exterior-only SPAS-12 at real size (1041 mm,
+  21.5" barrel), same scale as the AK-74u. Run alone it builds a presentation
+  scene (named parts in collections, procedural wear, studio lights, 4 cameras)
+  and saves a .blend; `silhouette` renders flat side/top checks. Exported to
+  `assets/models/weapons/spas12.glb` (parts: Pump, Muzzle).
+- `resources/weapons/spas12.tres`: pump shotgun, 8 pellets x 34, 3 deg spread,
+  8 shells loaded one at a time, damage grows with the rounds (0.45). At 4 m:
+  1 shot rounds 1-10, 2 by 15-20, 3-4 by 25-30.
+- `scenes/weapons/spas12_view.tscn` reuses `susie_view.gd` (PORT and PUMP_TRAVEL
+  are now exports; a gun without the wave gets a muzzle flash instead).
