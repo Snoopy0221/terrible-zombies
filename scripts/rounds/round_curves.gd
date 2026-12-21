@@ -41,13 +41,17 @@ enum Speed { WALK, JOG, RUN }
 ## Share of zombies that run ramps 0 -> 1 between these rounds.
 @export var run_start_round := 7
 @export var run_full_round := 18
-## Speed multipliers on ZombieDef.move_speed (shambler 1.59 m/s -> 1.59 / 2.54 / 3.74).
-## Run stays well under the player's walk (5 m/s).
-@export var walk_multiplier := 1.0
-@export var jog_multiplier := 1.6
-@export var run_multiplier := 2.35
-## Random +/- spread per zombie so a horde doesn't move in lockstep.
-@export var speed_jitter := 0.08
+## Speed multipliers on ZombieDef.move_speed (shambler 1.59 m/s x the 0.85 game
+## pace = 1.35 m/s base). Matched to the player (walk 4.25, sprint 6.8 m/s):
+## walkers move at the player's walk, runners at the player's sprint / 1.1, so
+## a sprinting player is about 10% faster than the fastest tier; joggers between.
+## walk 1.35 x 3.145 = 4.25, jog x 3.86 = 5.22, run x 4.574 = 6.18 m/s.
+@export var walk_multiplier := 3.145
+@export var jog_multiplier := 3.86
+@export var run_multiplier := 4.574
+## Random +/- spread per zombie so a horde doesn't move in lockstep (kept small
+## so the fastest runner, 6.43 m/s, is still slower than a sprinting player).
+@export var speed_jitter := 0.04
 
 # --- Spawning -----------------------------------------------------------
 @export var spawn_delay_start := 2.0     ## seconds between spawns on round 1

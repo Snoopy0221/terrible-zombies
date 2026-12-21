@@ -744,3 +744,19 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - Transition screenshots with the jolt (MPL, SPAS-12): idle, walk, sprint at a footfall, sprint into fire (gun comes up to fire, shell ejects), sprint let go into walk (blends back, no snap). Hands stay on the guns in every frame. Sprint into reload with a full magazine does nothing, as it should.
 - Reload out of a sprint (AK-74u at 10/30, SPAS-12 at 2/8): the reload starts while sprinting, the sprint pose drops within 12 frames (the gun comes down to reload), the player keeps running at 6.8 m/s, the magazine fills (AK 10 -> 30, SPAS 2 -> 8 one shell at a time). The reload timer counts the gun's reload_time exactly (1/60 s a tick). An AK reload that looked short in testing was the round-1 start refilling all ammo (Config.refill_ammo_each_round), which ends a reload in progress with a full magazine.
 - Zombie speed against the player in game (the same 0.85 on both, so the balance is unchanged): player walks 4.25 m/s and sprints 6.8. Zombies: round 1 1.3-1.5 m/s, round 5 1.4-2.1, round 10 2.0-3.4, round 20 3.0-3.2, round 30 3.1-3.4. The player still out-walks every zombie and sprints at about twice the fastest.
+
+## 2026-12-21: Zombie speed matched to the player
+- Asked for: zombie walking speed = the player's walk; a sprinting player about 10% faster than sprinting zombies.
+- `round_curves.gd`: tier multipliers on the shambler's 1.35 m/s (1.59 x the 0.85 pace): walk 3.145 -> 4.25 m/s (player walk), jog 3.86 -> 5.22, run 4.574 -> 6.18 m/s (player sprint 6.8 / 1.1). Jitter 8% -> 4%, so the fastest runner (6.43) is still slower than a sprinting player. Which rounds bring joggers and runners is unchanged (jog from round 3, run from round 7, all runners by 18).
+- `zombie_body.gd`: the walk-to-run blend is now in final m/s (RUN_FROM 3.4, RUN_FULL 5.6), so walkers stride in a fast walk breaking into a run, joggers mostly run and runners fully run; the running stride quickens above 4.5 m/s (RUN_CADENCE_SPEED, down to 0.5 s a stride) so feet keep up instead of sliding.
+- `zombie.gd`: crawlers keep crawl speeds of 0.45-1.1 m/s (hand over hand), not 35% of the new run speeds.
+- Measured in game on the main floor: walkers 4.11-4.12 m/s, joggers 5.08-5.09, runners 6.01-6.10 (about 97% of set speed), none fell.
+- Checks after the change: weapons, crawl snag, ragdoll, round curves, hands all pass.
+
+## 2026-12-21: Casino detail pass 1 (`_detail_pass()` in casino_overhaul.gd)
+- Backup: `Documents/terrible-zombies-backups/before-detail-pass-0713`.
+- Slots: two gilt paintings above the machines on the west wall; 45 cash-out tickets drifted over the floor.
+- Main hall: playing cards (faces and red backs) and chips kicked across the carpet round the roulette tables.
+- Cashier: about 70 bills blown out of the window across the floor, a dropped cash tray with bills.
+- Lounge bar: 22 bottles along the back of the bar top (some knocked over), broken bottle glass on the floor, a tipped ice bucket.
+- Decoration only (no collision): navmesh unchanged at 2645 polygons; garage decks check passes.

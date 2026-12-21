@@ -67,6 +67,7 @@ func build() -> void:
 	_main_ov()
 	_pit_ov()
 	_lounge_ov()
+	_detail_pass()
 	_finish()
 
 
@@ -957,6 +958,70 @@ func _lounge_ov() -> void:
 	pool(5.0, 48.0, 0.6)
 	blood_trail(5.0, 48.0, 1.5, 52.5, 12, true)
 	lamp("LoungeBalcony", 0.0, 31.0, z + 2.6, Color(1.0, 0.7, 0.35), 1.0, 8.0, "dying_lamp")
+
+
+# --- Detail pass (2026-12-21): art, wear, spilled cash and cards, bar stock ---------------
+
+func _detail_pass() -> void:
+	var paper := M("OvTicket", Color(0.86, 0.84, 0.74), 0.9)
+	var card := M("OvCard", Color(0.92, 0.9, 0.86), 0.6)
+	var card_back := M("OvCardBack", Color(0.55, 0.06, 0.08), 0.6)
+	var bill := M("OvBill", Color(0.5, 0.62, 0.45), 0.85)
+
+
+	# Slots: gilt paintings above the machines on the west wall, either side of the
+	# board, and cash-out tickets drifted across the floor.
+	use("Slots")
+	painting(-44.84, 6.0, 2.7, -PI * 0.5, 1.6, 0.9, Color(0.6, 0.15, 0.4))
+
+	painting(-44.84, 24.0, 2.7, -PI * 0.5, 1.6, 0.9, Color(0.55, 0.45, 0.15))
+	for i in 45:
+		box(_floor, paper, rng.randf_range(-42.0, -21.0), rng.randf_range(2.0, 28.0), 0.0, 0.16, 0.07, 0.003, rng.randf() * TAU)
+
+	# Main hall: playing cards and chips kicked across the floor round the roulette tables.
+	use("Main")
+	for t in [[-10.5, 6.0], [10.5, 6.0], [-10.5, 15.0], [10.5, 15.0]]:
+		for i in 18:
+			var a := rng.randf() * TAU
+			var d := rng.randf_range(2.8, 4.2)
+			box(_floor, card if rng.randf() < 0.5 else card_back, t[0] + cos(a) * d, t[1] + sin(a) * d, 0.0, 0.063, 0.088, 0.002, rng.randf() * TAU)
+		for i in 12:
+			var a := rng.randf() * TAU
+			var d := rng.randf_range(2.7, 3.8)
+			cyl(_floor, chip(rng.randi() % 6), t[0] + cos(a) * d, t[1] + sin(a) * d, 0.0, 0.02, 0.004, 8)
+
+	# Cashier: bills blown out of the window and across the floor, a dropped cash tray.
+	for i in 70:
+		var x := rng.randf_range(12.6, 17.6)
+		var y := rng.randf_range(21.5, 24.8) - absf(x - 15.0) * 0.3
+		box(_floor, bill, x, y, 0.0, 0.156, 0.066, 0.002, rng.randf() * TAU)
+	box(_floor, dark_wood(), 14.2, 23.7, 0.0, 0.5, 0.3, 0.05, 0.4)
+	for i in 5:
+		box(_floor, bill, 14.2 + rng.randf_range(-0.15, 0.15), 23.7 + rng.randf_range(-0.08, 0.08), 0.05 + i * 0.006, 0.156, 0.066, 0.006, 0.4 + rng.randf_range(-0.2, 0.2))
+
+	# Lounge bar: bottles along the back of the bar top, some knocked over; broken
+	# bottles and a tipped ice bucket on the floor in front.
+	use("Lounge")
+	var z := LZ
+	var bf := X(-13.75, 41.0, z, face(0, 0, 1, 0))
+	var bottle_m := [M("OvBottleGreen", Color(0.08, 0.25, 0.1), 0.1), M("OvBottleAmber", Color(0.4, 0.18, 0.05), 0.1),
+			M("OvBottleClear", Color(0.7, 0.75, 0.75), 0.05), M("OvBottleBlue", Color(0.08, 0.15, 0.4), 0.1)]
+	for i in 22:
+		var m: Material = bottle_m[rng.randi() % bottle_m.size()]
+		var lx := -3.8 + i * 0.36 + rng.randf_range(-0.06, 0.06)
+		if rng.randf() < 0.18:
+			_items.box(m, bf * Transform3D(Basis(Vector3.FORWARD, PI * 0.5) * Basis(Vector3.UP, rng.randf() * TAU), Vector3(lx, 1.14, 0.35)), Vector3(0.3, 0.07, 0.07))
+			continue
+		var h := rng.randf_range(0.26, 0.34)
+		_items.cyl(m, bf.translated_local(Vector3(lx, 1.1, 0.45)), 0.04, 0.04, h, 8)
+		_items.cyl(m, bf.translated_local(Vector3(lx, 1.1 + h, 0.45)), 0.04, 0.014, 0.08, 8)
+		_items.cyl(m, bf.translated_local(Vector3(lx, 1.18 + h, 0.45)), 0.014, 0.014, 0.06, 6)
+	for i in 6:
+		var p := bf.translated_local(Vector3(rng.randf_range(-3.5, 3.5), 0.0, rng.randf_range(-2.0, -1.3)))
+		for k in 5:
+			box(_floor, bottle_m[i % bottle_m.size()], p.origin.x + rng.randf_range(-0.25, 0.25), -p.origin.z + rng.randf_range(-0.25, 0.25), z, 0.06, 0.04, 0.008, rng.randf() * TAU)
+	var ice := bf.translated_local(Vector3(1.5, 0.12, -1.6)) * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3.ZERO)
+	_items.cyl(chrome(), ice, 0.12, 0.14, 0.24, 12)
 
 
 ## A sofa facing `yaw`, `length` long, standing on z.
