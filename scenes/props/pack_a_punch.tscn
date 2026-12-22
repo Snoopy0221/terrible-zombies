@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/props/pack_a_punch.gd" id="1_pack"]
+
+[sub_resource type="BoxShape3D" id="Box_cabinet"]
+size = Vector3(2.05, 2.5, 0.95)
+
+[node name="PackAPunch" type="Node3D"]
+script = ExtResource("1_pack")
+
+[node name="Body" type="StaticBody3D" parent="."]
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, -0.13)
+shape = SubResource("Box_cabinet")

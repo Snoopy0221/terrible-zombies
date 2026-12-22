@@ -64,6 +64,7 @@ var looks := {}                     ## peer id -> index into PlayerPuppet.LOOKS 
 var _look_order: Array[int] = []    ## the host's shuffled deck of looks for this session
 var _offline_look := -1             ## single-player: a random look per game
 var _self_body: PlayerPuppet        ## the local player's own body: only its shadow shows
+const UPGRADED := 100               ## added to a gun's number when it's Pack-a-Punched (_weapon_index)
 var _peer_perks := {}               ## peer id -> {perk id: true} (host): what each guest has
 
 
@@ -187,17 +188,29 @@ func award(peer: int, amount: int, reason: StringName) -> void:
 		_award.rpc_id(peer, amount, String(reason))
 
 
+## A gun as a number for the others: its place in the player's base_weapons, plus
+## UPGRADED if it's been through the Pack-a-Punch. -1 = none.
 func _weapon_index(player: Node, weapon: WeaponDef) -> int:
-	var list: Array = player.get("weapons")
-	return list.find(weapon) if list != null else -1
+	var list: Array = player.get("base_weapons")
+	if list == null or weapon == null:
+		return -1
+	for i in list.size():
+		if list[i] == weapon:
+			return i
+		if list[i] != null and list[i].upgrade == weapon:
+			return i + UPGRADED
+	return -1
 
 
 func _weapon(index: int) -> WeaponDef:
 	var p := local_player()
 	if p == null or index < 0:
 		return null
-	var list: Array = p.get("weapons")
-	return list[index] if index < list.size() else null
+	var list: Array = p.get("base_weapons")
+	var base := index % UPGRADED
+	if base >= list.size():
+		return null
+	return list[base].upgrade if index >= UPGRADED else list[base]
 
 
 # --- Per frame ------------------------------------------------------------------
@@ -810,3 +823,32 @@ func _perk_spin(perk: String) -> void:
 ## Host: what a guest's hits are multiplied by (Loaded Dice).
 func peer_damage_scale(peer: int) -> float:
 	return Config.perk_damage_scale if _peer_perks.get(peer, {}).has(&"loaded_dice") else 1.0
+
+
+# --- Pack-a-Punch (each player upgrades their own gun; everyone sees it go in) ----------
+
+func send_pack(weapon: WeaponDef) -> void:
+	var gun := _weapon_index(local_player(), weapon) if local_player() else -1
+	if is_host():
+		_pack_show.rpc(gun)
+	elif is_client() and multiplayer.multiplayer_peer.get_connection_status() \
+			== MultiplayerPeer.CONNECTION_CONNECTED:
+		_pack_shown.rpc_id(1, gun)
+
+
+@rpc("any_peer", "reliable")
+func _pack_shown(gun: int) -> void:
+	if not is_host():
+		return
+	var from := multiplayer.get_remote_sender_id()
+	_pack_show(gun)
+	for id in multiplayer.get_peers():
+		if id != from:
+			_pack_show.rpc_id(id, gun)
+
+
+@rpc("authority", "reliable")
+func _pack_show(gun: int) -> void:
+	var machine := get_tree().get_first_node_in_group("pack_a_punch") as PackAPunch
+	if machine and _weapon(gun):
+		machine.show_other(_weapon(gun))

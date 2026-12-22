@@ -128,3 +128,8 @@ static func _noise_normal(frequency: float, bump: float) -> NoiseTexture2D:
 	t.bump_strength = bump
 	t.noise = n
 	return t
+
+
+## True for a hand made by make().
+static func is_hand(node: MeshInstance3D) -> bool:
+	return node.mesh != null and _meshes.values().has(node.mesh)

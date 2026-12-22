@@ -1,0 +1,36 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/weapon_def.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/weapons/susie_view.tscn" id="2_view"]
+
+[resource]
+script = ExtResource("1_script")
+display_name = "Lady Luck"
+type = 1
+hit_kind = 0
+damage = 60.0
+impulse = 0.6
+fire_rate = 1.483
+max_range = 20.0
+pellets = 8
+spread_degrees = 4.0
+ads_fov = 65.0
+ads_time = 0.25
+ads_spread_multiplier = 1.0
+magazine_size = 10
+reserve_ammo = 40
+reload_time = 0.467
+noise_radius = 40.0
+price = 0
+automatic = false
+viewmodel = ExtResource("2_view")
+falloff_start = 7.5
+falloff_end = 16.0
+falloff_min_fraction = 0.6
+reload_per_round = true
+wave_range = 16.0
+wave_radius = 1.1
+wave_impulse = 13.0
+wave_damage = 528.0
+wave_edge_fraction = 0.5
+wave_kill_rounds = 20

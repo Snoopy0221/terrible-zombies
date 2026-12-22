@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/combat/weapon_def.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://scenes/weapons/meat_slinger_view.tscn" id="2_view"]
+[ext_resource type="Resource" path="res://resources/weapons/meat_slinger_pap.tres" id="9_pap"]
 
 [resource]
 script = ExtResource("1_script")
@@ -30,3 +31,4 @@ blast_radius = 2.5
 blast_edge_fraction = 0.3
 viewmodel = ExtResource("2_view")
 round_damage_scaling = 1.25
+upgrade = ExtResource("9_pap")

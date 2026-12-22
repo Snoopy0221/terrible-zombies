@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/combat/weapon_def.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://scenes/weapons/spas12_view.tscn" id="2_view"]
+[ext_resource type="Resource" path="res://resources/weapons/spas12_pap.tres" id="9_pap"]
 
 [resource]
 script = ExtResource("1_script")
@@ -29,3 +30,4 @@ falloff_end = 22.0
 falloff_min_fraction = 0.35
 reload_per_round = true
 round_damage_growth = 0.45
+upgrade = ExtResource("9_pap")

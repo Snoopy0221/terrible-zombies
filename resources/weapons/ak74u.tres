@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/combat/weapon_def.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://scenes/weapons/ak74u_view.tscn" id="2_view"]
+[ext_resource type="Resource" path="res://resources/weapons/ak74u_pap.tres" id="9_pap"]
 
 [resource]
 script = ExtResource("1_script")
@@ -33,3 +34,4 @@ round_damage_growth = 0.31
 falloff_start = 18.75
 falloff_end = 25.0
 falloff_min_fraction = 0.667
+upgrade = ExtResource("9_pap")

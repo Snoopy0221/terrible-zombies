@@ -7,7 +7,7 @@ extends SceneTree
 ## x east, y up, -z north, so (x, y, z) -> Vector3(x, z, -y).
 ##
 ## Rooms: Parking garage (player start) -> Lobby -> Main casino floor -> ramp
-## -> High rollers lounge (raised 3 m). Lobby west: Buffet & kitchen. Lobby
+## -> High rollers lounge (raised 3 m) -> the vault (Pack-a-Punch). Lobby west: Buffet & kitchen. Lobby
 ## east: Security & back offices. Main floor west: Slot hall. East: Blackjack
 ## & poker pit. Doorways are open for now; gold floor strips mark where
 ## buyable doors go.
@@ -90,6 +90,7 @@ func _run() -> void:
 	_zombie_spawns()
 	_windows()
 	load("res://scripts/dev/casino_garage_levels.gd").new(self).build()   # garage decks P2 and P3, stairs, outside
+	load("res://scripts/dev/casino_vault.gd").new(self).build()   # the vault behind the lounge
 
 	# Bake the navmesh now, so the map loads with it.
 	root.add_child(_root)
@@ -269,7 +270,7 @@ func _walls() -> void:
 	_wall_y("KitchenWall", -20 * K, -14 * K, 0, _k([[-5, -2]]))
 	_wall_y("OfficeWall", 20 * K, -14 * K, 0, _k([[-5, -2]]))
 	var lw := _mat("LoungeWall", Color(0.32, 0.26, 0.16), 0.6)
-	_wall_x("LoungeNorth", 36 * K, -10 * K, 10 * K, [], LOUNGE_Z, WALL_H, lw)
+	_wall_x("LoungeNorth", 36 * K, -10 * K, 10 * K, [[-2.3, 2.3]], LOUNGE_Z, WALL_H, lw)
 	_wall_y("LoungeWest", -10 * K, 20 * K, 36 * K, [], LOUNGE_Z, WALL_H, lw)
 	_wall_y("LoungeEast", 10 * K, 20 * K, 36 * K, [], LOUNGE_Z, WALL_H, lw)
 	_wall_x("LoungeRail", 20 * K + 0.15, -10 * K, 10 * K, _k([[-3, 3]]), LOUNGE_Z, 1.0, lw)
@@ -337,6 +338,7 @@ func _main_floor() -> void:
 	_g0()   # the roulette tables above moved the origin; the spots are map coordinates
 	_mystery_box()
 	_perk_machines()
+	_pack_a_punch()
 
 
 ## Where the slot machines stand along each row (scaled y): two runs of 12 with
@@ -429,16 +431,7 @@ func _lounge() -> void:
 		_cyl("VipFelt", t[0], t[1], z + 0.9, 1.3, 0.03, felt)
 	var sofa := _mat("Sofa", Color(0.45, 0.08, 0.35), 0.9)
 	# The sofas are built in casino_overhaul.gd.
-	_g(0, 36)
-	var vault := CSGCylinder3D.new()
-	vault.name = "VaultDoor"
-	vault.radius = 2.2
-	vault.height = 0.5
-	vault.sides = 32
-	vault.rotation.x = PI * 0.5
-	vault.position = _p(0, 35.6, z + 2.3)
-	vault.material = _mat("Vault", Color(0.72, 0.72, 0.78), 0.25)
-	_add(_geo, vault)
+	# The vault behind the north wall, and its door, are built in casino_vault.gd.
 
 
 ## Neon signs in the doorways, one per side, each naming the room you'd walk
@@ -694,6 +687,16 @@ func _perk_machines() -> void:
 		var d: Vector3 = PERK_SPOTS[id][1]
 		m.rotation.y = atan2(d.x, d.z)
 		_add(all, m)
+
+
+## The Pack-a-Punch, against the vault's back wall, facing the way in. Outside the
+## navmesh region like the perk machines.
+func _pack_a_punch() -> void:
+	var m: Node3D = (load("res://scenes/props/pack_a_punch.tscn") as PackedScene).instantiate()
+	m.name = "PackAPunch"
+	var at: Vector2 = load("res://scripts/dev/casino_vault.gd").MACHINE
+	m.position = Vector3(at.x, LOUNGE_Z, -at.y)
+	_add(_root, m)
 
 
 ## The mystery box and its spots. The box is outside the navmesh region (it

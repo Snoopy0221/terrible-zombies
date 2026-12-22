@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/combat/weapon_def.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://scenes/weapons/acid_spitter_view.tscn" id="2_view"]
+[ext_resource type="Resource" path="res://resources/weapons/acid_spitter_pap.tres" id="9_pap"]
 
 [resource]
 script = ExtResource("1_script")
@@ -33,3 +34,4 @@ bloom_spread_degrees = 2.0
 bloom_time = 0.6
 round_damage_scaling = 1.25
 outpace_from_round = 10
+upgrade = ExtResource("9_pap")

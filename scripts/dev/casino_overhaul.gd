@@ -7,7 +7,7 @@ extends "res://scripts/dev/casino_details.gd"
 ##   - detailed versions of the builder's plain blocks, at the same footprints:
 ##     cars, the valet booth, the reception desk, the cashier, office desks and
 ##     the lounge sofas; trim on the blocks that stay (buffet lines, the bar,
-##     stoves, counters, tables, pillars, the fountain, the ATM, the vault);
+##     stoves, counters, tables, pillars, the fountain, the ATM);
 ##   - light fixtures (chandeliers, pendants, neon, fluorescent tubes) and a few
 ##     lamps that give each room its own mood;
 ##   - decay that tells the story: a fallen chandelier, torn carpet, blood,
@@ -41,7 +41,7 @@ const WALL_KEEP := [
 	Vector2(-45, 15), Vector2(-45, 28), Vector2(6.3, 0), Vector2(11, -1), Vector2(12, -17.7), Vector2(-12, -17.7),
 	Vector2(-12, -19), Vector2(15, 30), Vector2(18, 27), Vector2(-13.5, 30), Vector2(45, 18.75),
 	Vector2(-12.8, -2.4), Vector2(37.5, -21), Vector2(-15, 39), Vector2(-15, 43), Vector2(12, 54), Vector2(14.2, 36),
-	Vector2(0, 54), Vector2(-45, -10), Vector2(-45, -15), Vector2(-45, -5),
+	Vector2(0, 54), Vector2(-5.5, 54), Vector2(5.5, 54), Vector2(-45, -10), Vector2(-45, -15), Vector2(-45, -5),
 ]
 
 var _sets := {}
@@ -936,18 +936,6 @@ func _lounge_ov() -> void:
 	# Sofas (were blocks): velvet, cushions, tufted backs, rolled arms, wooden feet.
 	_sofa(-6.0, 33.0, z, 4.0, 0.0)
 	_sofa(12.0, 52.0, z, 4.0, PI)
-	# The vault: a hub, spokes, bolts round the door, a frame.
-	var vf := X(0.0, 53.35, z + 2.3, 0.0) * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3.ZERO)
-	var steel_d := M("OvVaultSteel", Color(0.55, 0.56, 0.6), 0.2)
-	_furn.cyl(steel_d, vf, 0.35, 0.3, 0.18, 16)
-	for i in 3:
-		_furn.box(chrome(), vf * Transform3D(Basis(Vector3.UP, i * PI / 3.0), Vector3(0, 0.22, 0)), Vector3(1.3, 0.05, 0.06))
-	for i in 16:
-		var a := TAU * i / 16.0
-		_furn.cyl(steel_d, vf.translated_local(Vector3(cos(a) * 1.85, 0, sin(a) * 1.85)), 0.07, 0.07, 0.08, 8)
-	for e in [-1.0, 1.0]:
-		box(_furn, M("OvVaultFrame", Color(0.3, 0.3, 0.33), 0.3), e * 2.45, 53.75, z, 0.4, 0.5, 4.0)
-	box(_furn, M("OvVaultFrame", Color(0.3, 0.3, 0.33), 0.3), 0.0, 53.75, z + 3.6, 5.3, 0.5, 0.4)
 	# Chandelier, paintings, champagne spilled, glass everywhere near the bar.
 	chandelier(0.0, 42.0, HIGH, 1.5, 1.6)
 	painting(-8.0, 53.84, z + 2.3, PI, 2.4, 1.6, Color(0.55, 0.3, 0.1))

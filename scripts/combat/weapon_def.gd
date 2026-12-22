@@ -79,3 +79,7 @@ enum Type { MELEE, GUN, THROWABLE }
 ## wave (10: one shot rounds 1-10, two shots 11-20, three 21-30...). Each
 ## hit takes that share of the zombie's full torso HP. 0 = use wave_damage.
 @export var wave_kill_rounds := 0
+## What the Pack-a-Punch turns this gun into (<gun>_pap.tres), or null if it can't
+## be upgraded (it already is, or it's a knife). It keeps the same view model,
+## which gets PackCamo's finish.
+@export var upgrade: WeaponDef

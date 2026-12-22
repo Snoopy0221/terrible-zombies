@@ -307,6 +307,8 @@ func _build_gun() -> void:
 		_grip_r = Vector3(0, -0.06, 0.03) * unit
 		_grip_l = Vector3(-0.03, -0.07, 0.03) * unit
 		_flash.position = Vector3(0, 0, -0.2) * unit
+	if _weapon and _weapon.resource_path.contains("_pap."):
+		PackCamo.apply(_gun, true)
 	_gun.add_child(_flash)
 	if _lamp:
 		# Just past the muzzle, so the gun doesn't shade its own beam.
@@ -315,7 +317,7 @@ func _build_gun() -> void:
 
 
 func _weapon_key() -> String:
-	return _weapon.resource_path.get_file().get_basename() if _weapon else ""
+	return _weapon.resource_path.get_file().get_basename().trim_suffix("_pap") if _weapon else ""
 
 
 ## A node's meshes' bounds, in `root`'s space (root's own transform left out).

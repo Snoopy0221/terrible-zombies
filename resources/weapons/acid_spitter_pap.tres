@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/weapon_def.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/weapons/acid_spitter_view.tscn" id="2_view"]
+
+[resource]
+script = ExtResource("1_script")
+display_name = "Acid Reflux"
+type = 1
+hit_kind = 0
+damage = 4.6
+impulse = 0.0
+fire_rate = 10.0
+max_range = 10.0
+pellets = 8
+spread_degrees = 3.0
+ads_fov = 70.0
+ads_time = 0.22
+ads_spread_multiplier = 0.6
+magazine_size = 200
+reserve_ammo = 400
+reload_time = 2.6
+stamina_cost = 0.0
+noise_radius = 20.0
+price = 0
+automatic = true
+projectile_speed = 0.0
+projectile_gravity = 9.8
+blast_radius = 0.0
+blast_edge_fraction = 0.3
+viewmodel = ExtResource("2_view")
+bloom_spread_degrees = 2.0
+bloom_time = 0.6
+round_damage_scaling = 1.25
+outpace_from_round = 10

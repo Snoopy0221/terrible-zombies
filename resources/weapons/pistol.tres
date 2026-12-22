@@ -1,6 +1,7 @@
 [gd_resource type="Resource" script_class="WeaponDef" format=3]
 
 [ext_resource type="Script" path="res://scripts/combat/weapon_def.gd" id="1_script"]
+[ext_resource type="Resource" path="res://resources/weapons/pistol_pap.tres" id="9_pap"]
 
 [resource]
 script = ExtResource("1_script")
@@ -22,3 +23,4 @@ reload_time = 1.4
 stamina_cost = 0.0
 noise_radius = 30.0
 price = 0
+upgrade = ExtResource("9_pap")

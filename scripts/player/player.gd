@@ -35,6 +35,10 @@ var primary_weapon: WeaponDef
 ## Guns in hand, as indices into `weapons`, in slot order (key 1, key 2...).
 ## Starts with the first gun only, or every gun if Config.player_carries_all_guns.
 var carried: Array[int] = []
+## `weapons` as the game starts, before any upgrades. Pack-a-Punch swaps a gun in
+## `weapons` for its upgrade; losing that gun puts the plain one back. The same
+## list on every machine in co-op (Net sends guns as places in it).
+var base_weapons: Array[WeaponDef] = []
 
 var _fire_cooldown := 0.0
 var _melee_cooldown := 0.0
@@ -55,6 +59,7 @@ var _switch_left := 0.0              # seconds until the new gun can fire; 0 = n
 var _switch_from := 0                # gun shown while the old one dips out
 var _bloom := 0.0                     # 0..1, extra spread built up by holding an automatic gun
 var _reload_time := 1.0               # how long the current reload takes in all
+var _away := -1                      # gun inside the Pack-a-Punch (index into weapons), -1 = none
 
 ## Perks: which ones are owned, and the pill being taken.
 var perks: PlayerPerks
@@ -180,6 +185,8 @@ func _ready() -> void:
 	camera.add_child(_pill)
 	_pill.swallowed.connect(_on_pill_swallowed)
 	_register_switch_actions()
+	weapons = weapons.duplicate()   # Pack-a-Punch changes it: this player's own copy
+	base_weapons = weapons.duplicate()
 	_magazines.resize(weapons.size())
 	_reserves.resize(weapons.size())
 	_build_views()
@@ -467,7 +474,7 @@ func _process(delta: float) -> void:
 
 	# Show only the gun in hand (the old one until it has dipped out).
 	var shown := _shown_weapon_index()
-	_pistol.visible = shown < _views.size() and _views[shown] == null
+	_pistol.visible = shown >= 0 and shown < _views.size() and _views[shown] == null
 	for i in _views.size():
 		var view := _views[i]
 		if view == null:
@@ -635,10 +642,10 @@ func cycle_weapon(step: int) -> void:
 	switch_weapon(carried[posmod(carried.find(_current) + step, count)])
 
 
-## True if the player has this gun in hand.
+## True if the player has this gun, in hand or in the Pack-a-Punch.
 func carries(weapon: WeaponDef) -> bool:
 	var index := weapons.find(weapon)
-	return index >= 0 and carried.has(index)
+	return index >= 0 and (carried.has(index) or index == _away)
 
 
 ## Puts a gun in the player's hands with full ammo (the mystery box): into a
@@ -656,13 +663,85 @@ func give_weapon(weapon: WeaponDef) -> void:
 		if carried.size() < maxi(Config.gun_slots, 1):
 			carried.append(index)
 		else:
-			carried[maxi(carried.find(_current), 0)] = index
+			var slot := maxi(carried.find(_current), 0)
+			_set_upgraded(carried[slot], false)   # the gun left behind loses its upgrade
+			carried[slot] = index
 	if index == _current:
 		ammo_in_magazine = _magazines[index]
 		ammo_reserve = _reserves[index]
 		_emit_ammo()
 		return
 	switch_weapon(index)
+
+
+# --- Pack-a-Punch --------------------------------------------------------
+
+func is_upgraded(index: int) -> bool:
+	return index >= 0 and weapons[index] != base_weapons[index]
+
+
+## Hands the gun being held to the Pack-a-Punch. You're left with your other
+## gun, or just the knife if you have none. Returns the gun, or null if this one
+## can't be upgraded (or your hands are busy).
+func hand_over_weapon() -> WeaponDef:
+	if primary_weapon == null or primary_weapon.upgrade == null or _away >= 0 \
+			or is_taking_pill() or is_switching() or health.is_dead:
+		return null
+	var weapon := primary_weapon
+	var index := _current
+	var slot := carried.find(index)
+	if carried.size() > 1:
+		switch_weapon(carried[posmod(slot + 1, carried.size())])
+	else:
+		_put_gun_down()
+	_switch_left = Config.weapon_switch_time * 0.5   # gone from your hands at once: the machine shows it now
+	carried.erase(index)
+	_away = index
+	return weapon
+
+
+## Takes the upgraded gun out of the machine, loaded, and into your hands: in a
+## free slot, or in place of the gun held if you picked up another meanwhile.
+func take_back_weapon() -> void:
+	if _away < 0 or health.is_dead:
+		return
+	var index := _away
+	_away = -1
+	_set_upgraded(index, true)
+	give_weapon(weapons[index])
+
+
+## The machine kept it: you left it there too long.
+func lose_handed_over_weapon() -> void:
+	_away = -1
+
+
+func _set_upgraded(index: int, upgraded: bool) -> void:
+	if index < 0 or is_upgraded(index) == upgraded:
+		return
+	weapons[index] = base_weapons[index].upgrade if upgraded else base_weapons[index]
+	var view := _views[index]
+	if view != null:
+		view.weapon = weapons[index]
+	PackCamo.apply(view if view != null else _pistol, upgraded)
+
+
+## Nothing but the knife left: the gun dips out and none comes up.
+func _put_gun_down() -> void:
+	cancel_reload()
+	var view := _current_view()
+	if view != null:
+		view.on_trigger(false)
+		view.on_holstered()
+	_store_ammo()
+	_switch_from = _current
+	_switch_left = Config.weapon_switch_time
+	_current = -1
+	primary_weapon = null
+	ammo_in_magazine = 0
+	ammo_reserve = 0
+	_emit_ammo()
+	_emit_weapon_changed()
 
 
 ## The gun in hand (its view model), or null. The flashlight hangs off its muzzle.

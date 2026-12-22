@@ -158,3 +158,8 @@ var perk_damage_scale := 1.5        ## Loaded Dice: damage multiplier against zo
 var perk_rebuy_time := 4.0          ## Rebuy: seconds down before you get back up
 var perk_rebuy_mercy := 2.5         ## ...seconds nothing can hurt you after that
 var perk_rebuy_push_radius := 4.0   ## ...and zombies this near are thrown back as you do
+
+# --- Pack-a-Punch (the machine in the vault, scripts/props/pack_a_punch.gd) --------------
+## What each gun becomes is its own file: resources/weapons/<gun>_pap.tres.
+var pack_a_punch_cost := 5000
+var pack_a_punch_take_time := 15.0  ## seconds to take the gun back before the machine keeps it

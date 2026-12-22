@@ -817,3 +817,24 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 ## 2026-12-21: Four more mystery box spots, ten in all
 - Garage P2 (east side), lobby, slot hall and kitchen join the six. The box still starts on a random spot and moves to a random other one. Spots are in `BOX_SPOTS` (`build_casino_map.gd`) and `casino.tscn`; the map wasn't rebuilt.
 - New check `scripts/dev/mystery_box_spots_check.gd` (about 6 s): every spot is clear, against a wall and reachable from the start, and the picks use all ten. Give it a folder after `--` for screenshots.
+
+## 2026-12-21: The vault and the Pack-a-Punch
+- **The vault:** the round door on the high rollers' north wall was a prop with nothing behind it. It now hangs open on a real room (9 x 9 m, one way in): deposit boxes, cash, gold, and the Pack-a-Punch on the back wall. Built by `scripts/dev/casino_vault.gd`, last in `build_casino_map.gd` and with its own random numbers, so the rest of the map rebuilds exactly as it was. Zombies path in.
+- **The machine** (`scenes/props/pack_a_punch.tscn`, `scripts/props/pack_a_punch.gd`): press E with a gun in hand, 5000 points. The gun leaves your hands and goes in; about 4 s later it comes out upgraded and loaded. You have 15 s to take it, then the machine keeps it. Meanwhile you have your other gun, or just the knife. Price and time are in `Config` under Pack-a-Punch.
+- **Upgrades** are weapon files of their own, `resources/weapons/<gun>_pap.tres`, linked from the gun's new `upgrade` field:
+
+| Gun | Becomes | Damage | Magazine | Also |
+|---|---|---|---|---|
+| Pistol | Snake Eyes | 40 -> 110 | 8 -> 16 | 6 shots/s, grows with the rounds |
+| MPL | Double Down | 67 -> 93 | 24 -> 40 | headshots do 25% more on top |
+| AK-74u | All In | 80 -> 127 | 30 -> 40 | headshots do 25% more on top |
+| SPAS-12 | One-Armed Bandit | 34 -> 62 a pellet | 8 -> 24 | fires and reloads faster |
+| Susie | Lady Luck | one wave kills to round 20 (was 10) | 6 -> 10 | longer, wider wave |
+| Meat Slinger | Prime Cut | 150 -> 300 | 4 -> 8 | blast 2.5 -> 3.75 m |
+| Acid Spitter | Acid Reflux | 2.3 -> 4.6 a pellet | 100 -> 200 | |
+
+- The MPL and AK use the Black Ops figures noted above (x2/3 to our health); all four regular guns also gain more damage per round than before (`round_damage_growth`). The rest are first guesses to tune.
+- Upgraded guns get a black and gold card-suit finish (`PackCamo`, `pack_camo.gdshader`) over their own materials. Swapping one away at the box loses the upgrade. One upgrade per gun.
+- **Co-op:** everyone upgrades their own gun, the others see and hear it. `Net` now sends guns as a place in `base_weapons` plus 100 if upgraded, so the host uses the right damage. Checked with a host and a guest on one PC. Everyone must be on the same build.
+- `CasinoCabinet` (`scripts/props/casino_cabinet.gd`) holds the building helpers the perk machines and this share. Sounds: `tools/make_pack_sounds.gd`.
+- New check `scripts/dev/pack_a_punch_check.gd` (a folder after `--` saves pictures).

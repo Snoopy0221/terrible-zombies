@@ -33,6 +33,8 @@ func _process(delta: float) -> void:
 
 
 func _draw_hud() -> void:
+	if _weapon_name == "":
+		return   # empty hands: your gun is in the Pack-a-Punch
 	var corner := _hud.size
 	var low := _in_magazine <= LOW_AMMO
 	var c := corner + CARD_AT
