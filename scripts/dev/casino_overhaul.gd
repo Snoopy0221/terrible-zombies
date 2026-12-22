@@ -1135,5 +1135,5 @@ func _sofa(x: float, y: float, z: float, length: float, yaw: float) -> void:
 	lbox(_furn, velvet_m, f, Vector3(0, 0.66, 0.38), Vector3(length - 0.3, 0.6, 0.2))
 	for sx in [-1.0, 1.0]:
 		lbox(_furn, velvet_m, f, Vector3(sx * (length * 0.5 - 0.1), 0.42, 0), Vector3(0.2, 0.5, 0.95))
-		_furn.cyl(velvet_m, f * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(sx * (length * 0.5 - 0.1), 0.68, 0.47)), 0.11, 0.11, 0.95, 10)
+		_furn.cyl(velvet_m, f * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(sx * (length * 0.5 - 0.1), 0.68, -0.47)), 0.11, 0.11, 0.95, 10)
 	_furn.solid(f.translated_local(Vector3(0, 0.47, 0)), Vector3(length, 0.95, 1.0))

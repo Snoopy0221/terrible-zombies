@@ -859,3 +859,22 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - They bleed when shot, for no points, and nothing bumps into them (the chairs still block). In co-op a guest's shots are fired on the host, so the blood from those shows only there.
 - Placed by `scripts/dev/casino_corpses.gd` (lists at the top). Seated ones take the nearest chair that's still upright, so a rebuild can't leave one floating.
 - New check `scripts/dev/corpses_check.gd`.
+
+## 2026-12-21: The hotel, off the garage stairs
+- West of the garage, two floors, in by the garage stair core: its west wall now has a door on P2 (hotel lobby) and one on P3 (rooms). The grand stair inside joins the two floors, so it's a loop with two ways in and out.
+  - **Lobby floor (4.25 m):** reception with its key rack, the grand stair under a chandelier, payphones and three slot machines behind it, the Last Call bar (piano, another slot machine) and the laundry.
+  - **Room floor (8.5 m):** a gallery round the stairwell, rooms 301 (smashed through into 302), 302 (television still on, bathroom), 303 (red alarm light, "DON'T OPEN 303") and the high roller suite. Only 302's bathroom is a dead end.
+  - **Outside:** the street floor is boarded up; canopy, lit and boarded windows, and a neon HOTEL sign you can see from the garage decks.
+- Built by the new pass `scripts/dev/casino_hotel.gd`, run by `build_casino_map.gd` after the garage decks. Same materials, trim and helpers as the casino. Meshes are `OvHotel*.res`, `HotelRoof.res` and `HotelStairSteps.res`.
+- Four new zombie windows with scaffolds (bar, laundry, 301, suite), spawns `Hotel1` to `Hotel4`: 12 spawns in all. Two new mystery box spots (lobby, suite): 12 in all, and `mystery_box_spots_check.gd` expects 12.
+- Shared scripts: `casino_garage_levels.gd` (the two doors, and the deck numbers moved over them), `build_casino_map.gd` (one line and the box spots), `casino_overhaul.gd` (`_sofa()`'s armrests stuck out behind it; the lounge's sofas are fixed too).
+- `casino.tscn` is rebuilt. If it clashes in a merge, merge the scripts and rebuild instead of merging the scene.
+- Navmesh 3356 polygons. Frame rate in the hotel is in the same range as the rest of the map.
+- New check `scripts/dev/hotel_check.gd`: `-- nav walk climb`, or `-- shots=<folder>`. The parts can run side by side.
+- Not done: no corpses, perk machine or buyable doors in the hotel yet.
+
+## 2026-12-21: Jackpots are bought, never random
+- **Bug fixed:** every slot machine added its own Jackpots node (149 of them), each with its own random timer, so jackpots went off constantly and could overlap. There's one now.
+- No slot machine goes off by itself any more. A player pays for each jackpot (250 points, `Config.slot_bait_cost`) and it lasts 14 s (`Config.slot_bait_time`).
+- Only six machines sell them: four in the slot hall, two in the hotel (`JACKPOT_SLOTS` in `build_casino_map.gd`; rebuild after a change). They have a JACKPOT sign on top, lit while one is to be had. The rest are scenery.
+- Two a round, shared by everyone (`Config.slot_bait_per_round`). The prompt says how many are left. The host keeps count in co-op; everyone must be on the same build.

@@ -236,7 +236,11 @@ func _structure() -> void:
 	gbox("DeckNorthWall", AX0 - 0.15, GY1 - 0.15, DECK_H, GX1 + 0.15, GY1 + 0.15, ROOF + SLAB, wall)
 	# The stair core: its walls, floor, and the wall it shares with the garage
 	# (a door on each deck; P1's opening is in the builder's GarageWest wall).
-	gbox("StairWallW", AX0 - 0.15, AY0 - 0.15, 0.0, AX0 + 0.15, GY1, ROOF + SLAB, wall)
+	# Its west wall has the hotel's doors on P2 and P3 (casino_hotel.gd).
+	gbox("StairWallW", AX0 - 0.15, DOOR1, 0.0, AX0 + 0.15, GY1, ROOF + SLAB, wall)
+	gbox("StairWallW", AX0 - 0.15, AY0 - 0.15, 0.0, AX0 + 0.15, DOOR1, F2 - SLAB, wall)
+	for f in [F2, F3]:
+		gbox("StairWallWHead", AX0 - 0.15, AY0 - 0.15, f + DOOR_H, AX0 + 0.15, DOOR1, f + DECK_H + (SLAB if f == F3 else 0.0), wall)
 	gbox("StairWallS", AX0 - 0.15, AY0 - 0.15, 0.0, GX0 + 0.15, AY0 + 0.15, ROOF + SLAB, wall)
 	gbox("StairFloor", AX0, AY0, -0.5, GX0, GY1, 0.0, conc)
 	gbox("StairWallE", GX0 - 0.15, DOOR1, DECK_H, GX0 + 0.15, GY1, ROOF + SLAB, wall)
@@ -347,7 +351,11 @@ func _stairs() -> void:
 	for i in 3:
 		var f: float = [0.0, F2, F3][i]
 		var tag: String = ["P1", "P2", "P3"][i]
-		label(tag, AX0 + 0.17, -27.5, f + 1.9, PI * 0.5, Color(0.9, 0.85, 0.3), 260)
+		if i == 0:
+			label(tag, AX0 + 0.17, -27.5, f + 1.9, PI * 0.5, Color(0.9, 0.85, 0.3), 260)
+		else:   # over the hotel's door
+			label(tag, AX0 + 0.17, -27.5, f + 3.35, PI * 0.5, Color(0.9, 0.85, 0.3), 170)
+			label("HOTEL", AX0 + 0.17, -27.5, f + 2.7, PI * 0.5, Color(1.0, 0.3, 0.35), 90)
 		label("CASINO  P1" if i > 0 else "UP  P2 - P3", FLIGHT_W[1] - 0.22, -24.8, f + 1.6, PI * 0.5, Color(0.85, 0.85, 0.8), 56)
 		box(_ceil, M("OvFixture", Color(0.6, 0.6, 0.62), 0.5), -27.25, -27.5, f + DECK_H - 0.1, 0.25, 1.3, 0.1)
 		box(_items, tube(i != 1), -27.25, -27.5, f + DECK_H - 0.14, 0.1, 1.2, 0.05)

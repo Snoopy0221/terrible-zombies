@@ -91,6 +91,7 @@ func _run() -> void:
 	_zombie_spawns()
 	_windows()
 	load("res://scripts/dev/casino_garage_levels.gd").new(self).build()   # garage decks P2 and P3, stairs, outside
+	load("res://scripts/dev/casino_hotel.gd").new(self).build()   # the hotel, off the garage stairs
 	load("res://scripts/dev/casino_vault.gd").new(self).build()   # the vault behind the lounge
 	load("res://scripts/dev/casino_lounge_stairs.gd").new(self).build()   # the steps up to the lounge
 
@@ -355,6 +356,9 @@ func _main_floor() -> void:
 ## a cross aisle between them, in line with the door from the main floor.
 const SLOT_YS := [3.4, 16.6]
 const SLOTS_PER_RUN := 12
+## The only machines that sell jackpots (sound bait): four spread over the slot
+## hall, two in the hotel (casino_hotel.gd: behind the grand stair, the bar).
+const JACKPOT_SLOTS := ["Slot8", "Slot30", "Slot89", "Slot113", "HotelSlot1", "HotelSlot3"]
 
 
 func _slot_hall() -> void:
@@ -654,6 +658,8 @@ func _prop(scene: String, name: String, x: float, y: float, z: float, yaw: float
 	n.position = _p(x, y, z)
 	n.rotation.y = yaw
 	_add(_props, n)
+	if scene == "slot_machine" and name in JACKPOT_SLOTS:
+		n.set("sells_jackpots", true)
 	if scene == "bar_stool":
 		seats.append(n.position)
 	return n
@@ -673,6 +679,8 @@ const BOX_SPOTS := [
 	["Lobby", -8.0, -20.1, 0.0, Vector2(0, 1)],
 	["SlotHall", -44.1, 8.0, 0.0, Vector2(1, 0)],
 	["Kitchen", -37.0, -0.9, 0.0, Vector2(0, -1)],
+	["HotelLobby", -49.0, -32.2, 4.25, Vector2(0, 1)],
+	["HotelSuite", -46.3, -39.4, 8.5, Vector2(-1, 0)],
 ]
 
 
