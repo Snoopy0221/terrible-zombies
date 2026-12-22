@@ -9,6 +9,28 @@ const SOUND_NEAR := 3.5            ## metres: full volume here, half as loud eac
 const SOUND_RANGE := 30.0          ## metres: silent past this
 
 
+## The machines' sounds, kept once loaded: reading one from disk as it's first
+## played stops the game for several ms.
+static var _streams := {}          ## name -> AudioStream, or null while it's still loading
+
+
+## Loads these in the background, ready for when they're played.
+static func want_sounds(names: Array) -> void:
+	for sound: String in names:
+		var path := SOUNDS + sound + ".wav"
+		if not _streams.has(sound) and ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
+			_streams[sound] = null
+
+
+static func stream(sound: String) -> AudioStream:
+	var s: AudioStream = _streams.get(sound)
+	if s == null:
+		var path := SOUNDS + sound + ".wav"
+		s = ResourceLoader.load_threaded_get(path) if _streams.has(sound) else load(path)
+		_streams[sound] = s
+	return s
+
+
 ## The E key, unless the project already has the action.
 static func add_interact_key() -> void:
 	if InputMap.has_action("interact"):
@@ -143,5 +165,5 @@ func _speaker(at: Vector3) -> AudioStreamPlayer3D:
 
 
 func _play(speaker: AudioStreamPlayer3D, sound: String) -> void:
-	speaker.stream = load(SOUNDS + sound + ".wav")
+	speaker.stream = stream(sound)
 	speaker.play()

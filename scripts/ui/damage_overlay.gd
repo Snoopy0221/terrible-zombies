@@ -21,6 +21,8 @@ var _flash := 0.0
 var _hold := 0.0
 var _health_frac := 1.0
 var _clock := 0.0
+var _shown := -1.0         # the intensity the shader has now
+var _warm := 3             # frames it's drawn, clear, at the start: the first hit shouldn't wait for its shader
 
 
 func _ready() -> void:
@@ -44,8 +46,11 @@ func _process(delta: float) -> void:
 		low = depth * low_health_intensity * (0.8 + 0.2 * beat)
 
 	var intensity := clampf(maxf(_flash, low), 0.0, 1.0)
-	_rect.visible = intensity > 0.005  # skip the full-screen pass when clear
-	_material.set_shader_parameter("intensity", intensity)
+	_warm = maxi(_warm - 1, 0)
+	_rect.visible = intensity > 0.005 or _warm > 0  # skip the full-screen pass when clear
+	if intensity != _shown:
+		_shown = intensity
+		_material.set_shader_parameter("intensity", intensity)
 
 
 func _on_hit_applied(target: Node, hit: Hit) -> void:

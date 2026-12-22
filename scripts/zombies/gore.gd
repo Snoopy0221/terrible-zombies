@@ -29,6 +29,10 @@ const WOUND_GROWTH := 1.35
 const MAX_WOUND_SIZE := 0.24
 const DROP_LIFE := 3.0
 const GRAVITY := 9.8
+## Each droplet looks this many physics ticks ahead for something to land on, then
+## flies that far without looking again: a third of the raycasts, and it lands on the
+## same spot (gravity bends its path by about 3 mm meanwhile).
+const LOOK_AHEAD := 3
 const COLOR := Color(0.5, 0.01, 0.02)
 
 static var _textures := {}        ## kind -> [Texture2D], once drawn
@@ -39,6 +43,9 @@ var _drop_pos := PackedVector3Array()
 var _drop_vel := PackedVector3Array()
 var _drop_size := PackedFloat32Array()
 var _drop_age := PackedFloat32Array()
+var _drop_look := PackedInt32Array()       ## ticks until it looks ahead again, or lands
+var _drop_lands := []                      ## what it lands on then: a ray's result, or null
+var _ray: PhysicsRayQueryParameters3D      ## one, used for every droplet
 var _multimesh: MultiMesh
 var _splats: Array[Decal] = []
 var _splat_next := 0
@@ -60,7 +67,9 @@ static func find(tree: SceneTree) -> Gore:
 func _ready() -> void:
 	add_to_group("gore")
 	_rng.randomize()
-	if _textures.is_empty() and _task < 0:
+	if not _textures.is_empty():
+		_keep_in_atlas()   # drawn in an earlier game
+	elif _task < 0:
 		_task = WorkerThreadPool.add_task(_draw_images, false, "Gore textures")   # ~0.25 s: off the main thread
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -225,6 +234,8 @@ func _add_drop(at: Vector3, vel: Vector3, size: float) -> void:
 	_drop_vel.append(vel)
 	_drop_size.append(size)
 	_drop_age.append(0.0)
+	_drop_look.append(0)
+	_drop_lands.append(null)
 
 
 func _remove_drop(i: int) -> void:
@@ -232,37 +243,65 @@ func _remove_drop(i: int) -> void:
 	_drop_vel.remove_at(i)
 	_drop_size.remove_at(i)
 	_drop_age.remove_at(i)
+	_drop_look.remove_at(i)
+	_drop_lands.remove_at(i)
 
 
 func _physics_process(delta: float) -> void:
+	if _drop_pos.is_empty():
+		if _multimesh.visible_instance_count != 0:
+			_multimesh.visible_instance_count = 0
+		return
 	var space := get_world_3d().direct_space_state
+	var fall := Vector3.DOWN * GRAVITY * delta
 	var i := 0
 	while i < _drop_pos.size():
 		var p := _drop_pos[i]
-		var v := _drop_vel[i] + Vector3.DOWN * GRAVITY * delta
-		var next := p + v * delta
-		var q := PhysicsRayQueryParameters3D.create(p, next, Combat.LAYER_WORLD | Combat.LAYER_PROPS)
-		var hit_info := space.intersect_ray(q)
+		var v := _drop_vel[i] + fall
+		if _drop_look[i] <= 0:
+			_look_ahead(space, i, p, v, fall, delta)
+		_drop_look[i] -= 1
 		_drop_age[i] += delta
-		if not hit_info.is_empty():
+		if _drop_look[i] == 0 and _drop_lands[i] != null:
+			var hit_info: Dictionary = _drop_lands[i]
 			_land(hit_info.position, hit_info.normal, v, _drop_size[i])
 			_remove_drop(i)
 			continue
 		if _drop_age[i] > DROP_LIFE:
 			_remove_drop(i)
 			continue
-		_drop_pos[i] = next
+		p += v * delta
+		_drop_pos[i] = p
 		_drop_vel[i] = v
+		var speed := v.length()
+		var s := _drop_size[i]
+		var b: Basis
+		if speed > 1.67:   # fast ones are drawn out along the way they fly
+			b = Basis.looking_at(v, Vector3.UP if absf(v.y) < 0.99 * speed else Vector3.RIGHT)
+			b = b.scaled(Vector3(s, s, s * (1.0 + minf(speed * 0.03, 1.5) * 2.0)))
+		else:
+			b = Basis.from_scale(Vector3(s, s, s))
+		_multimesh.set_instance_transform(i, Transform3D(b, p))
 		i += 1
 	_multimesh.visible_instance_count = _drop_pos.size()
-	for k in _drop_pos.size():
-		var stretch := clampf(_drop_vel[k].length() * 0.03, 0.0, 1.5)
-		var s := _drop_size[k]
-		var b := Basis.IDENTITY.scaled(Vector3(s, s, s))
-		if stretch > 0.05:
-			b = Basis.looking_at(_drop_vel[k].normalized(), Vector3.UP if absf(_drop_vel[k].normalized().y) < 0.99 else Vector3.RIGHT)
-			b = b.scaled(Vector3(s, s, s * (1.0 + stretch * 2.0)))
-		_multimesh.set_instance_transform(k, Transform3D(b, _drop_pos[k]))
+
+
+## Looks along droplet i's next LOOK_AHEAD ticks (v is its speed in the first of them)
+## and notes what it runs into, and when.
+func _look_ahead(space: PhysicsDirectSpaceState3D, i: int, p: Vector3, v: Vector3, fall: Vector3, delta: float) -> void:
+	var there := p + (v * LOOK_AHEAD + fall * (LOOK_AHEAD * (LOOK_AHEAD - 1) * 0.5)) * delta
+	if _ray == null:
+		_ray = PhysicsRayQueryParameters3D.create(p, there, Combat.LAYER_WORLD | Combat.LAYER_PROPS)
+	_ray.from = p
+	_ray.to = there
+	var hit_info := space.intersect_ray(_ray)
+	if hit_info.is_empty():
+		_drop_look[i] = LOOK_AHEAD
+		_drop_lands[i] = null
+	else:
+		var share := p.distance_to(hit_info.position) / maxf(p.distance_to(there), 0.0001)
+		_drop_look[i] = clampi(ceili(share * LOOK_AHEAD), 1, LOOK_AHEAD)
+		_drop_lands[i] = hit_info
 
 
 ## A droplet hit a surface: a splat, longer the more slanted and faster it came in.
@@ -358,7 +397,20 @@ func ready_to_paint() -> bool:
 		for kind: String in _images:
 			_textures[kind] = (_images[kind] as Array).map(func(img: Image) -> Texture2D: return ImageTexture.create_from_image(img))
 		_images.clear()
+		_keep_in_atlas()
 	return not _textures.is_empty()
+
+
+## Decal textures share one big texture, drawn again whenever one it doesn't hold is
+## used and with any that nothing uses thrown out: a hitch. A hidden decal of each
+## keeps them all in it, from the start.
+func _keep_in_atlas() -> void:
+	for kind: String in _textures:
+		for tex: Texture2D in _textures[kind]:
+			var d := Decal.new()
+			d.texture_albedo = tex
+			d.visible = false
+			add_child(d, false, Node.INTERNAL_MODE_BACK)
 
 
 static func _draw_images() -> void:

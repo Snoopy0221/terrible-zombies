@@ -218,8 +218,23 @@ func _pose_fingers() -> void:
 			skeleton.set_bone_pose(f.bone, Transform3D(base.basis * Basis(f.axis, g * float(f.max)), base.origin))
 
 
-var _prev := {}   ## part -> its transform one physics tick ago
-var _curr := {}   ## part -> its transform at the last physics tick
+const CULL_MARGIN := 0.4
+const BROWS_RANGE := 9.0    ## m: brows and lashes are under a pixel thick past here
+const EYES_RANGE := 16.0    ## m: and so are the eyes past here
+
+var _part_nodes: Array[Node3D] = []     ## the driven parts, in PART order (see _index)
+var _part_index := {}                   ## part name -> its place in the lists here
+var _part_lost := PackedByteArray()     ## 1 = came off with an arm
+var _prev: Array[Transform3D] = []      ## each part's transform one physics tick ago
+var _curr: Array[Transform3D] = []      ## and at the last physics tick
+var _shown: Array[Transform3D] = []     ## and as drawn this frame
+var _captured := false
+## For each top bone: its part, its parent's part (-1 = the skeleton itself), and
+## the fixed transforms either side of the two parts' poses.
+var _bone_at := PackedInt32Array()
+var _bone_over := PackedInt32Array()
+var _bone_pre: Array[Transform3D] = []
+var _bone_post: Array[Transform3D] = []
 var _still := false             ## no part moved for the last two ticks
 var _last_inv := Transform3D()  ## the skeleton's inverse when the skin was last placed
 var _top := PackedInt32Array()  ## bones update() sets, parents before children
@@ -231,29 +246,45 @@ var _fixed_global := {}         ## undriven parent bone -> its fixed skeleton-sp
 ## The skin is drawn between this and the tick before, so at a render rate
 ## above the physics rate it glides instead of stepping 60 times a second.
 func capture(bodies: Dictionary) -> void:
+	if _part_nodes.is_empty():
+		_index(bodies)
 	var moved := false
-	for part: String in bodies:
-		if _lost.has(part) or not is_instance_valid(bodies[part]):
-			continue   # checked before the cast, which errors on a freed node
-		var now := (bodies[part] as Node3D).global_transform
-		var last: Transform3D = _curr.get(part, now)
-		if not moved and not (last.is_equal_approx(now) and (_prev.get(part, now) as Transform3D).is_equal_approx(now)):
+	for i in _part_nodes.size():
+		if _part_lost[i]:
+			continue
+		var now := _part_nodes[i].global_transform
+		if not _captured:
+			_prev[i] = now
+			_curr[i] = now
 			moved = true
-		_prev[part] = last
-		_curr[part] = now
+			continue
+		var last := _curr[i]
+		if not moved and not (last.is_equal_approx(now) and _prev[i].is_equal_approx(now)):
+			moved = true
+		_prev[i] = last
+		_curr[i] = now
+	_captured = true
 	# Nothing moved for two ticks (a corpse at rest): the skin is already where it
 	# would be drawn, so update() can skip it until something moves again.
-	_still = not moved and not _curr.is_empty()
+	_still = not moved
 
 
-func _pose_of(part: String, bodies: Dictionary, f: float) -> Transform3D:
-	if not _curr.has(part):
-		return (bodies[part] as Node3D).global_transform
-	var a: Transform3D = _prev[part]
-	var b: Transform3D = _curr[part]
-	if a.origin.distance_squared_to(b.origin) > 1.0:
-		return b   # teleported: don't smear it across the gap
-	return a.interpolate_with(b, f)
+## Lists the parts and works out what never changes between them and the bones.
+func _index(bodies: Dictionary) -> void:
+	for part: String in bodies:
+		_part_index[part] = _part_nodes.size()
+		_part_nodes.append(bodies[part])
+		_part_lost.append(1 if _lost.has(part) else 0)
+		_prev.append(Transform3D())
+		_curr.append(Transform3D())
+		_shown.append(Transform3D())
+	for i in _top:
+		var q: int = _top_parent[i]
+		var qpart: String = _bone_part.get(q, "")
+		_bone_at.append(_part_index[_bone_part[i]])
+		_bone_over.append(-1 if qpart == "" else int(_part_index[qpart]))
+		_bone_pre.append((_fixed_global.get(q, Transform3D.IDENTITY) if qpart == "" else _offsets[q] as Transform3D).affine_inverse())
+		_bone_post.append(_offsets[i])
 
 
 ## Places the skin on the parts. Call once per rendered frame.
@@ -265,27 +296,28 @@ func _pose_of(part: String, bodies: Dictionary, f: float) -> Transform3D:
 ## its parent's part rather than with set_bone_global_pose, which makes the
 ## skeleton recompute every bone on each call. The pose drawn is the same.
 func update(bodies: Dictionary) -> void:
+	if _part_nodes.is_empty():
+		_index(bodies)
 	var inv := skeleton.global_transform.affine_inverse()
 	if not (_still and inv.is_equal_approx(_last_inv)):
 		_last_inv = inv
 		var f := clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0)
-		var placed := {}   # part -> its transform in skeleton space this frame
-		for i in _top:
-			var part: String = _bone_part[i]
-			if _lost.has(part):
+		for p in _part_nodes.size():
+			if _part_lost[p]:
 				continue
-			if not placed.has(part):
-				placed[part] = inv * _pose_of(part, bodies, f)
-			var parent_global: Transform3D
-			var q: int = _top_parent[i]
-			var qpart: String = _bone_part.get(q, "")
-			if qpart == "":
-				parent_global = _fixed_global.get(q, Transform3D.IDENTITY)
+			if not _captured:
+				_shown[p] = _part_nodes[p].global_transform
+			elif _prev[p].origin.distance_squared_to(_curr[p].origin) > 1.0:
+				_shown[p] = _curr[p]   # teleported: don't smear it across the gap
 			else:
-				if not placed.has(qpart):
-					placed[qpart] = inv * _pose_of(qpart, bodies, f)
-				parent_global = (placed[qpart] as Transform3D) * (_offsets[q] as Transform3D)
-			skeleton.set_bone_pose(i, parent_global.affine_inverse() * (placed[part] as Transform3D) * (_offsets[i] as Transform3D))
+				_shown[p] = _prev[p].interpolate_with(_curr[p], f)
+		for n in _top.size():
+			var at := _bone_at[n]
+			if _part_lost[at]:
+				continue
+			var over := _bone_over[n]
+			var parent_inv := inv if over < 0 else _shown[over].affine_inverse()
+			skeleton.set_bone_pose(_top[n], _bone_pre[n] * parent_inv * _shown[at] * _bone_post[n])
 	_pose_fingers()
 	for part in _lost:
 		var top := _top_bone(part)
@@ -301,6 +333,8 @@ func sever(parts: Array) -> Dictionary:
 	var by_name := {}
 	for body: RigidBody3D in parts:
 		_lost[String(body.name)] = true
+		if _part_index.has(String(body.name)):
+			_part_lost[_part_index[String(body.name)]] = 1
 		by_name[String(body.name)] = body
 	var copy := _instance(_owner)
 	copy.name = "SeveredLimb"
@@ -363,15 +397,17 @@ func _pos(bone_name: String) -> Vector3:
 func _instance(owner: Node3D) -> Node3D:
 	var node := _scene.instantiate() as Node3D
 	owner.add_child(node)
-	# The skin moves away from its rest-pose bounds: don't let the renderer cull it.
+	# The renderer follows the bones for the skin's bounds; the margin covers a
+	# frame's lag. (A wide one puts every zombie in shadow maps it isn't near.)
 	for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
-		mi.extra_cull_margin = 3.0
+		mi.extra_cull_margin = CULL_MARGIN
 		mi.layers = Gore.BODY_LAYER   # body blood paints only zombies, floor blood never does
 		# Eyebrows, eyelashes and eyes cast shadows too small to see, but each
 		# one is drawn again into every shadow map (six faces per lamp).
 		var nm := String(mi.name)
 		if nm.contains("eyebrow") or nm.contains("eyelash") or nm.ends_with("low-poly"):
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.visibility_range_end = EYES_RANGE if nm.ends_with("low-poly") else BROWS_RANGE
 	return node
 
 
