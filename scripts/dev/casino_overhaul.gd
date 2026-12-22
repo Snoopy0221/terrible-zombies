@@ -296,7 +296,7 @@ func _doorways() -> void:
 		var room := room_at(x - nrm.x, y - nrm.y)
 		use(room if room != "" else "Main")
 		var depth := 1.0
-		var fz := LZ if y >= 29.0 else 0.0   # the ramp top opens onto the lounge floor
+		var fz := LZ if y >= 29.0 else 0.0   # the stairs open onto the lounge floor
 		for e in [-1.0, 1.0]:
 			var p: Vector2 = Vector2(x, y) + side * e * (w * 0.5 + 0.35)
 			var sx := 0.7 if along_x else depth
@@ -857,13 +857,13 @@ func _main_ov() -> void:
 		cyl(_items, brass(), wx, cy, 1.05, 0.2, 0.12, 12, 0.04)
 		box(_items, brass(), wx, cy, 1.15, 0.5, 0.025, 0.025, 0.3)
 		box(_items, brass(), wx, cy, 1.15, 0.5, 0.025, 0.025, 0.3 + PI * 0.5)
-	# Chandeliers in the double-height hall; one has come down beside the ramp.
+	# Chandeliers in the double-height hall; one has come down beside the stairs.
 	chandelier(-9.0, 10.5, HIGH, 3.1, 1.3)
 	chandelier(9.0, 10.5, HIGH, 3.1, 1.3)
 	chandelier(0.0, 6.0, HIGH, 3.0, 1.1)
 	chandelier(8.0, 21.5, HIGH, 0.0, 1.3, true)
 	lamp("MainMoon", 0.0, 15.0, 6.4, Color(0.55, 0.65, 1.0), 0.8, 22.0)
-	# Runner from the lobby to the ramp, torn and stained.
+	# Runner from the lobby to the stairs, torn and stained.
 	_runner(0.0, 0.3, 0.0, 17.8, 4.0)
 	pool(1.2, 13.0, 0.5)
 	blood_trail(1.2, 13.0, 1.0, 18.0, 10, true)

@@ -847,3 +847,8 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - The door pushes players aside as it swings. The navmesh is baked for the open door, so zombies walk round it.
 - Sounds (`vault_button.wav`, `vault_open.wav`) come from `tools/make_pack_sounds.gd`, which must match the times in `vault_door.gd`.
 - New check `scripts/dev/vault_check.gd` (a folder after `--` saves pictures).
+
+## 2026-12-21: Stairs up to the high rollers
+- The ramp from the main floor to the lounge is now a flight of 18 marble steps with brass edges, the red runner up the middle, dark sides with a brass handrail, and a post at each side of the foot. Same place, width and slope as before.
+- Built by `scripts/dev/casino_lounge_stairs.gd`. As in the garage, the steps are dressing over a smooth invisible slope (`_lounge_stairs()` in `build_casino_map.gd`), so players and zombies don't snag on them and the navmesh is as it was.
+- New check `scripts/dev/lounge_stairs_check.gd`: walking and sprinting up and down, the sides, and a zombie climbing them.

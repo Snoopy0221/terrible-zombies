@@ -6,13 +6,13 @@ extends SceneTree
 ## Layout numbers are the blockout's: metres, x east, y NORTH, z up. Godot is
 ## x east, y up, -z north, so (x, y, z) -> Vector3(x, z, -y).
 ##
-## Rooms: Parking garage (player start) -> Lobby -> Main casino floor -> ramp
+## Rooms: Parking garage (player start) -> Lobby -> Main casino floor -> stairs
 ## -> High rollers lounge (raised 3 m) -> the vault (Pack-a-Punch). Lobby west: Buffet & kitchen. Lobby
 ## east: Security & back offices. Main floor west: Slot hall. East: Blackjack
 ## & poker pit. Doorways are open for now; gold floor strips mark where
 ## buyable doors go.
 ##
-## Expanded 1.5x (K) from the blockout: every room, doorway and the ramp is K
+## Expanded 1.5x (K) from the blockout: every room, doorway and flight of stairs is K
 ## times bigger across, walls are 4 m tall. Furniture keeps its size: each
 ## group (a table and its chairs and chips, a bar and its stools...) moves out
 ## to K times where it stood, as one piece (see _g), so the rooms get more
@@ -79,7 +79,7 @@ func _run() -> void:
 
 	_floors()
 	_walls()
-	_ramp()
+	_lounge_stairs()
 	for room in [_garage, _lobby, _main_floor, _slot_hall, _pit, _buffet, _security, _lounge]:
 		room.call()
 		_g0()
@@ -91,6 +91,7 @@ func _run() -> void:
 	_windows()
 	load("res://scripts/dev/casino_garage_levels.gd").new(self).build()   # garage decks P2 and P3, stairs, outside
 	load("res://scripts/dev/casino_vault.gd").new(self).build()   # the vault behind the lounge
+	load("res://scripts/dev/casino_lounge_stairs.gd").new(self).build()   # the steps up to the lounge
 
 	# Bake the navmesh now, so the map loads with it.
 	root.add_child(_root)
@@ -278,26 +279,32 @@ func _walls() -> void:
 	# casino_overhaul.gd's framed entrances.
 
 
-## Carpeted ramp from the main floor up to the lounge (blockout y 12 -> 20,
-## scaled; z 0 -> 3), K times wider and longer: a gentler slope.
-func _ramp() -> void:
+## The stairs from the main floor up to the lounge (blockout y 12 -> 20, scaled;
+## z 0 -> 3): the smooth slope you walk on, and the sides. The slope is invisible;
+## casino_lounge_stairs.gd builds the steps you see over it.
+func _lounge_stairs() -> void:
 	var run := 8.0 * K
 	var ang := atan2(LOUNGE_Z, run)
 	var b := CSGBox3D.new()
-	b.name = "LoungeRamp"
+	b.name = "LoungeStairSlope"
 	b.size = Vector3(6.0 * K, 0.4, sqrt(run * run + LOUNGE_Z * LOUNGE_Z))
 	b.rotation.x = ang
 	b.position = _p(0.0, 16.0 * K, LOUNGE_Z * 0.5) + Vector3(0, -0.2 * cos(ang), -0.2 * sin(ang))
-	b.material = _mat("Ramp", Color(0.6, 0.45, 0.2), 0.9)
+	var unseen := StandardMaterial3D.new()
+	unseen.resource_name = "InvisibleCollider"
+	unseen.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	unseen.albedo_color = Color(1, 1, 1, 0)
+	unseen.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	b.material = unseen
 	_add(_geo, b)
-	var rail := _mat("Brass", Color(0.8, 0.6, 0.25), 0.3, 0.0, false)
+	var side := _mat("StairSide", Color(0.13, 0.12, 0.12), 0.3)
 	for x in [-3.0 * K - 0.1, 3.0 * K + 0.1]:
 		var r := CSGBox3D.new()
-		r.name = "RampRail"
+		r.name = "LoungeStairSide"
 		r.size = Vector3(0.15, 1.0, b.size.z)
 		r.rotation.x = ang
 		r.position = _p(x, 16.0 * K, LOUNGE_Z * 0.5 + 0.5)
-		r.material = rail
+		r.material = side
 		_add(_geo, r)
 
 
