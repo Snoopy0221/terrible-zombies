@@ -876,5 +876,5 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 ## 2026-12-21: Jackpots are bought, never random
 - **Bug fixed:** every slot machine added its own Jackpots node (149 of them), each with its own random timer, so jackpots went off constantly and could overlap. There's one now.
 - No slot machine goes off by itself any more. A player pays for each jackpot (250 points, `Config.slot_bait_cost`) and it lasts 14 s (`Config.slot_bait_time`).
-- Only six machines sell them: four in the slot hall, two in the hotel (`JACKPOT_SLOTS` in `build_casino_map.gd`; rebuild after a change). They have a JACKPOT sign on top, lit while one is to be had. The rest are scenery.
+- Four machines in the slots room sell them (`Config.slot_bait_machines`), picked at random at the start of each game from its 144 upright ones (`slots_room`, set by the map builder). In co-op the host picks and tells the guests. They have a JACKPOT sign on top, lit while one is to be had. The rest are scenery.
 - Two a round, shared by everyone (`Config.slot_bait_per_round`). The prompt says how many are left. The host keeps count in co-op; everyone must be on the same build.

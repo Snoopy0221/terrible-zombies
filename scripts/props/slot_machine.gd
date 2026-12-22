@@ -5,8 +5,9 @@ extends StaticBody3D
 ## and zombies in earshot go for it instead of the player (Zombie._find_lure).
 ##
 ## Jackpots (scripts/props/jackpots.gd) decides when: a player pays to rig one.
-## Only machines with `sells_jackpots` can be; they have a JACKPOT sign on top,
-## lit while one is to be had. The first machine in a scene adds that node.
+## Only the few it picked for this game can be, from those with `slots_room`; they
+## have a JACKPOT sign on top, lit while one is to be had. The first machine in a
+## scene adds that node.
 ## A machine lying on its side is broken and never rings.
 ##
 ## Anything else that should draw zombies can do the same: join "zombie_lure"
@@ -39,7 +40,10 @@ const LIT := ["slot_sign", "slot_buttons", "slot_reel_glass"]   ## materials tha
 
 const SIGN_HEIGHT := 1.72      ## metres: the foot of the JACKPOT sign
 
-@export var sells_jackpots := false
+@export var slots_room := false   ## one of those Jackpots can pick (the map builder sets it)
+
+var sells_jackpots := false       ## picked for this game
+var _sign: Node3D
 
 var _sign_face: StandardMaterial3D
 var _sign_text: Label3D
@@ -63,12 +67,26 @@ func _ready() -> void:
 	set_physics_process(false)
 	add_to_group(GROUP)
 	Jackpots.ensure(self)
-	if sells_jackpots:
+
+
+## Picked to sell jackpots this game, or not: puts up the sign or takes it down.
+func set_sells_jackpots(on: bool) -> void:
+	if on == sells_jackpots:
+		return
+	sells_jackpots = on
+	if on:
 		_build_sign()
+	else:
+		_sign.queue_free()
+		_sign = null
+		_sign_face = null
+		_sign_text = null
 
 
 ## The sign on a machine that sells jackpots: red in a gold frame.
 func _build_sign() -> void:
+	_sign = Node3D.new()
+	add_child(_sign)
 	var gold := StandardMaterial3D.new()
 	gold.albedo_color = Color(0.85, 0.65, 0.28)
 	gold.roughness = 0.3
@@ -83,7 +101,7 @@ func _build_sign() -> void:
 		var mi := MeshInstance3D.new()
 		mi.mesh = box
 		mi.position = Vector3(0.0, SIGN_HEIGHT + 0.12, part[1])
-		add_child(mi)
+		_sign.add_child(mi)
 	_sign_text = Label3D.new()
 	_sign_text.text = "JACKPOT"
 	_sign_text.font_size = 64
@@ -91,7 +109,7 @@ func _build_sign() -> void:
 	_sign_text.outline_size = 0
 	_sign_text.double_sided = false
 	_sign_text.position = Vector3(0.0, SIGN_HEIGHT + 0.12, 0.062)
-	add_child(_sign_text)
+	_sign.add_child(_sign_text)
 	_sign_lit = false
 	light_sign(true)
 

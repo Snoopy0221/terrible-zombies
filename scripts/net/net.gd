@@ -466,6 +466,9 @@ func _request_world() -> void:
 	if RoundManager.round_number > 0:
 		_round_started.rpc_id(to, RoundManager.round_number, RoundManager.remaining)
 		_round_progress.rpc_id(to, RoundManager.remaining, RoundManager.alive_count())
+	var jackpots := get_tree().get_first_node_in_group("jackpots") as Jackpots
+	if jackpots:   # after the round: a new one resets the count
+		_jackpot_machines.rpc_id(to, jackpots.selling(), jackpots.used())
 
 
 func _track_zombies() -> void:
@@ -760,6 +763,19 @@ func _jackpot(index: int, seconds: float) -> void:
 	var j := get_tree().get_first_node_in_group("jackpots") as Jackpots
 	if j:
 		j.play(index, seconds)
+
+
+## Host: the machines that sell jackpots this game.
+func send_jackpot_machines(indices: PackedInt32Array) -> void:
+	if is_host():
+		_jackpot_machines.rpc(indices, 0)
+
+
+@rpc("authority", "reliable")
+func _jackpot_machines(indices: PackedInt32Array, used: int) -> void:
+	var j := get_tree().get_first_node_in_group("jackpots") as Jackpots
+	if j:
+		j.set_selling(indices, used)
 
 
 ## Guest: this player paid to rig machine `index`.

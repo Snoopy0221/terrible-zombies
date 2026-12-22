@@ -137,6 +137,7 @@ var player_carries_all_guns := false  ## true: start with every gun, as before t
 var net_respawn_time := 5.0         ## seconds a downed co-op player waits to come back
 
 # --- Sound bait (slot machine jackpots, scripts/props/jackpots.gd) --------
+var slot_bait_machines := 4         ## in the slots room, picked at random each game, sell jackpots
 var slot_bait_cost := 250           ## points to rig a machine
 var slot_bait_time := 14.0          ## seconds it rings and draws zombies
 var slot_bait_radius := 45.0        ## metres: zombies nearer than this come to it
@@ -145,8 +146,7 @@ var slot_bait_rest_time := 40.0     ## seconds before the same machine can ring 
 var slot_bait_ignore_distance := 4.0
 ## A zombie that's shot forgets the machine for this long and goes for the player.
 var slot_bait_deaf_time := 5.0
-## Jackpots a round, shared by everyone. Which machines sell them: JACKPOT_SLOTS
-## in scripts/dev/build_casino_map.gd.
+## Jackpots a round, shared by everyone.
 var slot_bait_per_round := 2
 
 # --- Perks (sold by the perk machines, scripts/props/perk_machine.gd) ------------------

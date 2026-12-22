@@ -1,8 +1,8 @@
 class_name Jackpots
 extends Node
 ## Sound bait: runs every SlotMachine's jackpots. One machine rings at a time.
-## None goes off by itself: a player facing a machine that sells jackpots
-## (SlotMachine.sells_jackpots) presses E and pays Config.slot_bait_cost to rig
+## Config.slot_bait_machines of those in the slots room, picked at random each
+## game, sell them. None goes off by itself: a player facing one presses E and pays Config.slot_bait_cost to rig
 ## it, drawing the zombies away from everyone for Config.slot_bait_time. There
 ## are Config.slot_bait_per_round a round, shared by all the players.
 ## In co-op the host decides; Net tells the others, and guests ask it.
@@ -40,6 +40,43 @@ func _ready() -> void:
 		key.physical_keycode = KEY_E
 		InputMap.action_add_event("interact", key)
 	_prompt = HudPrompt.create(self)
+	if not Net.is_client():   # guests hear from the host
+		_pick()
+
+
+## Offline or host: which machines sell jackpots this game.
+func _pick() -> void:
+	var all := machines()
+	var could: Array[int] = []
+	for i in all.size():
+		var m: SlotMachine = all[i]
+		if m.slots_room and m.is_upright():
+			could.append(i)
+	could.shuffle()
+	set_selling(PackedInt32Array(could.slice(0, Config.slot_bait_machines)), 0)
+	Net.send_jackpot_machines(selling())
+
+
+## The machines that sell jackpots, by index.
+func selling() -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var all := machines()
+	for i in all.size():
+		if (all[i] as SlotMachine).sells_jackpots:
+			out.append(i)
+	return out
+
+
+## Jackpots so far this round.
+func used() -> int:
+	return _used
+
+
+func set_selling(indices: PackedInt32Array, used_up: int) -> void:
+	_used = used_up
+	var all := machines()
+	for i in all.size():
+		(all[i] as SlotMachine).set_sells_jackpots(indices.has(i))
 
 
 func ringing() -> SlotMachine:

@@ -356,22 +356,20 @@ func _main_floor() -> void:
 ## a cross aisle between them, in line with the door from the main floor.
 const SLOT_YS := [3.4, 16.6]
 const SLOTS_PER_RUN := 12
-## The only machines that sell jackpots (sound bait): four spread over the slot
-## hall, two in the hotel (casino_hotel.gd: behind the grand stair, the bar).
-const JACKPOT_SLOTS := ["Slot8", "Slot30", "Slot89", "Slot113", "HotelSlot1", "HotelSlot3"]
 
 
 func _slot_hall() -> void:
 	# Rows of real slot machines, back to back, facing the aisles: the rows sit
 	# K times further apart and run the length of the bigger hall, in two runs.
+	# Jackpots picks a few of them each game to sell jackpots (slots_room).
 	var n := 0
 	for x in [-27.0, -22.5, -18.0]:
 		_g(x, 0)
 		for y0 in SLOT_YS:
 			for i in SLOTS_PER_RUN:
 				var y: float = y0 + i * 0.8
-				_prop("slot_machine", "Slot%d" % n, x + 0.31, y, 0.0, PI * 0.5)
-				_prop("slot_machine", "Slot%d" % (n + 1), x - 0.31, y, 0.0, -PI * 0.5)
+				_prop("slot_machine", "Slot%d" % n, x + 0.31, y, 0.0, PI * 0.5).set("slots_room", true)
+				_prop("slot_machine", "Slot%d" % (n + 1), x - 0.31, y, 0.0, -PI * 0.5).set("slots_room", true)
 				n += 2
 	# One toppled machine by the door to the main floor.
 	_g(-14.0, 6.0)
@@ -658,8 +656,6 @@ func _prop(scene: String, name: String, x: float, y: float, z: float, yaw: float
 	n.position = _p(x, y, z)
 	n.rotation.y = yaw
 	_add(_props, n)
-	if scene == "slot_machine" and name in JACKPOT_SLOTS:
-		n.set("sells_jackpots", true)
 	if scene == "bar_stool":
 		seats.append(n.position)
 	return n

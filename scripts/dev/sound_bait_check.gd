@@ -47,6 +47,13 @@ func _run() -> void:
 	for i in all.size():
 		if all[i].name == MACHINE:
 			index = i
+	_check_pick(jackpots, all, config)
+	# A known four for the rest, MACHINE among them.
+	var chosen: Array[int] = [index]
+	for i in all.size():
+		if all[i].slots_room and i % 40 == 0 and i != index and chosen.size() < config.slot_bait_machines:
+			chosen.append(i)
+	jackpots.set_selling(PackedInt32Array(chosen), 0)
 	var m: Node3D = all[index]
 	var lure: Vector3 = m.lure_point()
 	var map: RID = m.get_world_3d().navigation_map
@@ -120,10 +127,7 @@ func _run() -> void:
 	_check(moved >= COUNT - 1, "%d of %d left the machine" % [moved, COUNT])
 
 	# Which machines, and how many a round.
-	var names: Array = load("res://scripts/dev/build_casino_map.gd").JACKPOT_SLOTS
 	var selling := all.filter(func(s: Node) -> bool: return s.sells_jackpots)
-	_check(selling.size() == names.size() and selling.all(func(s: Node) -> bool: return String(s.name) in names),
-			"%d of %d machines sell jackpots, the builder's list" % [selling.size(), all.size()])
 	var plain: int = all.find(all.filter(func(s: Node) -> bool: return not s.sells_jackpots and s.is_upright())[0])
 	points.total = 10000
 	jackpots._use(plain)
@@ -150,6 +154,22 @@ func _run() -> void:
 
 	print("all passed" if _failures == 0 else "%d failed" % _failures)
 	quit(1 if _failures else 0)
+
+
+## A few of the slots room's machines, others each time.
+func _check_pick(jackpots: Node, all: Array, config: Node) -> void:
+	var seen := {}
+	var good := true
+	for i in 12:
+		if i > 0:
+			jackpots._pick()
+		var picked: PackedInt32Array = jackpots.selling()
+		seen[picked] = true
+		good = good and picked.size() == config.slot_bait_machines
+		for k in picked:
+			good = good and all[k].slots_room and all[k].is_upright() and String(all[k].name).trim_prefix("Slot").is_valid_int()
+	_check(good, "%d of the %d machines sell jackpots, all in the slots room" % [config.slot_bait_machines, all.size()])
+	_check(seen.size() > 8, "a different few each game (%d of 12 picks differ)" % seen.size())
 
 
 ## 140 s of a real round (they used to go off every 70 to 130), the zombies held still.
