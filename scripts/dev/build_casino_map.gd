@@ -9,21 +9,30 @@ extends SceneTree
 ## Rooms: Parking garage (player start) -> Lobby -> Main casino floor -> stairs
 ## -> High rollers lounge (raised 3 m) -> the vault (Pack-a-Punch). Lobby west: Buffet & kitchen. Lobby
 ## east: Security & back offices. Main floor west: Slot hall. East: Blackjack
-## & poker pit. Doorways are open for now; gold floor strips mark where
-## buyable doors go.
+## & poker pit. Service corridors join the buffet and kitchen to the slot hall,
+## and security and the offices to the pit. Doorways are open for now; gold
+## floor strips mark where buyable doors go.
 ##
 ## Expanded 1.5x (K) from the blockout: every room, doorway and flight of stairs is K
 ## times bigger across, walls are 4 m tall. Furniture keeps its size: each
 ## group (a table and its chairs and chips, a bar and its stools...) moves out
 ## to K times where it stood, as one piece (see _g), so the rooms get more
 ## floor between things but every arrangement is the original one.
+##
+## Then the rooms move apart (SHIFT) and hallways join them (casino_hallways.gd).
+## Everything in a room, doorways included, is still written in the "plan": the
+## map as it was with the rooms wall to wall (ROOMS). _in(room) picks whose shift
+## applies to what follows. World position = plan position + SHIFT[room].
 
 const OUT := "res://scenes/casino.tscn"
 const K := 1.5            ## layout scale from the blockout
 const WALL_H := 4.0
 const WALL_T := 0.3
 const LOUNGE_Z := 3.0
-const LAMP_LIFT := 0.9    ## lamps hang this much higher than in the 3 m blockout
+const LAMP_LIFT := 0.3    ## lamps hang this much higher than in the 3 m blockout: just under the beams
+const LAMP_POWER := 5.0   ## every room lamp, brighter or dimmer together
+const BOUNCE := 0.5       ## see _lamps
+const LAMP_FOG := 0.25    ## how much the lamps light the fog round them: warm pools in the dark
 const PLAYER_START := Vector2(0.0, -32.25)   # x, y (already scaled)
 const WINDOW_W := 1.6     ## m wide
 const WINDOW_SILL := 0.7  ## m from the floor to the sill
@@ -38,6 +47,57 @@ const WINDOWS := [
 	[-15.93, -42.0, Vector2(0, -1)],   # garage south wall, between the cars
 ]
 
+## The rooms on the plan: x0, y0, x1, y1 (scaled wall lines).
+const ROOMS := {
+	"Garage": [-24.0, -42.0, 24.0, -21.0], "Lobby": [-12.0, -21.0, 12.0, 0.0],
+	"Buffet": [-30.0, -21.0, -12.0, 0.0], "Kitchen": [-45.0, -21.0, -30.0, 0.0],
+	"Security": [12.0, -21.0, 30.0, 0.0], "Offices": [30.0, -21.0, 45.0, 0.0],
+	"Slots": [-45.0, 0.0, -18.0, 30.0], "Main": [-18.0, 0.0, 18.0, 30.0],
+	"Pit": [18.0, 0.0, 45.0, 30.0], "Lounge": [-15.0, 30.0, 15.0, 54.0],
+}
+## How far each room stands from its place on the plan (x east, y north): the
+## gaps are the hallways' lengths. A room that isn't listed doesn't move.
+const SHIFT := {
+	"Lobby": Vector2(0, 8), "Main": Vector2(0, 17), "MainFloor": Vector2(0, 17),
+	"Lounge": Vector2(0, 17), "Vault": Vector2(0, 17),
+	"Buffet": Vector2(-7, 8), "Kitchen": Vector2(-11, 8),
+	"Security": Vector2(7, 8), "Offices": Vector2(11, 8),
+	"Slots": Vector2(-9, 17), "Pit": Vector2(8, 17),
+}
+## Doorways, on the plan: room, centre x, y; the wall runs along x?; opening
+## width; frame ("marble", "open": marble without a header, "staff": steel);
+## neon sign read from inside the room (where it leads), from the hall (the room).
+const DOORS := [
+	["Garage", 0.0, -21.0, true, 4.5, "marble", "LOBBY", "PARKING"],
+	["Lobby", 0.0, -21.0, true, 4.5, "marble", "PARKING", "LOBBY"],
+	["Lobby", 0.0, 0.0, true, 6.0, "marble", "CASINO", "LOBBY"],
+	["Lobby", -12.0, -9.75, false, 4.0, "marble", "BUFFET", "LOBBY"],
+	["Lobby", 12.0, -9.75, false, 3.6, "marble", "SECURITY", ""],
+	["Main", 0.0, 0.0, true, 6.0, "marble", "LOBBY", "CASINO"],
+	["Main", -18.0, 14.25, false, 4.5, "marble", "SLOTS", "CASINO"],
+	["Main", 18.0, 14.25, false, 4.5, "marble", "BLACKJACK", "CASINO"],
+	["Main", 0.0, 30.0, true, 9.0, "open", "", ""],
+	["Slots", -18.0, 14.25, false, 4.5, "marble", "CASINO", "SLOTS"],
+	["Slots", -30.75, 0.0, true, 3.6, "marble", "BUFFET", "SLOTS"],
+	["Pit", 18.0, 14.25, false, 4.5, "marble", "CASINO", "BLACKJACK"],
+	["Pit", 30.75, 0.0, true, 3.6, "marble", "SECURITY", "BLACKJACK"],
+	["Buffet", -12.0, -9.75, false, 4.0, "marble", "LOBBY", "BUFFET"],
+	["Buffet", -27.5, 0.0, true, 3.2, "marble", "SLOTS", "BUFFET"],
+	["Buffet", -30.0, -5.25, false, 3.0, "staff", "KITCHEN", "BUFFET"],
+	["Kitchen", -30.0, -5.25, false, 3.0, "staff", "BUFFET", "KITCHEN"],
+	["Kitchen", -32.1, 0.0, true, 2.6, "staff", "SLOTS", "KITCHEN"],
+	["Security", 12.0, -9.75, false, 3.6, "marble", "LOBBY", "SECURITY"],
+	["Security", 27.5, 0.0, true, 3.0, "staff", "BLACKJACK", "SECURITY"],
+	["Security", 30.0, -5.25, false, 3.0, "staff", "OFFICES", "SECURITY"],
+	["Offices", 30.0, -5.25, false, 3.0, "staff", "SECURITY", "OFFICES"],
+	["Offices", 32.1, 0.0, true, 2.6, "staff", "BLACKJACK", "OFFICES"],
+]
+const SIGN_COLORS := {
+	"LOBBY": Color(0.9, 0.9, 0.9), "PARKING": Color(0.9, 0.9, 0.9), "CASINO": Color(1.0, 0.42, 0.36),
+	"BUFFET": Color(1.0, 0.7, 0.3), "KITCHEN": Color(0.85, 0.95, 1.0), "SECURITY": Color(0.4, 1.0, 0.5),
+	"OFFICES": Color(0.4, 1.0, 0.5), "SLOTS": Color(1.0, 0.3, 0.8), "BLACKJACK": Color(0.3, 1.0, 0.6),
+}
+
 var _root: Node3D
 var _nav: NavigationRegion3D
 var _geo: CSGCombiner3D
@@ -47,6 +107,8 @@ var _mats := {}
 var _grime: Texture2D
 var _props: Node3D   # partner props (slot machines, tables, the mystery box), carved into the navmesh
 var _shift := Vector2.ZERO   # see _g
+var _off := Vector2.ZERO     # see _in
+var wall_room := {}          # wall box -> the room it belongs to (casino_overhaul.gd trims it)
 
 
 func _initialize() -> void:
@@ -81,19 +143,25 @@ func _run() -> void:
 	_floors()
 	_walls()
 	_lounge_stairs()
-	for room in [_garage, _lobby, _main_floor, _slot_hall, _pit, _buffet, _security, _lounge]:
-		room.call()
-		_g0()
+	for r in [["Garage", _garage], ["Lobby", _lobby], ["Main", _main_floor], ["Slots", _slot_hall], ["Pit", _pit],
+			["Buffet", _buffet], ["Security", _security], ["Lounge", _lounge]]:
+		_in(r[0])
+		(r[1] as Callable).call()
+	_in("Garage")
 	load("res://scripts/dev/casino_details.gd").new(self).build()   # furniture and clutter in every room
 	_signs()
 	_lamps()
 	load("res://scripts/dev/casino_overhaul.gd").new(self).build()   # architecture, detailed pieces, fixtures, decay
+	_in("Garage")
 	_zombie_spawns()
 	_windows()
 	load("res://scripts/dev/casino_garage_levels.gd").new(self).build()   # garage decks P2 and P3, stairs, outside
 	load("res://scripts/dev/casino_hotel.gd").new(self).build()   # the hotel, off the garage stairs
 	load("res://scripts/dev/casino_vault.gd").new(self).build()   # the vault behind the lounge
 	load("res://scripts/dev/casino_lounge_stairs.gd").new(self).build()   # the steps up to the lounge
+	load("res://scripts/dev/casino_hallways.gd").new(self).build()   # the hallways between the rooms
+	load("res://scripts/dev/casino_dressing.gd").new(self).build()   # more in the big rooms
+	_in("Garage")
 
 	# Bake the navmesh now, so the map loads with it.
 	root.add_child(_root)
@@ -123,7 +191,27 @@ func _add(parent: Node, n: Node) -> Node:
 
 
 func _p(x: float, y: float, z: float) -> Vector3:
-	return Vector3(x + _shift.x, z, -(y + _shift.y))
+	return Vector3(x + _shift.x + _off.x, z, -(y + _shift.y + _off.y))
+
+
+## What follows is in `room`: it moves with it (SHIFT).
+func _in(room: String) -> void:
+	_off = SHIFT.get(room, Vector2.ZERO)
+	_shift = Vector2.ZERO
+
+
+## The room at a point on the plan, "" outside them all.
+static func plan_room(x: float, y: float) -> String:
+	for room: String in ROOMS:
+		var r: Array = ROOMS[room]
+		if x > r[0] and x < r[2] and y > r[1] and y < r[3]:
+			return room
+	return ""
+
+
+## How far the room at a point on the plan has moved.
+static func shift_at(x: float, y: float) -> Vector2:
+	return SHIFT.get(plan_room(x, y), Vector2.ZERO)
 
 
 ## Places what follows as one group: (x, y) is where the group stood in the
@@ -198,18 +286,15 @@ func _paint(name: String, x0: float, y0: float, x1: float, y1: float, m: Materia
 # --- Layout ----------------------------------------------------------------------
 
 func _floors() -> void:
-	var rooms := [
-		["Garage", -16, -28, 16, -14, "asphalt"],
-		["Lobby", -8, -14, 8, 0, "casino_carpet"],
-		["Buffet", -30, -14, -8, 0, "dark_planks"],
-		["Security", 8, -14, 30, 0, "concrete_block"],
-		["SlotHall", -30, 0, -12, 20, "casino_carpet"],
-		["MainFloor", -12, 0, 12, 20, "casino_carpet"],
-		["Pit", 12, 0, 30, 20, "casino_carpet"],
-	]
-	for r in rooms:
-		_box("Floor" + r[0], r[1] * K, r[2] * K, -0.5, r[3] * K, r[4] * K, 0.0, _pbr(r[5]))
+	var stuff := {"Garage": "asphalt", "Lobby": "casino_carpet", "Buffet": "dark_planks", "Kitchen": "dark_planks",
+			"Security": "concrete_block", "Offices": "concrete_block", "Slots": "casino_carpet", "Main": "casino_carpet",
+			"Pit": "casino_carpet"}
+	for room: String in stuff:
+		var r: Array = ROOMS[room]
+		_in(room)
+		_box("Floor" + room, r[0], r[1], -0.5, r[2], r[3], 0.0, _pbr(stuff[room]))
 	# The lounge sits on a solid podium north of the main floor.
+	_in("Lounge")
 	_box("LoungePodium", -10 * K, 20 * K, -0.5, 10 * K, 36 * K, LOUNGE_Z, _mat("Podium", Color(0.12, 0.11, 0.12), 0.6))
 
 
@@ -257,26 +342,48 @@ func _window_gaps(line: float, along_x: bool) -> Array:
 	return gaps
 
 
+## The four walls of a room on the ground floor, open at its DOORS.
+func _room_walls(room: String) -> void:
+	_in(room)
+	var r: Array = ROOMS[room]
+	for side in ["S", "N", "W", "E"]:
+		var along_x: bool = side == "S" or side == "N"
+		var line: float = {"S": r[1], "N": r[3], "W": r[0], "E": r[2]}[side]
+		var a0: float = r[0] if along_x else r[1]
+		var a1: float = r[2] if along_x else r[3]
+		var gaps := []
+		for d in DOORS:
+			if d[0] == room and d[3] == along_x and is_equal_approx(d[2] if along_x else d[1], line):
+				var c: float = d[1] if along_x else d[2]
+				gaps.append([c - d[4] * 0.5, c + d[4] * 0.5])
+		if room == "Garage":
+			gaps += _window_gaps(line, along_x)
+			if side == "W":
+				gaps.append([-28.35, -26.6])   # the stair core's door (casino_garage_levels.gd)
+			elif side == "N":
+				a0 = -30.65                    # it's the stair core's north wall too
+		gaps.sort_custom(func(a, b): return a[0] < b[0])
+		var before := _geo.get_child_count()
+		if along_x:
+			_wall_x("Wall%s%s" % [room, side], line, a0, a1, gaps)
+		else:
+			_wall_y("Wall%s%s" % [room, side], line, a0, a1, gaps)
+		for i in range(before, _geo.get_child_count()):
+			wall_room[_geo.get_child(i)] = room
+
+
 func _walls() -> void:
-	_wall_x("GarageSouth", -28 * K, -16 * K, 16 * K, _window_gaps(-28 * K, true))
-	_wall_x("WallGarageLobby", -14 * K, -30 * K, 30 * K, _k([[-1.5, 1.5]]))
-	_wall_x("WallMidline", 0, -30 * K, 30 * K, _k([[-22, -19], [-2, 2], [19, 22]]))
-	_wall_x("WallNorth", 20 * K, -30 * K, 30 * K, _k([[-3, 3]]))
-	_wall_y("WallWest", -30 * K, -14 * K, 20 * K)
-	_wall_y("WallEast", 30 * K, -14 * K, 20 * K)
-	# The stair core's door (casino_garage_levels.gd) is in the west wall too.
-	_wall_y("GarageWest", -16 * K, -28 * K, -14 * K, _window_gaps(-16 * K, false) + [[-28.35, -26.6]])
-	_wall_y("GarageEast", 16 * K, -28 * K, -14 * K, _window_gaps(16 * K, false))
-	_wall_y("LobbyWest", -8 * K, -14 * K, 0, _k([[-8, -5]]))
-	_wall_y("LobbyEast", 8 * K, -14 * K, 0, _k([[-8, -5]]))
-	_wall_y("MainWest", -12 * K, 0, 20 * K, _k([[8, 11]]))
-	_wall_y("MainEast", 12 * K, 0, 20 * K, _k([[8, 11]]))
-	_wall_y("KitchenWall", -20 * K, -14 * K, 0, _k([[-5, -2]]))
-	_wall_y("OfficeWall", 20 * K, -14 * K, 0, _k([[-5, -2]]))
+	for room: String in ROOMS:
+		if room != "Lounge":
+			_room_walls(room)
+	_in("Lounge")
+	var from := _geo.get_child_count()
 	var lw := _mat("LoungeWall", Color(0.32, 0.26, 0.16), 0.6)
 	_wall_x("LoungeNorth", 36 * K, -10 * K, 10 * K, [[-2.3, 2.3]], LOUNGE_Z, WALL_H, lw)
 	_wall_y("LoungeWest", -10 * K, 20 * K, 36 * K, [], LOUNGE_Z, WALL_H, lw)
 	_wall_y("LoungeEast", 10 * K, 20 * K, 36 * K, [], LOUNGE_Z, WALL_H, lw)
+	for i in range(from, _geo.get_child_count()):
+		wall_room[_geo.get_child(i)] = "Lounge"
 	_wall_x("LoungeRail", 20 * K + 0.15, -10 * K, 10 * K, _k([[-3, 3]]), LOUNGE_Z, 1.0, lw)
 	# Where the buyable doors will go: marble thresholds with brass inlays, in
 	# casino_overhaul.gd's framed entrances.
@@ -286,6 +393,7 @@ func _walls() -> void:
 ## z 0 -> 3): the smooth slope you walk on, and the sides. The slope is invisible;
 ## casino_lounge_stairs.gd builds the steps you see over it.
 func _lounge_stairs() -> void:
+	_in("Main")
 	var run := 8.0 * K
 	var ang := atan2(LOUNGE_Z, run)
 	var b := CSGBox3D.new()
@@ -404,6 +512,7 @@ func _buffet() -> void:
 	for t in [[-16, -7], [-12, -7]]:
 		_g(t[0], t[1])
 		_cyl("DinerTable", t[0], t[1], 0, 0.9, 0.8, _mat("DinerTable", Color(0.55, 0.45, 0.32), 0.6))
+	_in("Kitchen")
 	_g(-30, -7.25)
 	_box("KitchenCounter", -29.5, -13.5, 0, -28.5, -1, 1.0, steel)
 	var stove := _mat("Stove", Color(0.18, 0.18, 0.2), 0.5)
@@ -424,6 +533,7 @@ func _security() -> void:
 		var x := 10.5 + i
 		_box("Monitor", x - 0.4, -0.6, 1.0, x + 0.4, -0.45, 1.6, screen)
 	# The office desks are built in casino_overhaul.gd.
+	_in("Offices")
 	_g(30, -12.5)
 	_box("PowerSwitch", 29.4, -13, 0.8, 29.85, -12, 2.0, _mat("Power", Color(1.0, 0.85, 0.0), 0.3, 2.5, false))
 
@@ -446,56 +556,53 @@ func _lounge() -> void:
 	# The vault behind the north wall, and its door, are built in casino_vault.gd.
 
 
-## Neon signs in the doorways, one per side, each naming the room you'd walk
-## into (single-sided, so neither reads mirrored).
+## Neon signs in the doorways, one per side: inside a room, where the hall leads;
+## in the hall, the room you'd walk into (single-sided, so neither reads mirrored).
 func _signs() -> void:
-	# [x, y, z, wall along x?, text seen from the south/west side, from the north/east side, colour]
-	var signs := [
-		[0, -14, 3.15, true, "LOBBY", "PARKING", Color(0.9, 0.9, 0.9)],
-		[0, 0, 3.15, true, "CASINO", "LOBBY", Color(1.0, 0.3, 0.3)],
-		[-8, -6.5, 3.15, false, "LOBBY", "BUFFET", Color(1.0, 0.7, 0.3)],
-		[8, -6.5, 3.15, false, "SECURITY", "LOBBY", Color(0.4, 1.0, 0.5)],
-		[-12, 9.5, 3.15, false, "CASINO", "SLOTS", Color(1.0, 0.3, 0.8)],
-		[12, 9.5, 3.15, false, "BLACKJACK", "CASINO", Color(0.3, 1.0, 0.6)],
-		[-20.5, 0, 3.15, true, "SLOTS", "BUFFET", Color(1.0, 0.3, 0.8)],
-		[20.5, 0, 3.15, true, "BLACKJACK", "SECURITY", Color(0.3, 1.0, 0.6)],
-		[0, 20.13, LOUNGE_Z + 3.0, true, "HIGH ROLLERS", "", Color(1.0, 0.8, 0.3)],
-	]
-	for s in signs:
-		s[0] *= K   # doorways moved out with the walls
-		s[1] *= K
+	for d in DOORS:
+		var r: Array = ROOMS[d[0]]
+		_in(d[0])
+		# Which way into the room from the doorway: +1 east or north.
+		var inward := signf((r[1] + r[3]) * 0.5 - d[2]) if d[3] else signf((r[0] + r[2]) * 0.5 - d[1])
 		for side in [0, 1]:
-			var text: String = s[4 + side]
-			if text == "":
-				continue
-			var l := Label3D.new()
-			l.name = "Sign" + text.replace(" ", "")
-			l.text = text
-			l.font_size = 96
-			l.pixel_size = 0.004
-			l.modulate = s[6]
-			l.shaded = false
-			l.double_sided = false
-			var off := 0.2 if side == 0 else -0.2   # toward the side it's read from
-			if s[3]:
-				# Wall along x: south is +Z in Godot.
-				l.position = _p(s[0], s[1] - off, s[2])
-				l.rotation.y = 0.0 if side == 0 else PI
-			else:
-				# Wall along y: west is -X.
-				l.position = _p(s[0] - off, s[1], s[2])
-				l.rotation.y = -PI * 0.5 if side == 0 else PI * 0.5
-			_add(_decor, l)
+			var text: String = d[6 + side]
+			if text != "":
+				# Staff doors are lower, and so are the halls behind them.
+				var staff: bool = d[5] == "staff"
+				_sign(text, d[1], d[2], 2.98 if staff else 3.15, d[3], inward if side == 0 else -inward, SIGN_COLORS[text], 64 if staff else 96)
+	_in("Lounge")
+	_sign("HIGH ROLLERS", 0.0, 20.13 * K, LOUNGE_Z + 3.0, true, -1.0, Color(1.0, 0.8, 0.3))
+
+
+## One neon sign on a wall line, read from its `toward` side (+1: north or east).
+func _sign(text: String, x: float, y: float, z: float, along_x: bool, toward: float, color: Color, size := 96) -> void:
+	var l := Label3D.new()
+	l.name = "Sign" + text.replace(" ", "")
+	l.text = text
+	l.font_size = size
+	l.pixel_size = 0.004
+	l.modulate = color
+	l.shaded = false
+	l.double_sided = false
+	if along_x:
+		l.position = _p(x, y + 0.2 * toward, z)
+		l.rotation.y = 0.0 if toward < 0.0 else PI
+	else:
+		l.position = _p(x + 0.2 * toward, y, z)
+		l.rotation.y = -PI * 0.5 if toward < 0.0 else PI * 0.5
+	_add(_decor, l)
 
 
 func _lamp(name: String, x: float, y: float, z: float, color: Color, energy: float, rng: float, group := "") -> void:
 	var l := OmniLight3D.new()
 	l.name = name
 	l.light_color = color
-	l.light_energy = energy * 1.35    # bigger rooms, higher ceilings
-	l.omni_range = rng * K
+	l.light_energy = energy * LAMP_POWER
+	l.omni_range = rng * K * 1.2
 	l.omni_attenuation = 1.2
-	l.light_volumetric_fog_energy = 0.0
+	l.light_volumetric_fog_energy = LAMP_FOG
+	l.light_specular = 0.25
+	_off = shift_at(x * K, y * K)
 	l.position = _p(x * K, y * K, z + LAMP_LIFT)
 	_add(_root.get_node("CasinoLamps"), l)
 	if group != "":
@@ -506,18 +613,30 @@ func _lamps() -> void:
 	var lamps := Node3D.new()
 	lamps.name = "CasinoLamps"
 	_add(_root, lamps)
+	# What bounces off the floors: two faint lights from below, no shadows, so the
+	# ceilings and the walls the lamps don't reach aren't plain black.
+	for i in 2:
+		var d := DirectionalLight3D.new()
+		d.name = "Bounce%d" % i
+		d.rotation = Vector3(0.75, [0.6, 0.6 + PI][i], 0.0)
+		d.light_color = Color(1.0, 0.8, 0.62) if i == 0 else Color(0.72, 0.78, 1.0)
+		d.light_energy = BOUNCE
+		d.light_specular = 0.0
+		d.light_volumetric_fog_energy = 0.0
+		d.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+		_add(lamps, d)
 	_lamp("GarageW", -8, -21, 2.8, Color(1.0, 0.6, 0.25), 2.5, 12, "flicker_lamp")
 	_lamp("GarageE", 8, -21, 2.8, Color(1.0, 0.6, 0.25), 2.5, 12, "dying_lamp")
 	_lamp("Lobby", 0, -7, 2.8, Color(1.0, 0.85, 0.6), 2.5, 12)
 	_lamp("Buffet", -14, -7, 2.8, Color(1.0, 0.8, 0.55), 2.0, 10)
 	_lamp("Kitchen", -25, -7, 2.8, Color(0.85, 0.95, 1.0), 2.0, 9, "flicker_lamp")
-	_lamp("Security", 14, -7, 2.6, Color(0.6, 1.0, 0.7), 1.5, 10)
-	_lamp("Alarm", 25, -7, 2.6, Color(1.0, 0.1, 0.05), 3.0, 10, "alarm_lamp")
+	_lamp("Security", 14, -7, 2.6, Color(0.78, 1.0, 0.84), 1.5, 10)
+	_lamp("Alarm", 25, -7, 2.6, Color(1.0, 0.1, 0.05), 1.4, 10, "alarm_lamp")
 	_lamp("SlotsPink", -21, 6, 2.6, Color(1.0, 0.3, 0.75), 2.5, 11, "flicker_lamp")
 	_lamp("SlotsCyan", -21, 15, 2.6, Color(0.3, 0.8, 1.0), 2.5, 11)
-	_lamp("MainW", -6, 7, 2.8, Color(1.0, 0.75, 0.45), 2.5, 12)
-	_lamp("MainE", 6, 7, 2.8, Color(1.0, 0.75, 0.45), 2.5, 12, "dying_lamp")
-	_lamp("MainN", 0, 16, 2.8, Color(1.0, 0.8, 0.5), 2.0, 10)
+	_lamp("MainW", -6, 7, 3.5, Color(1.0, 0.75, 0.45), 2.5, 12)
+	_lamp("MainE", 6, 7, 3.5, Color(1.0, 0.75, 0.45), 2.5, 12, "dying_lamp")
+	_lamp("MainN", 0, 16, 4.6, Color(1.0, 0.8, 0.5), 2.0, 10)
 	_lamp("PitS", 21, 6, 2.8, Color(1.0, 0.85, 0.6), 2.2, 11)
 	_lamp("PitN", 21, 14, 2.8, Color(1.0, 0.85, 0.6), 2.2, 11, "flicker_lamp")
 	_lamp("Lounge", 0, 28, LOUNGE_Z + 2.7, Color(1.0, 0.75, 0.35), 3.0, 14)
@@ -661,7 +780,7 @@ func _prop(scene: String, name: String, x: float, y: float, z: float, yaw: float
 	return n
 
 
-## Spots the mystery box can sit at (scaled x, y, z; the way its front faces),
+## Spots the mystery box can sit at (x, y on the plan, z; the way its front faces),
 ## each against a wall. It starts each game on a random one and moves between
 ## them (mystery_box.gd).
 const BOX_SPOTS := [
@@ -680,7 +799,7 @@ const BOX_SPOTS := [
 ]
 
 
-## The perk machines: map position, the way the front faces.
+## The perk machines: position on the plan (Godot axes), the way the front faces.
 ## Against walls, one to a room. Outside the navmesh region like the box, so
 ## zombies just brush past.
 const PERK_SPOTS := {
@@ -699,7 +818,9 @@ func _perk_machines() -> void:
 		var m: Node3D = (load("res://scenes/props/perk_machine.tscn") as PackedScene).instantiate()
 		m.name = String(id).to_pascal_case()
 		m.set("perk", id)
-		m.position = PERK_SPOTS[id][0]
+		var at: Vector3 = PERK_SPOTS[id][0]
+		var by := shift_at(at.x, -at.z)
+		m.position = at + Vector3(by.x, 0.0, -by.y)
 		var d: Vector3 = PERK_SPOTS[id][1]
 		m.rotation.y = atan2(d.x, d.z)
 		_add(all, m)
@@ -711,7 +832,8 @@ func _pack_a_punch() -> void:
 	var m: Node3D = (load("res://scenes/props/pack_a_punch.tscn") as PackedScene).instantiate()
 	m.name = "PackAPunch"
 	var at: Vector2 = load("res://scripts/dev/casino_vault.gd").MACHINE
-	m.position = Vector3(at.x, LOUNGE_Z, -at.y)
+	_in("Vault")
+	m.position = _p(at.x, at.y, LOUNGE_Z)
 	_add(_root, m)
 
 
@@ -737,14 +859,17 @@ func _vault_lock() -> void:
 		m.name = s[0]
 		m.set("index", i)
 		var d: Vector2 = s[4]
+		_off = shift_at(s[1], s[2])   # it moves with its room
 		m.position = _p(s[1], s[2], s[3] + BUTTON_HEIGHT) + Vector3(d.x, 0, -d.y) * 0.02
 		m.rotation.y = atan2(d.x, -d.y)
 		_add(all, m)
 	var vault: Script = load("res://scripts/dev/casino_vault.gd")
 	var door: Node3D = (load("res://scenes/props/vault_door.tscn") as PackedScene).instantiate()
 	door.name = "VaultDoor"
+	_in("Vault")
 	door.position = _p(vault.HINGE.x, vault.HINGE.y, LOUNGE_Z + vault.HOLE_Z)
 	_add(_root, door)
+	_in("Main")
 
 
 ## The mystery box and its spots. The box is outside the navmesh region (it
@@ -756,6 +881,7 @@ func _mystery_box() -> void:
 	for s in BOX_SPOTS:
 		var m := Marker3D.new()
 		m.name = s[0]
+		_off = shift_at(s[1], s[2])
 		m.position = _p(s[1], s[2], s[3])
 		var d: Vector2 = s[4]
 		m.rotation.y = atan2(d.x, -d.y)

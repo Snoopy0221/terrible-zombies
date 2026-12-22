@@ -860,6 +860,31 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - Placed by `scripts/dev/casino_corpses.gd` (lists at the top). Seated ones take the nearest chair that's still upright, so a rebuild can't leave one floating.
 - New check `scripts/dev/corpses_check.gd`.
 
+## 2026-12-21: Hallways between the rooms, second art pass
+- **Layout:** the casino's rooms no longer share walls. Each room is moved as one piece (`SHIFT`, `shift_at()` in `build_casino_map.gd`) and joined by ten halls and passages (`casino_hallways.gd`): Arrivals, Gallery, BuffetHall, SecurityHall, SlotsHall, PitHall, two bent service corridors (buffet + kitchen to slots, security + offices to pit), KitchenPass, OfficePass. The garage hasn't moved. Shifts in metres (east, north): lobby 0,8; main floor, lounge and vault 0,17; buffet -7,8; kitchen -11,8; security 7,8; offices 11,8; slots -9,17; pit 8,17. **Anything placed by hand at old casino coordinates has to move with its room.**
+- **Light:** ceilings now block the moon, which was the blue haze indoors. Indoor fog and exposure are set in `scripts/casino_map.gd`; if it's too bright, lower `tonemap_exposure` there first. `LIGHT` in `casino_hallways.gd` scales every hall lamp.
+- **Dressing** (`casino_dressing.gd`): columns, seating, rugs, craps table, prize car, wallpaper panels, inlaid thresholds. Paintings are original, made by `make_casino_art.gd`.
+- Frame time is level with before (about 16.5-17 ms over 30 views); the GPU does 0.3-0.5 ms more.
+- New check `hallways_check.gd` (about 25 s): paths, floors, ceilings, clear width, a player walking every hall both ways, signs visible.
+- Rough: the craps corner and the slot hall's east aisle are dim, the prize car is blocky. Zombies still spawn only at the garage, so they walk further to the far rooms.
+
+## 2026-12-21: Weight in walking, jumping and landing
+- `player.gd`: separate rates for setting off, building up to a sprint, stopping, braking and turning (constants under "How the body moves"; the `acceleration` export is gone). Top speeds unchanged (4.25 / 6.80 m/s).
+- Jumping: same height, heavier fall, lower jump if the button is let go, 0.1 s coyote time and jump buffer, little steering in the air. A sprinting jump reaches 5.9 m, was 6.6. Landings dip the view and cost speed by how hard they are; signal `landed(impact)` is there for a sound.
+- The view shifts and rolls on springs but never pitches, so shots go where the camera points; right after a deck fall they land up to 10 cm above the crosshair.
+- Co-op figures tuck their legs in a jump and bend their knees on landing (`player_puppet.gd`). Not tried on two PCs.
+- New check `movement_check.gd` (about a minute). Don't let another window take the focus while it runs: one number came out wrong once, probably from that.
+
+## 2026-12-21: Reload animations
+- All seven guns: one left hand goes between the forend and the reload and carries the magazine, shell, ball or capsule. The bolt, slide or pump is worked only after running dry. Cancelled reloads ease back, and going down cancels one. Times, ammo and damage unchanged.
+- Shared code in `scripts/weapons/`: `reload_rig.gd`, `mag_reload.gd` (MPL, AK), `shell_reload.gd` (Susie, SPAS-12), `pistol_reload.gd`.
+- New check `reload_check.gd` (about 75 s, headless); a folder after `--` saves strips.
+- `weapons_check.gd`: the acid gun's average shots to kill is random (7.3 to 8.3 seen, limit 7.5), so it fails now and then.
+
+## 2026-12-21: Stairs, vault lock and corpses in the hallway layout
+- The three entries above ("The vault is locked", "Stairs up to the high rollers", "The dead") came from main and were made on the old layout. They now move with their rooms: the stairs with the main floor, the vault door with the vault, each button and corpse with the room it's in. `VAULT_BUTTONS` and the lists in `casino_corpses.gd` are still written in plan coordinates, like `BOX_SPOTS`.
+- `lounge_stairs_check.gd` and `vault_check.gd`: only the positions changed (17 m further north).
+
 ## 2026-12-21: The hotel, off the garage stairs
 - West of the garage, two floors, in by the garage stair core: its west wall now has a door on P2 (hotel lobby) and one on P3 (rooms). The grand stair inside joins the two floors, so it's a loop with two ways in and out.
   - **Lobby floor (4.25 m):** reception with its key rack, the grand stair under a chandelier, payphones and three slot machines behind it, the Last Call bar (piano, another slot machine) and the laundry.
@@ -869,7 +894,7 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - Four new zombie windows with scaffolds (bar, laundry, 301, suite), spawns `Hotel1` to `Hotel4`: 12 spawns in all. Two new mystery box spots (lobby, suite): 12 in all, and `mystery_box_spots_check.gd` expects 12.
 - Shared scripts: `casino_garage_levels.gd` (the two doors, and the deck numbers moved over them), `build_casino_map.gd` (one line and the box spots), `casino_overhaul.gd` (`_sofa()`'s armrests stuck out behind it; the lounge's sofas are fixed too).
 - `casino.tscn` is rebuilt. If it clashes in a merge, merge the scripts and rebuild instead of merging the scene.
-- Navmesh 3356 polygons. Frame rate in the hotel is in the same range as the rest of the map.
+- Navmesh 3884 polygons, with the hallways. Frame rate in the hotel is in the same range as the rest of the map.
 - New check `scripts/dev/hotel_check.gd`: `-- nav walk climb`, or `-- shots=<folder>`. The parts can run side by side.
 - Not done: no corpses, perk machine or buyable doors in the hotel yet.
 
@@ -878,3 +903,8 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - No slot machine goes off by itself any more. A player pays for each jackpot (250 points, `Config.slot_bait_cost`) and it lasts 14 s (`Config.slot_bait_time`).
 - Four machines in the slots room sell them (`Config.slot_bait_machines`), picked at random at the start of each game from its 144 upright ones (`slots_room`, set by the map builder). In co-op the host picks and tells the guests. They have a JACKPOT sign on top, lit while one is to be had. The rest are scenery.
 - Two a round, shared by everyone (`Config.slot_bait_per_round`). The prompt says how many are left. The host keeps count in co-op; everyone must be on the same build.
+
+## 2026-12-22: The hotel and the hallways together
+- The hotel stands with the garage, which the hallway layout left in place; the casino moved north, away from it. Its north side used the casino's old south wall at street level, so it has its own there now.
+- Random jackpots, and their `Config.slot_bait_random_*` settings, are gone for good: see "Jackpots are bought, never random".
+- `corpses_check.gd` fails "bleeds when shot" with `--fixed-fps 60` and passes without it. It did before this merge too.

@@ -36,8 +36,8 @@ func build() -> void:
 	all.name = "Corpses"
 	b._add(b._root, all)
 	for c: Array in SEATED:
-		var at := _seat(P(c[2], c[3], c[4]))
-		var to := P(c[5], c[6], c[4]) - at
+		var at := _seat(_at(c[2], c[3], c[4]))
+		var to := _at(c[5], c[6], c[4]) - at
 		var slumped: bool = c[8] == 0.0
 		_corpse(all, c[0], c[1], SLUMPED if slumped else TABLE, at, to, c[7], c[8], c[9], c[10])
 		_blood(at.x, -at.z, c[4], 0.3)
@@ -48,10 +48,17 @@ func build() -> void:
 				var r := 0.0 if i == 0 else rng.randf_range(0.12, 0.2)
 				cyl(_items, blood(), head.x + cos(a) * r, -head.z + sin(a) * r, c[4] + c[8] + 0.003, 0.13 if i == 0 else rng.randf_range(0.02, 0.06), 0.003, 14)
 	for c: Array in OTHERS:
-		var at := P(c[3], c[4], c[5])
-		_corpse(all, c[0], c[1], c[2], at, P(c[6], c[7], c[5]) - at, c[8], 0.0, c[9], c[10])
+		var at := _at(c[3], c[4], c[5])
+		_corpse(all, c[0], c[1], c[2], at, _at(c[6], c[7], c[5]) - at, c[8], 0.0, c[9], c[10])
 		_blood(at.x, -at.z, c[5], 0.45)
 	_finish()
+
+
+## A spot on the plan, moved with its room (build_casino_map.gd SHIFT). The rest of
+## this script works in world positions.
+func _at(x: float, y: float, z: float) -> Vector3:
+	var by: Vector2 = b.shift_at(x, y)
+	return P(x + by.x, y + by.y, z)
 
 
 ## The upright seat nearest to a spot.

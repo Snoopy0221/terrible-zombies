@@ -22,6 +22,8 @@ const MACHINE := Vector2(0.0, 62.2)
 func build() -> void:
 	rng.seed = 777
 	_lamps = b._root.get_node("OverhaulLamps")
+	b._in("Vault")
+	_off = b.SHIFT["Vault"]
 	_shell()
 	use("Vault")
 	_doorway()

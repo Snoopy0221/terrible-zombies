@@ -61,13 +61,13 @@ var _steps_kit: Kit
 
 
 func P(x: float, y: float, z: float) -> Vector3:
-	return Vector3(x + _shift.x, z + _lz, -(y + _shift.y))
+	return Vector3(x + _shift.x + _off.x, z + _lz, -(y + _shift.y + _off.y))
 
 
 func build() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(MESH_DIR))
 	rng.seed = 4425
-	b._g0()
+	b._in("Garage")
 	_lamps = Node3D.new()
 	_lamps.name = "GarageDeckLamps"
 	b._add(b._root, _lamps)
@@ -750,7 +750,7 @@ func _cave_in(x: float, y: float) -> void:
 func _outside() -> void:
 	_lz = 0.0
 	use("Outside")
-	deck_plate("StreetAsphalt", -75.0, -95.0, 75.0, -21.0, -0.07, b._pbr("asphalt"))
+	deck_plate("StreetAsphalt", -75.0, -95.0, 75.0, 95.0, -0.07, b._pbr("asphalt"))   # under the casino too: no void behind the garage
 	var walk := M("Pavement", Color(0.4, 0.4, 0.38), 0.9, 0.0, true)
 	box(_items, walk, 0.0, -45.5, -0.06, 60.0, 6.0, 0.1)
 	for i in 30:

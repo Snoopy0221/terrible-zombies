@@ -83,7 +83,7 @@ func _run() -> void:
 			await _walk(false, "still shut with one to go")
 	_check(_door.is_unlocked(), "the last one unlocks it")
 	# Standing right where it swings must not trap or launch the player.
-	var spot := Vector3(-1.0, 3.05, -51.6)
+	var spot := Vector3(-1.0, 3.05, -68.6)
 	_player.global_position = spot
 	_player.velocity = Vector3.ZERO
 	await _look_at_door("2_opening", 150)
@@ -115,19 +115,19 @@ func _attack(b: Node3D, knife: bool) -> void:
 ## Straight up the lounge at the vault.
 func _walk(gets_in: bool, what: String) -> void:
 	for x: float in [0.0, -0.7, 0.7]:
-		_player.global_position = Vector3(x, 3.05, -50.0)
+		_player.global_position = Vector3(x, 3.05, -67.0)
 		_player.rotation.y = 0.0
 		_player.velocity = Vector3.ZERO
 		Input.action_press("move_forward")
 		await _frames(200)
 		Input.action_release("move_forward")
-		_check((_player.global_position.z < -57.0) if gets_in else (_player.global_position.z > -54.0), "%s (x %.1f, got to %s)" % [what, x, _player.global_position])
+		_check((_player.global_position.z < -74.0) if gets_in else (_player.global_position.z > -71.0), "%s (x %.1f, got to %s)" % [what, x, _player.global_position])
 
 
 func _look_at_door(shot: String, wait := 20) -> void:
 	if _shots.is_empty():
 		return
-	_player.global_position = Vector3(1.8, 3.05, -46.5)
+	_player.global_position = Vector3(1.8, 3.05, -63.5)
 	_player.rotation.y = 0.0
 	_player.velocity = Vector3.ZERO
 	await _frames(wait)

@@ -47,7 +47,7 @@ const HOTEL_SPAWNS := [
 func build() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(MESH_DIR))
 	rng.seed = 3033
-	b._g0()
+	b._in("Garage")   # it stands with the garage, which the hallways left where it was
 	_lamps = Node3D.new()
 	_lamps.name = "HotelLamps"
 	b._add(b._root, _lamps)
@@ -314,9 +314,8 @@ func _shell() -> void:
 	gbox("HotelBaseS", HX0 - T, HY0 - T, -0.1, HX1 + T, HY0 + T, F2, wall)
 	gbox("HotelBaseW", HX0 - T, HY0 - T, -0.1, HX0 + T, HY1 + T, F2, wall)
 	gbox("HotelBaseE", HX1 - T, HY0 - T, -0.1, HX1 + T, AY0 - T, F2, wall)
-	# North: the casino's own south wall is there up to 4 m, east of x = -45.
-	gbox("HotelBaseN", HX0 - T, HY1 - T, -0.1, -45.0, HY1 + T, F2, wall)
-	gbox("HotelBaseN", -45.0, HY1 - T, 4.0, AX0 - T, HY1 + T, F2, wall)
+	# North: the garage's own north wall carries on from x = -30.65, up to 4 m.
+	gbox("HotelBaseN", HX0 - T, HY1 - T, -0.1, -30.65, HY1 + T, F2, wall)
 	# Floors: carpet, the bar's planks, the laundry's concrete.
 	var carpet: Material = b._pbr("casino_carpet")
 	var planks: Material = b._pbr("dark_planks")

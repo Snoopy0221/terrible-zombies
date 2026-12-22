@@ -14,10 +14,6 @@ MODEL_ROOT = "AK74u"
 KICK_BACK = 0.028
 KICK_UP = 0.045
 KICK_SIDE = 0.014
-MAG_FROM = Vector3(0, -2.8, 0.2)
-MAG_UNDER = Vector3(0, -0.5, -0.1)
 BOLT_TRAVEL = 0.4
-HAND_BOLT_OFFSET = Vector3(0.05, 0, 0)
-MAG_BASE = Vector3(0, -0.749, -0.265)
 
 [node name="Model" parent="." instance=ExtResource("2_model")]

@@ -73,7 +73,7 @@ func _run() -> void:
 	_check(jackpots._machine_in_front(player) != index, "but not with their back to it")
 
 	# The player well away; zombies between and around.
-	player.global_position = NavigationServer3D.map_get_closest_point(map, Vector3(0, 0, -10))
+	player.global_position = NavigationServer3D.map_get_closest_point(map, Vector3(-8, 0, -27))   # the main floor, as far from it as before the hallways
 	var looks: Array = load("res://resources/zombies/shambler.tres").looks
 	var zombies: Array[Node3D] = []
 	for i in COUNT:

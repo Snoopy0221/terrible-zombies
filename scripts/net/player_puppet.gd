@@ -78,6 +78,11 @@ var _grip_l := Vector3.ZERO
 var _last_pos := Vector3.ZERO
 var _speed := 0.0             ## smoothed ground speed (m/s), < 0 walking backwards
 var _phase := 0.0
+var _rise := 0.0              ## smoothed speed upwards (m/s)
+var _air := 0.0               ## 0..1 into the jumping pose (off the ground)
+var _crouch := 0.0            ## metres the hips sink after a landing, easing back
+const LEG := 0.85              ## m, hip to ankle
+const STEP_CLEAR := 0.35      ## m of nothing under the feet before it counts as a jump, not a stair
 
 
 func _ready() -> void:
@@ -171,7 +176,9 @@ func _process(delta: float) -> void:
 	# Ground speed from how the figure really moved, in its own frame.
 	var moved := global_position - _last_pos
 	_last_pos = global_position
+	_rise = lerpf(_rise, clampf(moved.y / maxf(delta, 1e-4), -12.0, 12.0), 1.0 - exp(-20.0 * delta))
 	moved.y = 0.0
+	_update_air(delta)
 	var speed := moved.length() / maxf(delta, 1e-4)
 	if speed > 15.0:   # a jump in place (respawn), not a stride
 		speed = 0.0
@@ -179,7 +186,7 @@ func _process(delta: float) -> void:
 		speed = -speed   # walking backwards
 	_speed = lerpf(_speed, speed, 1.0 - exp(-8.0 * delta))
 	var stride := 1.3 + 0.12 * absf(_speed)   # metres per full cycle (two steps)
-	_phase = fmod(_phase + _speed * delta / stride * TAU + TAU, TAU)
+	_phase = fmod(_phase + _speed * delta / stride * (1.0 - _air) * TAU + TAU, TAU)   # legs don't run on air
 
 	# Down: lie on their back until they're up again.
 	_body.rotation.x = lerpf(_body.rotation.x, 0.0 if alive else PI / 2.0, k * 0.5)
@@ -192,6 +199,19 @@ func _process(delta: float) -> void:
 	_flash.light_energy = 3.0 if _flash_t > 0.0 else 0.0
 	if _sk:
 		_pose_body()
+
+
+## Off the ground (nothing just under the feet): into the jumping pose, and a
+## bend of the knees on coming down, deeper the faster it was.
+func _update_air(delta: float) -> void:
+	var up := global_position + Vector3.UP * 0.3
+	var query := PhysicsRayQueryParameters3D.create(up, up + Vector3.DOWN * (0.3 + STEP_CLEAR),
+			Combat.LAYER_WORLD | Combat.LAYER_PROPS)
+	var off := alive and get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+	if not off and _air > 0.5 and _rise < -1.0:
+		_crouch = clampf(-_rise * 0.025, 0.0, 0.22)
+	_air = move_toward(_air, 1.0 if off else 0.0, delta / 0.12)
+	_crouch *= exp(-7.0 * delta)
 
 
 # --- Building ---------------------------------------------------------------------
@@ -350,6 +370,14 @@ func _pose_body() -> void:
 		var ph := _phase + (0.0 if side == "Left" else PI)
 		var swing := amp * sin(ph)                                  # + is forward
 		var knee := 0.08 + amp * (0.3 + 1.2 * maxf(0.0, cos(ph)))   # bent while it swings through
+		# In the air: one knee up and one leg trailing, reaching down as they fall.
+		var reach := clampf(0.5 - _rise * 0.1, 0.0, 1.0)
+		var tuck := lerpf(0.75, 0.3, reach) if side == "Left" else lerpf(-0.15, 0.1, reach)
+		var fold := lerpf(1.1, 0.4, reach) if side == "Left" else lerpf(0.7, 0.25, reach)
+		# Landing: both knees give so the feet stay where they are while the hips sink.
+		var give := acos(clampf(1.0 - _crouch / LEG, 0.0, 1.0))
+		swing = lerpf(swing, tuck, _air) + give
+		knee = lerpf(knee, fold, _air) + give * 2.0
 		rot[side + "UpperLeg"] = Basis(Vector3.RIGHT, swing)
 		rot[side + "LowerLeg"] = Basis(Vector3.RIGHT, swing - knee)
 		rot[side + "Foot"] = Basis(Vector3.RIGHT, (swing - knee) * 0.25)
@@ -360,7 +388,7 @@ func _pose_body() -> void:
 	rot["UpperChest"] = Basis(Vector3.RIGHT, 0.4 * _pitch + lean)
 	rot["Neck"] = Basis(Vector3.RIGHT, 0.6 * _pitch)
 	rot["Head"] = Basis(Vector3.RIGHT, 0.9 * _pitch)
-	var bob := -0.025 * walk * (1.0 - cos(2.0 * _phase))
+	var bob := -0.025 * walk * (1.0 - cos(2.0 * _phase)) * (1.0 - _air) - _crouch / _model.scale.x
 	_solve(rot, bob)
 
 	# The gun at the shoulder, pitched with the aim; hands on it.
