@@ -460,6 +460,9 @@ func _request_world() -> void:
 	var box := _mystery_box()
 	if box and box.spot_index() >= 0:
 		_box_spot.rpc_id(to, box.spot_index())
+	var vault := _vault_door()
+	if vault and vault.state() != 0:
+		_vault_state.rpc_id(to, vault.state(), true)
 	if RoundManager.round_number > 0:
 		_round_started.rpc_id(to, RoundManager.round_number, RoundManager.remaining)
 		_round_progress.rpc_id(to, RoundManager.remaining, RoundManager.alive_count())
@@ -852,3 +855,38 @@ func _pack_show(gun: int) -> void:
 	var machine := get_tree().get_first_node_in_group("pack_a_punch") as PackAPunch
 	if machine and _weapon(gun):
 		machine.show_other(_weapon(gun))
+
+
+# --- The vault's buttons (shared: anyone's hit counts for everyone; the host keeps count) --
+
+func press_vault_button(index: int) -> void:
+	if not is_client():
+		_count_vault_button(index)
+	elif multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+		_vault_press.rpc_id(1, index)
+
+
+func _vault_door() -> VaultDoor:
+	return get_tree().get_first_node_in_group("vault_door") as VaultDoor
+
+
+func _count_vault_button(index: int) -> void:
+	var door := _vault_door()
+	if door == null or index < 0 or index > 30:
+		return
+	door.set_state(door.state() | (1 << index))
+	if is_host():
+		_vault_state.rpc(door.state(), false)
+
+
+@rpc("any_peer", "reliable")
+func _vault_press(index: int) -> void:
+	if is_host():
+		_count_vault_button(index)
+
+
+@rpc("authority", "reliable")
+func _vault_state(bits: int, quiet: bool) -> void:
+	var door := _vault_door()
+	if door:
+		door.set_state(bits, quiet)

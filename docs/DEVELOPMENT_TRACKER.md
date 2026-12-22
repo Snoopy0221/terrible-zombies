@@ -839,6 +839,27 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - `CasinoCabinet` (`scripts/props/casino_cabinet.gd`) holds the building helpers the perk machines and this share. Sounds: `tools/make_pack_sounds.gd`.
 - New check `scripts/dev/pack_a_punch_check.gd` (a folder after `--` saves pictures).
 
+## 2026-12-21: The vault is locked: five hidden buttons
+- The vault starts shut. Five red buttons are hidden around the casino: garage top deck, kitchen, offices, slot hall and the high rollers' pit. Push one with E, or shoot, stab or blast it; it turns green for good. With all five hit, the wheel spins, the bolts draw back and the door swings open and stays open.
+- Beside the door, a light for each button: green for each one hit, red for each still to find, and "LOCKED: 3 LEFT" above them. A new game locks it again.
+- `VaultButton` and `VaultDoor` (`scripts/props/vault_button.gd`, `vault_door.gd`). Move or add buttons in `VAULT_BUTTONS` (`build_casino_map.gd`) and rebuild; the lights and the count follow.
+- **Co-op:** the buttons are shared, the host keeps count (`Net.press_vault_button`), and someone joining late gets the current state. Checked with a host and a guest on one PC. Everyone must be on the same build.
+- The door pushes players aside as it swings. The navmesh is baked for the open door, so zombies walk round it.
+- Sounds (`vault_button.wav`, `vault_open.wav`) come from `tools/make_pack_sounds.gd`, which must match the times in `vault_door.gd`.
+- New check `scripts/dev/vault_check.gd` (a folder after `--` saves pictures).
+
+## 2026-12-21: Stairs up to the high rollers
+- The ramp from the main floor to the lounge is now a flight of 18 marble steps with brass edges, the red runner up the middle, dark sides with a brass handrail, and a post at each side of the foot. Same place, width and slope as before.
+- Built by `scripts/dev/casino_lounge_stairs.gd`. As in the garage, the steps are dressing over a smooth invisible slope (`_lounge_stairs()` in `build_casino_map.gd`), so players and zombies don't snag on them and the navmesh is as it was.
+- New check `scripts/dev/lounge_stairs_check.gd`: walking and sprinting up and down, the sides, and a zombie climbing them.
+
+## 2026-12-21: The dead
+- Thirteen corpses round the casino, with blood: slumped over the two poker tables, a blackjack table, a roulette table, a buffet table and the high rollers' bar (two); sunk in a buffet chair, a VIP armchair and the lounge sofa; the guard against the reception desk; one on the floor in the slot hall and one in the kitchen.
+- `scenes/props/corpse.tscn` (`scripts/props/corpse.gd`, Corpse): any rigged model in `assets/models/humans` or `zombies`, posed in code when the map loads. Give it a pose, a seat height and a table height and it bends until the head rests on the table. `clothes` tints the outfit. Seat people in trousers: dresses clip.
+- They bleed when shot, for no points, and nothing bumps into them (the chairs still block). In co-op a guest's shots are fired on the host, so the blood from those shows only there.
+- Placed by `scripts/dev/casino_corpses.gd` (lists at the top). Seated ones take the nearest chair that's still upright, so a rebuild can't leave one floating.
+- New check `scripts/dev/corpses_check.gd`.
+
 ## 2026-12-21: Hallways between the rooms, second art pass
 - **Layout:** the casino's rooms no longer share walls. Each room is moved as one piece (`SHIFT`, `shift_at()` in `build_casino_map.gd`) and joined by ten halls and passages (`casino_hallways.gd`): Arrivals, Gallery, BuffetHall, SecurityHall, SlotsHall, PitHall, two bent service corridors (buffet + kitchen to slots, security + offices to pit), KitchenPass, OfficePass. The garage hasn't moved. Shifts in metres (east, north): lobby 0,8; main floor, lounge and vault 0,17; buffet -7,8; kitchen -11,8; security 7,8; offices 11,8; slots -9,17; pit 8,17. **Anything placed by hand at old casino coordinates has to move with its room.**
 - **Light:** ceilings now block the moon, which was the blue haze indoors. Indoor fog and exposure are set in `scripts/casino_map.gd`; if it's too bright, lower `tonemap_exposure` there first. `LIGHT` in `casino_hallways.gd` scales every hall lamp.
@@ -860,3 +881,7 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - Shared code in `scripts/weapons/`: `reload_rig.gd`, `mag_reload.gd` (MPL, AK), `shell_reload.gd` (Susie, SPAS-12), `pistol_reload.gd`.
 - New check `reload_check.gd` (about 75 s, headless); a folder after `--` saves strips.
 - `weapons_check.gd`: the acid gun's average shots to kill is random (7.3 to 8.3 seen, limit 7.5), so it fails now and then.
+
+## 2026-12-21: Stairs, vault lock and corpses in the hallway layout
+- The three entries above ("The vault is locked", "Stairs up to the high rollers", "The dead") came from main and were made on the old layout. They now move with their rooms: the stairs with the main floor, the vault door with the vault, each button and corpse with the room it's in. `VAULT_BUTTONS` and the lists in `casino_corpses.gd` are still written in plan coordinates, like `BOX_SPOTS`.
+- `lounge_stairs_check.gd` and `vault_check.gd`: only the positions changed (17 m further north).

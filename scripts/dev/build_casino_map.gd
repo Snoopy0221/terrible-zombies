@@ -6,14 +6,14 @@ extends SceneTree
 ## Layout numbers are the blockout's: metres, x east, y NORTH, z up. Godot is
 ## x east, y up, -z north, so (x, y, z) -> Vector3(x, z, -y).
 ##
-## Rooms: Parking garage (player start) -> Lobby -> Main casino floor -> ramp
+## Rooms: Parking garage (player start) -> Lobby -> Main casino floor -> stairs
 ## -> High rollers lounge (raised 3 m) -> the vault (Pack-a-Punch). Lobby west: Buffet & kitchen. Lobby
 ## east: Security & back offices. Main floor west: Slot hall. East: Blackjack
 ## & poker pit. Service corridors join the buffet and kitchen to the slot hall,
 ## and security and the offices to the pit. Doorways are open for now; gold
 ## floor strips mark where buyable doors go.
 ##
-## Expanded 1.5x (K) from the blockout: every room, doorway and the ramp is K
+## Expanded 1.5x (K) from the blockout: every room, doorway and flight of stairs is K
 ## times bigger across, walls are 4 m tall. Furniture keeps its size: each
 ## group (a table and its chairs and chips, a bar and its stools...) moves out
 ## to K times where it stood, as one piece (see _g), so the rooms get more
@@ -102,6 +102,7 @@ var _root: Node3D
 var _nav: NavigationRegion3D
 var _geo: CSGCombiner3D
 var _decor: Node3D
+var seats: Array[Vector3] = []   # chairs and stools left standing, where they stand on the floor (casino_corpses.gd)
 var _mats := {}
 var _grime: Texture2D
 var _props: Node3D   # partner props (slot machines, tables, the mystery box), carved into the navmesh
@@ -141,7 +142,7 @@ func _run() -> void:
 
 	_floors()
 	_walls()
-	_ramp()
+	_lounge_stairs()
 	for r in [["Garage", _garage], ["Lobby", _lobby], ["Main", _main_floor], ["Slots", _slot_hall], ["Pit", _pit],
 			["Buffet", _buffet], ["Security", _security], ["Lounge", _lounge]]:
 		_in(r[0])
@@ -156,6 +157,7 @@ func _run() -> void:
 	_windows()
 	load("res://scripts/dev/casino_garage_levels.gd").new(self).build()   # garage decks P2 and P3, stairs, outside
 	load("res://scripts/dev/casino_vault.gd").new(self).build()   # the vault behind the lounge
+	load("res://scripts/dev/casino_lounge_stairs.gd").new(self).build()   # the steps up to the lounge
 	load("res://scripts/dev/casino_hallways.gd").new(self).build()   # the hallways between the rooms
 	load("res://scripts/dev/casino_dressing.gd").new(self).build()   # more in the big rooms
 	_in("Garage")
@@ -167,6 +169,7 @@ func _run() -> void:
 	_nav.bake_navigation_mesh(false)   # synchronous: done when it returns
 	print("[casino] navmesh polygons: %d" % nm.get_polygon_count())
 	root.remove_child(_root)
+	load("res://scripts/dev/casino_corpses.gd").new(self).build()   # the dead (not before: they pose themselves in the tree)
 
 	_add_game_nodes()
 	var packed := PackedScene.new()
@@ -385,27 +388,33 @@ func _walls() -> void:
 	# casino_overhaul.gd's framed entrances.
 
 
-## Carpeted ramp from the main floor up to the lounge (blockout y 12 -> 20,
-## scaled; z 0 -> 3), K times wider and longer: a gentler slope.
-func _ramp() -> void:
+## The stairs from the main floor up to the lounge (blockout y 12 -> 20, scaled;
+## z 0 -> 3): the smooth slope you walk on, and the sides. The slope is invisible;
+## casino_lounge_stairs.gd builds the steps you see over it.
+func _lounge_stairs() -> void:
 	_in("Main")
 	var run := 8.0 * K
 	var ang := atan2(LOUNGE_Z, run)
 	var b := CSGBox3D.new()
-	b.name = "LoungeRamp"
+	b.name = "LoungeStairSlope"
 	b.size = Vector3(6.0 * K, 0.4, sqrt(run * run + LOUNGE_Z * LOUNGE_Z))
 	b.rotation.x = ang
 	b.position = _p(0.0, 16.0 * K, LOUNGE_Z * 0.5) + Vector3(0, -0.2 * cos(ang), -0.2 * sin(ang))
-	b.material = _mat("Ramp", Color(0.6, 0.45, 0.2), 0.9)
+	var unseen := StandardMaterial3D.new()
+	unseen.resource_name = "InvisibleCollider"
+	unseen.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	unseen.albedo_color = Color(1, 1, 1, 0)
+	unseen.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	b.material = unseen
 	_add(_geo, b)
-	var rail := _mat("Brass", Color(0.8, 0.6, 0.25), 0.3, 0.0, false)
+	var side := _mat("StairSide", Color(0.13, 0.12, 0.12), 0.3)
 	for x in [-3.0 * K - 0.1, 3.0 * K + 0.1]:
 		var r := CSGBox3D.new()
-		r.name = "RampRail"
+		r.name = "LoungeStairSide"
 		r.size = Vector3(0.15, 1.0, b.size.z)
 		r.rotation.x = ang
 		r.position = _p(x, 16.0 * K, LOUNGE_Z * 0.5 + 0.5)
-		r.material = rail
+		r.material = side
 		_add(_geo, r)
 
 
@@ -447,6 +456,7 @@ func _main_floor() -> void:
 	_mystery_box()
 	_perk_machines()
 	_pack_a_punch()
+	_vault_lock()
 
 
 ## Where the slot machines stand along each row (scaled y): two runs of 12 with
@@ -763,6 +773,8 @@ func _prop(scene: String, name: String, x: float, y: float, z: float, yaw: float
 	n.position = _p(x, y, z)
 	n.rotation.y = yaw
 	_add(_props, n)
+	if scene == "bar_stool":
+		seats.append(n.position)
 	return n
 
 
@@ -819,6 +831,41 @@ func _pack_a_punch() -> void:
 	_in("Vault")
 	m.position = _p(at.x, at.y, LOUNGE_Z)
 	_add(_root, m)
+
+
+## The hidden buttons that unlock the vault: map x, y (on the wall's face), the
+## floor they're on, the way they face. One to a room, spread over the map.
+const VAULT_BUTTONS := [
+	["GarageTopDeck", 9.0, -21.15, 8.5, Vector2(0, -1)],
+	["Kitchen", -44.85, -18.5, 0.0, Vector2(1, 0)],
+	["Offices", 40.0, -20.85, 0.0, Vector2(0, 1)],
+	["SlotHall", -38.5, 29.85, 0.0, Vector2(0, -1)],
+	["Pit", 44.85, 24.0, 0.0, Vector2(-1, 0)],
+]
+const BUTTON_HEIGHT := 1.5
+
+
+func _vault_lock() -> void:
+	var all := Node3D.new()
+	all.name = "VaultButtons"
+	_add(_root, all)
+	for i in VAULT_BUTTONS.size():
+		var s: Array = VAULT_BUTTONS[i]
+		var m: Node3D = (load("res://scenes/props/vault_button.tscn") as PackedScene).instantiate()
+		m.name = s[0]
+		m.set("index", i)
+		var d: Vector2 = s[4]
+		_off = shift_at(s[1], s[2])   # it moves with its room
+		m.position = _p(s[1], s[2], s[3] + BUTTON_HEIGHT) + Vector3(d.x, 0, -d.y) * 0.02
+		m.rotation.y = atan2(d.x, -d.y)
+		_add(all, m)
+	var vault: Script = load("res://scripts/dev/casino_vault.gd")
+	var door: Node3D = (load("res://scenes/props/vault_door.tscn") as PackedScene).instantiate()
+	door.name = "VaultDoor"
+	_in("Vault")
+	door.position = _p(vault.HINGE.x, vault.HINGE.y, LOUNGE_Z + vault.HOLE_Z)
+	_add(_root, door)
+	_in("Main")
 
 
 ## The mystery box and its spots. The box is outside the navmesh region (it
