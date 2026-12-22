@@ -20,6 +20,7 @@ var _steps: Kit
 
 
 func build() -> void:
+	_off = b.SHIFT["Main"]   # it stands in the main floor
 	_steps = Kit.new()
 	_steps.name = "LoungeStairSteps"
 	_kits.append([_steps, b._decor, true])

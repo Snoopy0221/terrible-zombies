@@ -13,7 +13,8 @@ const LEG_L := 4
 const LEG_R := 5
 const MAX_STRETCH := 0.12      ## m a joint may open before the model visibly tears
 const CRAWL_TIME := 12.0       ## s each crawler gets
-# Start spots (x, z) in the casino lobby: right behind the front desk, at its
+# Start spots (x, z) in the casino lobby (on the map builder's plan; the lobby has
+# since moved by SHIFT there): right behind the front desk, at its
 # ends, along the west wall, in the south-west corner, beside the fountain and
 # out in the open. The player stands north of the desk at PLAYER_AT.
 const PLAYER_AT := Vector3(0.0, 0.0, 3.25)
@@ -28,6 +29,7 @@ var _combat: Node
 var _hit_script: GDScript
 var _logged := 0
 var _cam: Camera3D
+var _moved := Vector2.ZERO
 
 
 func _initialize() -> void:
@@ -49,7 +51,9 @@ func _run() -> void:
 	await _frames(30)
 	_player = get_first_node_in_group("player")
 	_player.set_physics_process(false)
-	_player.global_position = PLAYER_AT
+	var by: Vector2 = load("res://scripts/dev/build_casino_map.gd").SHIFT["Lobby"]
+	_moved = Vector2(by.x, -by.y)
+	_player.global_position = PLAYER_AT + Vector3(_moved.x, 0.0, _moved.y)
 	if _shots_dir != "":
 		_cam = Camera3D.new()
 		current_scene.add_child(_cam)
@@ -59,7 +63,7 @@ func _run() -> void:
 	for i in STARTS.size():
 		if only >= 0 and i != only:
 			continue
-		await _crawl_from(STARTS[i], looks[i % looks.size()], i)
+		await _crawl_from(STARTS[i] + _moved, looks[i % looks.size()], i)
 	_finish()
 
 

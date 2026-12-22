@@ -45,10 +45,12 @@ func _run() -> void:
 		quit()
 		return
 	_check(spots.size() == COUNT, "%d spots" % spots.size())
-	var listed: Array = load("res://scripts/dev/build_casino_map.gd").BOX_SPOTS
+	var builder: Script = load("res://scripts/dev/build_casino_map.gd")
+	var listed: Array = builder.BOX_SPOTS
 	for s in listed:
 		var m := map.get_node_or_null("MysteryBoxSpots/" + s[0]) as Node3D
-		_check(m != null and m.global_position.distance_to(Vector3(s[1], s[3], -s[2])) < 0.01
+		var by: Vector2 = builder.shift_at(s[1], s[2])   # the list is on the plan; the rooms stand apart
+		_check(m != null and m.global_position.distance_to(Vector3(s[1] + by.x, s[3], -s[2] - by.y)) < 0.01
 				and m.global_basis.z.distance_to(Vector3(s[4].x, 0, -s[4].y)) < 0.01, "%s is where the builder puts it" % s[0])
 
 	_check(box.spot_index() >= 0 and box.global_position.distance_to(spots[box.spot_index()].global_position) < 0.01,

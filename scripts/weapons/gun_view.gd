@@ -61,7 +61,6 @@ var pose_rotation := Vector3.ZERO
 
 var _hand_r: MeshInstance3D
 var _hand_l: MeshInstance3D
-var _reload_hand: Node3D   ## a subclass's ViewHand "LeftHand": while it shows, the left hand is it
 
 
 func _notification(what: int) -> void:
@@ -147,14 +146,17 @@ func _animate(_delta: float) -> void:
 	pass
 
 
+## Subclasses: the gun is placed for this frame, so what follows it goes here (the
+## left hand and whatever it carries).
+func _after_pose(_delta: float) -> void:
+	pass
+
+
 func _process(delta: float) -> void:
 	_animate(delta)
-	if _hand_l and _reload_hand == null:
-		_reload_hand = get_node_or_null("LeftHand") as Node3D
-	if _hand_l and _reload_hand:   # one left hand at a time: it lets go to reload
-		_hand_l.visible = not _reload_hand.visible
 	var a := smoothstep(0.0, 1.0, aim)
 	position = hip_position.lerp(ads_position, a) + Vector3(0.0, -dip, 0.0) + pose_offset \
 			+ HOLSTER_OFFSET * holster + SPRINT_OFFSET * sprint + motion_offset
 	rotation = hip_rotation * (1.0 - a) + pose_rotation + HOLSTER_ROTATION * holster \
 			+ SPRINT_ROTATION * sprint + motion_rotation
+	_after_pose(delta)

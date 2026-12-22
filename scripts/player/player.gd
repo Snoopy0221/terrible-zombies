@@ -9,13 +9,13 @@ extends CharacterBody3D
 
 ## Something hurt this player (the hit-direction markers listen; co-op hits too).
 signal hurt(hit: Hit)
+## Back on the ground after a jump or a fall, at this speed (m/s, downwards).
+signal landed(impact: float)
 
 @export var walk_speed := 5.0
 @export var sprint_speed := 8.0
 @export var jump_velocity := 4.5
 @export var mouse_sensitivity := 0.002
-## How quickly the player reaches target speed (higher = snappier).
-@export var acceleration := 12.0
 ## Every gun the player can hold (the first is the starting gun). A gun with a
 ## viewmodel scene gets it instanced under the camera; one without uses the
 ## pistol built into player.tscn. Which ones are in hand is `carried`.
@@ -58,7 +58,6 @@ var _views: Array[GunView] = []      # per gun; null = the built-in pistol
 var _switch_left := 0.0              # seconds until the new gun can fire; 0 = not switching
 var _switch_from := 0                # gun shown while the old one dips out
 var _bloom := 0.0                     # 0..1, extra spread built up by holding an automatic gun
-var _reload_time := 1.0               # how long the current reload takes in all
 var _away := -1                      # gun inside the Pack-a-Punch (index into weapons), -1 = none
 
 ## Perks: which ones are owned, and the pill being taken.
@@ -74,6 +73,7 @@ const DOWN_ROLL := 0.5
 ## Where the body was at the last two physics ticks, for _smooth_camera.
 var _tick_prev := Vector3.ZERO
 var _tick_now := Vector3.ZERO
+var _view_lag := Vector3.ZERO   ## how far the drawn view trails the body (world space)
 const CAMERA_SNAP := 1.5   ## m in one tick: a teleport, not a step
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera3D
@@ -92,7 +92,7 @@ const PISTOL_REST := Vector3(0.18, -0.16, -0.36)
 const PISTOL_ADS := Vector3(0.0, -0.0235, -0.24)
 const SWING_TIME := 0.88    # knife slash, seconds (was 0.38)
 const SLIDE_TRAVEL := 0.022
-const MAG_DROP := 0.12      # how far the magazine falls out during a reload
+const SLIDE_RUN := 0.04      # s the slide takes to run forward
 # Where the pistol's right hand holds it (the middle of the grip, pistol space)
 # and how big the hand is next to the SPAS-12 grip the hands were made for.
 const PISTOL_GRIP := Vector3(0.0, -0.085, 0.05)
@@ -100,11 +100,6 @@ const PISTOL_HAND_SCALE := 0.9
 # The knife hand's forearm direction (knife pivot space).
 const KNIFE_FOREARM := Vector3(0.35, -0.9, 0.25)
 
-# Pistol reload, left hand (camera space, metres): comes up from below the
-# bottom-left of the view with the new magazine, pushes it home, drops away.
-const RELOAD_HAND_FROM := Vector3(-0.16, -0.34, -0.3)
-const RELOAD_HAND_ELBOW := Vector3(-0.3, -0.5, -0.1)
-const RELOAD_HAND_UNDER := 0.035   # fist this far below the magazine base
 ## Weapon switch: how far the old gun dips out and the new one rises from (metres).
 const SWITCH_DIP := 0.3
 ## Sprinting with the pistol: held up near the chest, muzzle tipped up and in.
@@ -119,7 +114,9 @@ var _flash_time := 0.0
 var _swing := -1.0   # 0..1 while the knife is slashing, -1 when idle
 var _ads := 0.0      # 0 = hip, 1 = fully aimed down the sights
 var _base_fov := 80.0
-var _magazine_rest: Vector3
+const PistolReload := preload("res://scripts/weapons/pistol_reload.gd")
+var _pistol_reload := PistolReload.new()   # its magazine change (the other guns' are in their views)
+var _slide := 0.0    # 0..1 back
 var _reload_hand: ViewHand
 
 # Movement feel: camera bob, the sprint pose, look sway, landing dip.
@@ -152,8 +149,71 @@ var _phase := 0.0         ## bob phase (radians, PI per footstep)
 var _since_shot := 10.0
 var _look_sway := Vector2.ZERO
 var _was_on_floor := true
-var _land := 0.0          ## size of the last landing dip (m)
-var _land_t := 1.0        ## 0..1 through it
+
+# --- How the body moves (scripts/dev/movement_check.gd measures all of this) ---
+## On the ground, m/s per second. Setting off is quick, the last stretch from a
+## walk to a sprint is a short build-up, and letting go plants the feet: hard at
+## first (it grows with speed), then a settle. 0.22 s from a walk, 0.33 s from a sprint.
+const START_ACCEL := 30.0
+const SPRINT_ACCEL := 7.5
+const STOP_DECEL := 12.0
+const STOP_DRAG := 3.0      ## ...plus this much per m/s
+const SLOW_DECEL := 13.0    ## still moving, but slower: sprint to walk, or to aiming
+const BRAKE_DECEL := 28.0   ## pushing against the way you're going, until it's shed
+const TURN_RATE := 10.0     ## 1/s: how fast sideways speed is lost when changing direction
+## Jumping. The way up is plain gravity (so jump_velocity reaches the 1.07 m it
+## always has: ledges and railings depend on it), the way down is heavier.
+const FALL_GRAVITY := 1.55
+const CUT_GRAVITY := 1.7    ## on the way up with the button let go: a lower jump
+const COYOTE_TIME := 0.1    ## s after walking off an edge you can still jump
+const JUMP_BUFFER := 0.1    ## s before landing a jump press still counts
+## In the air you keep the speed you left with and can only nudge it.
+const AIR_ACCEL := 3.2
+const AIR_PACE := 2.5       ## m/s: the most a jump from standing can pick up
+const LEDGE_PUSH := 45.0    ## pressed against something in the air: over the top of it
+## Shorter off the ground than this is a bump in the floor, not a fall (s).
+const AIR_GRACE := 0.1
+## Landing: impact speeds (m/s) that barely register, and that land with full
+## weight (a fall from a garage deck is 11.4, a jump 5.7).
+const LAND_SOFT := 2.0
+const LAND_HARD := 12.0
+const LAND_LOSS := 0.4      ## share of your speed a full-weight landing takes
+const LAND_STAGGER := 0.3   ## s before your legs push at full strength again after one
+var _off_floor := 0.0       ## s since the feet left the ground
+var _jumped := false        ## in the air because of a jump
+var _jump_want := 0.0       ## s a jump press is still waiting to be used
+var _stagger := 0.0         ## 1 just after a hard landing, 0 = legs at full strength
+var _down_fall := 0.0       ## m/s: falling after going down in midair
+
+# --- What that does to the view and the gun: springs, as Vector2(value, speed) ---
+# The camera only shifts and rolls. It never pitches or yaws by itself, so the
+# middle of the screen is always exactly where shots go.
+const CAM_SPRING := Vector2(13.0, 0.62)   ## stiffness (rad/s), damping (1 = no overshoot)
+const GUN_SPRING := Vector2(14.0, 0.6)
+const LEAN := Vector2(0.008, 0.03)        ## roll into a sideways walk (rad): camera, gun
+const WEIGHT_RATE := 11.0                 ## 1/s: how fast the arms catch up with a change of speed
+const WEIGHT_MAX := 4.0                   ## m/s of change that still counts (knocks can be more)
+const WEIGHT_GUN := Vector3(0.006, 0.0, 0.009)   ## m the gun is left behind per m/s of change
+const WEIGHT_PITCH := 0.012
+const WEIGHT_DIP := 0.004                 ## m the view sinks setting off and stopping, per m/s
+const AIR_GUN_LIFT := 0.0065              ## m the arms trail the body per m/s up or down
+const AIR_GUN_PITCH := 0.012              ## rad, the same way
+const AIR_SPEED_MAX := 9.0
+## Kicks to the springs (m/s, rad/s): pushing off, and a full-weight landing.
+const JUMP_DIP := 0.5
+const JUMP_GUN := Vector2(0.35, 0.5)      ## down, muzzle down
+const LAND_DIP := 2.9
+const LAND_ROLL := 0.45
+const LAND_GUN := Vector2(2.0, 3.6)       ## down, muzzle down
+const AIM_STEADY := 0.5                   ## how much of the camera's dip is left when aimed
+var _cam_y := Vector2.ZERO
+var _cam_roll := Vector2.ZERO
+var _gun_x := Vector2.ZERO
+var _gun_y := Vector2.ZERO
+var _gun_z := Vector2.ZERO
+var _gun_pitch := Vector2.ZERO
+var _gun_roll := Vector2.ZERO
+var _arms_vel := Vector3.ZERO             ## the body's ground speed as the arms have caught up with it
 
 
 func _ready() -> void:
@@ -165,11 +225,11 @@ func _ready() -> void:
 	camera.fov = GameSettings.fov                       # from the main menu's settings
 	mouse_sensitivity *= GameSettings.sensitivity_scale()
 	_base_fov = camera.fov
-	_magazine_rest = _magazine.position
 	_reload_hand = ViewHand.new()
 	_reload_hand.name = "ReloadHand"
 	_reload_hand.visible = false
 	camera.add_child(_reload_hand)
+	_pistol_reload.setup_pistol(_pistol, _magazine, _reload_hand)
 	_add_hands()
 	health.max_health = Config.player_max_health
 	health.changed.connect(func(current: float, maximum: float) -> void:
@@ -278,11 +338,6 @@ func _handle_switch_input(event: InputEvent) -> bool:
 
 func _physics_process(delta: float) -> void:
 	camera.position = Vector3.ZERO   # the true spot for this tick's aim and shots (see _smooth_camera)
-	if not is_on_floor():
-		velocity += get_gravity() * delta
-	elif Input.is_action_just_pressed("jump"):
-		velocity.y = jump_velocity
-
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
 	# Sprinting is running forward (or forward and to the side), not backwards.
@@ -293,16 +348,22 @@ func _physics_process(delta: float) -> void:
 	elif sprint_held:
 		speed = sprint_speed
 	speed *= Config.game_pace
-	_sprinting = sprint_held and is_on_floor()
-	var target := direction * speed
-	var weight := clampf(acceleration * delta, 0.0, 1.0)
-	velocity.x = lerpf(velocity.x, target.x, weight)
-	velocity.z = lerpf(velocity.z, target.z, weight)
+	_sprinting = sprint_held and (is_on_floor() or _sprinting)   # a jump doesn't break the run
+	_jump_and_fall(delta)
+	var flat := Vector2(velocity.x, velocity.z)
+	var way := Vector2(direction.x, direction.z)
+	flat = _ground_speed(flat, way, speed, delta) if is_on_floor() else _air_speed(flat, way, delta)
+	velocity.x = flat.x
+	velocity.z = flat.y
 	var fall := -velocity.y
 	move_and_slide()
-	if is_on_floor() and not _was_on_floor and fall > 2.0:
-		_land = clampf(fall * 0.012, 0.0, 0.07)   # a harder landing dips further
-		_land_t = 0.0
+	if is_on_floor():
+		if not _was_on_floor and is_airborne():
+			_on_landed(fall)
+		_off_floor = 0.0
+		_jumped = false
+	else:
+		_off_floor += delta
 	_was_on_floor = is_on_floor()
 	_tick_prev = _tick_now
 	_tick_now = global_position
@@ -312,6 +373,106 @@ func _physics_process(delta: float) -> void:
 	_update_weapons(delta)
 
 
+## In the air from a jump or a real fall, not a bump in a ramp or a kerb.
+func is_airborne() -> bool:
+	return _jumped or _off_floor > AIR_GRACE
+
+
+## Gravity, and jumping: a press counts a moment early (JUMP_BUFFER) or late (COYOTE_TIME).
+func _jump_and_fall(delta: float) -> void:
+	_jump_want = JUMP_BUFFER if Input.is_action_just_pressed("jump") else _jump_want - delta
+	if _jump_want > 0.0 and not _jumped and _off_floor <= COYOTE_TIME:
+		velocity.y = jump_velocity
+		_jumped = true
+		_jump_want = 0.0
+		# The legs crouch and push while the body is already on its way.
+		_cam_y.y -= JUMP_DIP
+		_gun_y.y -= JUMP_GUN.x
+		_gun_pitch.y -= JUMP_GUN.y
+	elif not is_on_floor():
+		var pull := 1.0
+		if velocity.y <= 0.0:
+			pull = FALL_GRAVITY
+		elif _jumped and not Input.is_action_pressed("jump"):
+			pull = CUT_GRAVITY
+		velocity += get_gravity() * pull * delta
+
+
+## Next ground speed: `way` is where the keys point (length 1, or 0 for none).
+func _ground_speed(flat: Vector2, way: Vector2, speed: float, delta: float) -> Vector2:
+	_stagger = move_toward(_stagger, 0.0, delta / LAND_STAGGER)
+	if way == Vector2.ZERO:
+		return flat.move_toward(Vector2.ZERO, (STOP_DECEL + STOP_DRAG * flat.length()) * delta)
+	var along := flat.dot(way)
+	var side := (flat - way * along) * exp(-TURN_RATE * delta)
+	var legs := 1.0 - 0.6 * _stagger
+	var walk := minf(walk_speed * Config.game_pace, speed)
+	if along < 0.0:
+		along = minf(along + BRAKE_DECEL * legs * delta, 0.0)
+	elif along < walk:
+		along = minf(along + START_ACCEL * legs * delta, walk)
+	elif along < speed:
+		along = minf(along + SPRINT_ACCEL * legs * delta, speed)
+	else:
+		along = maxf(along - SLOW_DECEL * delta, speed)
+	return (way * along + side).limit_length(maxf(flat.length(), speed))
+
+
+## Next speed in the air: a nudge, never faster than you were (or AIR_PACE).
+func _air_speed(flat: Vector2, way: Vector2, delta: float) -> Vector2:
+	if way == Vector2.ZERO:
+		return flat
+	if is_on_wall():
+		return flat.move_toward(way * walk_speed * Config.game_pace, LEDGE_PUSH * delta)
+	return (flat + way * AIR_ACCEL * delta).limit_length(maxf(flat.length(), AIR_PACE))
+
+
+## The view and the gun drop, and the legs lose some speed, by how hard it was.
+func _on_landed(impact: float) -> void:
+	landed.emit(impact)
+	var hard := clampf((impact - LAND_SOFT) / (LAND_HARD - LAND_SOFT), 0.0, 1.2)
+	var keep := 1.0 - LAND_LOSS * hard
+	velocity.x *= keep
+	velocity.z *= keep
+	_stagger = maxf(_stagger, minf(hard, 1.0))
+	var knock := pow(hard, 1.15)   # small hops hardly show
+	_cam_y.y -= LAND_DIP * knock
+	_cam_roll.y += LAND_ROLL * knock * (1.0 if sin(_phase) >= 0.0 else -1.0)   # onto the leading foot
+	_gun_y.y -= LAND_GUN.x * knock
+	_gun_pitch.y -= LAND_GUN.y * knock
+
+
+## Went down in midair: the body still drops to the floor (physics is off then).
+func _fall_while_down(delta: float) -> void:
+	if is_physics_processing() or not health.is_dead or is_on_floor():
+		_down_fall = 0.0
+		return
+	_down_fall += get_gravity().y * FALL_GRAVITY * delta
+	velocity = Vector3(0.0, _down_fall, 0.0)
+	move_and_slide()
+	velocity = Vector3.ZERO
+	_tick_prev = global_position
+	_tick_now = global_position
+
+
+## Standing still on the ground: after a respawn nothing carries over.
+func _reset_motion() -> void:
+	velocity = Vector3.ZERO
+	_tick_prev = global_position
+	_tick_now = global_position
+	_view_lag = Vector3.ZERO
+	_off_floor = 0.0
+	_jumped = false
+	_jump_want = 0.0
+	_stagger = 0.0
+	_sprinting = false
+	_sprint = 0.0
+	_move = 0.0
+	_arms_vel = Vector3.ZERO
+	for spring in ["_cam_y", "_cam_roll", "_gun_x", "_gun_y", "_gun_z", "_gun_pitch", "_gun_roll"]:
+		set(spring, Vector2.ZERO)
+
+
 ## The body moves 60 times a second (physics), the screen draws more often: a
 ## camera that only moves on those ticks stands still for some frames and jumps
 ## on others, which judders, and in a dark room with bright lamp pools reads as
@@ -319,10 +480,13 @@ func _physics_process(delta: float) -> void:
 ## that far between the last two ticks (one tick behind, as Godot's own physics
 ## interpolation is). Only its position: turning stays instant, straight from
 ## the mouse.
-func _smooth_camera() -> void:
-	var f := clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0)
-	var at := _tick_prev.lerp(_tick_now, f)
-	camera.position = head.global_basis.orthonormalized().inverse() * (at - _tick_now)
+func _smooth_camera(delta: float) -> void:
+	if is_physics_processing():
+		var f := clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0)
+		_view_lag = _tick_prev.lerp(_tick_now, f) - _tick_now
+	else:
+		_view_lag *= exp(-15.0 * delta)   # down: no more ticks, settle on the body
+	camera.position = head.global_basis.orthonormalized().inverse() * _view_lag
 
 
 ## Weapons are polled here, in the physics step, so their physics queries are safe.
@@ -449,7 +613,8 @@ func _spread(forward: Vector3, degrees: float) -> Vector3:
 
 
 func _process(delta: float) -> void:
-	_smooth_camera()
+	_fall_while_down(delta)
+	_smooth_camera(delta)
 	var gun_bob := _update_motion(delta)
 	_update_down(delta)
 	# Aim down the sights: slide the gun onto the centre line and zoom in.
@@ -474,6 +639,7 @@ func _process(delta: float) -> void:
 
 	# Show only the gun in hand (the old one until it has dipped out).
 	var shown := _shown_weapon_index()
+	_pill.position = gun_bob[0]   # the pill hands ride the same bob and landings
 	_pistol.visible = shown >= 0 and shown < _views.size() and _views[shown] == null
 	for i in _views.size():
 		var view := _views[i]
@@ -488,29 +654,21 @@ func _process(delta: float) -> void:
 		view.motion_rotation = gun_bob[1]
 
 	var kick := lerpf(1.0, 0.4, aim)
-	# Reload: the gun rolls onto its side with the grip turned in towards the
-	# middle of the view, the magazine drops out, the left hand brings a new one
-	# up into the grip, then the gun settles back.
-	var reload := _reload_progress()
-	var lower := 0.0
-	var mag_out := 0.0
-	if reload >= 0.0:
-		lower = smoothstep(0.0, 0.2, reload) * (1.0 - smoothstep(0.8, 1.0, reload))
-		mag_out = smoothstep(0.2, 0.4, reload) * (1.0 - smoothstep(0.5, 0.7, reload))
+	_pistol_reload.animate(delta)
 	_pistol.position = PISTOL_REST.lerp(PISTOL_ADS, aim) \
-			+ Vector3(-0.03 * lower, -dip + 0.07 * lower, _recoil * 0.08 * kick + 0.03 * lower) \
+			+ Vector3(0.0, -dip, _recoil * 0.08 * kick) + _pistol_reload.pos \
 			+ GunView.HOLSTER_OFFSET * holster + PISTOL_SPRINT_OFFSET * sprint_pose + gun_bob[0]
-	_pistol.rotation = Vector3(_recoil * 0.25 * kick + 0.3 * lower, 0.15 * lower, -1.05 * lower) \
+	_pistol.rotation = Vector3(_recoil * 0.25 * kick, 0.0, 0.0) + _pistol_reload.rot \
 			+ GunView.HOLSTER_ROTATION * holster + PISTOL_SPRINT_ROTATION * sprint_pose + gun_bob[1]
-	_magazine.position = _magazine_rest + Vector3(0.0, -MAG_DROP * mag_out, 0.0)
-	_magazine.visible = mag_out < 0.95 or reload > 0.45   # the new one, in the hand
-	_update_reload_hand(reload if _pistol.visible and holster <= 0.0 else -1.0)
+	_pistol_reload.follow(camera.global_transform)
+	_reload_hand.visible = _reload_hand.visible and _pistol.visible
 	# Slide snaps back on the shot and returns before the kick settles. On the
-	# last round it locks back until a reload releases it near the end.
+	# last round it locks back until a reload lets it run forward near the end.
 	var slide := clampf((_recoil - 0.4) * 2.0, 0.0, 1.0)
-	if ammo_in_magazine == 0 and (reload < 0.0 or reload < 0.85):
+	if ammo_in_magazine == 0 and _pistol_reload.slide_locked():
 		slide = 1.0
-	_pistol_slide.position.z = slide * SLIDE_TRAVEL
+	_slide = maxf(slide, move_toward(_slide, 0.0, delta / SLIDE_RUN))
+	_pistol_slide.position.z = _slide * SLIDE_TRAVEL
 
 	_flash_time -= delta
 	_muzzle_flash.visible = _flash_time > 0.0
@@ -528,14 +686,45 @@ func _process(delta: float) -> void:
 		_knife_pivot.position = Vector3(
 				lerpf(lerpf(0.6, 0.32, enter), -0.2, sweep) + 0.25 * leave,
 				-0.32 + 0.1 * enter - 0.3 * leave,
-				-0.25 - 0.1 * sweep + 0.1 * leave)
+				-0.25 - 0.1 * sweep + 0.1 * leave) + gun_bob[0]
 		_knife_pivot.rotation = Vector3(0.12, lerpf(-0.45, 0.85, sweep), lerpf(0.25, -0.2, sweep))
 		if _swing >= 1.0:
 			_swing = -1.0
 			_knife_pivot.visible = false
 
 
-## Camera bob, the sprint blend, look sway and the landing dip. Moves the
+## One step of a damped spring towards `goal`. Solved exactly, so it moves the
+## same at any frame rate. `state` is Vector2(value, speed), `kind` Vector2(stiffness, damping).
+static func _spring(state: Vector2, goal: float, kind: Vector2, delta: float) -> Vector2:
+	var decay := kind.x * kind.y
+	var wave := kind.x * sqrt(1.0 - kind.y * kind.y)
+	var x := state.x - goal
+	var b := (state.y + decay * x) / wave
+	var c := cos(wave * delta)
+	var s := sin(wave * delta)
+	var fade := exp(-decay * delta)
+	return Vector2(goal + fade * (x * c + b * s), fade * ((b * wave - decay * x) * c - (x * wave + decay * b) * s))
+
+
+## The weight of the body on the springs: leaning into a strafe, the arms left
+## behind when it speeds up, stops, rises or falls. Kicks come from jumping and landing.
+func _update_weight(delta: float) -> void:
+	var ground := Vector3(velocity.x, 0.0, velocity.z)
+	_arms_vel = _arms_vel.lerp(ground, 1.0 - exp(-WEIGHT_RATE * delta))
+	var facing := global_basis.inverse()
+	var change := facing * (ground - _arms_vel).limit_length(WEIGHT_MAX)
+	var side := clampf((facing * ground).x / (walk_speed * Config.game_pace), -1.0, 1.0)
+	var air := clampf(velocity.y, -AIR_SPEED_MAX, AIR_SPEED_MAX) if is_airborne() else 0.0
+	_cam_y = _spring(_cam_y, -change.length() * WEIGHT_DIP, CAM_SPRING, delta)
+	_cam_roll = _spring(_cam_roll, -side * LEAN.x, CAM_SPRING, delta)
+	_gun_x = _spring(_gun_x, -change.x * WEIGHT_GUN.x, GUN_SPRING, delta)
+	_gun_y = _spring(_gun_y, -air * AIR_GUN_LIFT, GUN_SPRING, delta)
+	_gun_z = _spring(_gun_z, -change.z * WEIGHT_GUN.z, GUN_SPRING, delta)
+	_gun_pitch = _spring(_gun_pitch, -air * AIR_GUN_PITCH - change.z * WEIGHT_PITCH, GUN_SPRING, delta)
+	_gun_roll = _spring(_gun_roll, -side * LEAN.y - change.x * WEIGHT_PITCH, GUN_SPRING, delta)
+
+
+## Camera bob, the sprint blend, look sway and the weight springs. Moves the
 ## camera (on top of _smooth_camera) and returns the gun's bob and sway,
 ## [offset, rotation] in camera space. Steps follow the distance walked, so the
 ## bob slows with the pace and fades out smoothly when you stop.
@@ -555,18 +744,18 @@ func _update_motion(delta: float) -> Array:
 	var w := _move * calm
 	var dip := lerpf(BOB_DIP.x, BOB_DIP.y, s) * w * (0.5 - 0.5 * cos(_phase * 2.0))   # lowest at each footfall
 	var side := lerpf(BOB_SIDE.x, BOB_SIDE.y, s) * w * sin(_phase)
-	_land_t = minf(_land_t + delta / 0.32, 1.0)
-	var land := _land * sin(_land_t * PI) * (1.0 - _land_t * 0.5)
-	camera.position += Vector3(side, -dip - land, 0.0)
-	camera.rotation.z = lerpf(BOB_ROLL.x, BOB_ROLL.y, s) * w * sin(_phase)
+	_update_weight(delta)
+	var steady := lerpf(1.0, AIM_STEADY, smoothstep(0.0, 1.0, _ads))
+	camera.position += Vector3(side, -dip + _cam_y.x * steady, 0.0)
+	camera.rotation.z = lerpf(BOB_ROLL.x, BOB_ROLL.y, s) * w * sin(_phase) + _cam_roll.x * steady
 	# The gun: a figure eight a little behind the camera's beat, the look sway
-	# (it lags the turn), and a dip of its own on landing.
+	# (it lags the turn), and its weight.
 	_look_sway = _look_sway.lerp(Vector2.ZERO, 1.0 - exp(-delta * 9.0))
 	var g := lerpf(GUN_BOB.x, GUN_BOB.y, s) * w
 	var r := lerpf(GUN_BOB_TURN.x, GUN_BOB_TURN.y, s) * w
 	var lag := _phase - 0.5
 	var sway := _look_sway * calm
-	var offset := Vector3(sin(lag) * g - sway.x * 0.15, -(0.5 - 0.5 * cos(lag * 2.0)) * g * 0.8 - land * 0.6 + sway.y * 0.1, 0.0)
+	var offset := Vector3(sin(lag) * g - sway.x * 0.15, -(0.5 - 0.5 * cos(lag * 2.0)) * g * 0.8 + sway.y * 0.1, 0.0)
 	var rot := Vector3(cos(lag * 2.0) * r * 0.35 - sway.y * 0.6, sin(lag) * r * 0.5 - sway.x * 0.8, sin(lag) * r)
 	# Running, the arms are carried by the body: a short jolt at each footfall
 	# (the gun knocks back toward the chest, muzzle dips, then recovers) and the
@@ -575,6 +764,8 @@ func _update_motion(delta: float) -> Array:
 	var jolt := pow(0.5 + 0.5 * cos(lag * 2.0), 6.0) * run
 	offset += Vector3(0.0, -jolt * SPRINT_JOLT.y, jolt * SPRINT_JOLT.z + sin(lag) * SPRINT_PUMP * run)
 	rot.x -= jolt * SPRINT_JOLT_PITCH
+	offset += Vector3(_gun_x.x, _gun_y.x, _gun_z.x) * calm
+	rot += Vector3(_gun_pitch.x, 0.0, _gun_roll.x) * calm
 	return [offset, rot]
 
 
@@ -802,23 +993,6 @@ func _emit_weapon_changed() -> void:
 
 # --- Ammo ----------------------------------------------------------------
 
-## Pistol reload: the left hand brings the new magazine up from below, pushes it
-## into the grip, then drops back out of view. `reload` is 0..1, < 0 = none.
-func _update_reload_hand(reload: float) -> void:
-	if reload < 0.36 or reload > 0.86:
-		_reload_hand.visible = false
-		return
-	var cam_t := camera.global_transform
-	var up := (_magazine.get_parent() as Node3D).global_basis.y.normalized()   # the grip's axis
-	var from := cam_t * RELOAD_HAND_FROM
-	var under := _magazine.global_position - up * RELOAD_HAND_UNDER
-	var hand := from.lerp(under, smoothstep(0.36, 0.46, reload))
-	if reload > 0.72:
-		hand = under.lerp(from, smoothstep(0.72, 0.86, reload))
-	_reload_hand.visible = true
-	_reload_hand.place(hand, _magazine.global_position + up * 0.05, cam_t * RELOAD_HAND_ELBOW)
-
-
 func is_reloading() -> bool:
 	return _reload_left >= 0.0
 
@@ -832,11 +1006,12 @@ func start_reload() -> void:
 	if ammo_in_magazine == 0 and primary_weapon.empty_reload_time > 0.0:
 		duration = primary_weapon.empty_reload_time
 	duration *= perks.reload_scale()
-	_reload_time = duration
 	_reload_left = duration
 	var view := _current_view()
 	if view != null:
 		view.on_reload_started(duration)
+	else:
+		_pistol_reload.start(duration, ammo_in_magazine == 0)
 	_emit_ammo()
 
 
@@ -846,6 +1021,8 @@ func cancel_reload() -> void:
 		var view := _current_view()
 		if view != null:
 			view.on_reload_cancelled()
+		else:
+			_pistol_reload.cancel()
 		_emit_ammo()
 
 
@@ -861,6 +1038,8 @@ func _finish_reload() -> void:
 	var view := _current_view()
 	if view != null:
 		view.on_reload_finished()
+	else:
+		_pistol_reload.finish()
 	_emit_ammo()
 	if primary_weapon.reload_per_round:
 		start_reload()   # next shell, until full (start_reload stops when it is)
@@ -874,6 +1053,8 @@ func refill_ammo() -> void:
 		var view := _current_view()
 		if view != null:
 			view.on_reload_cancelled()
+		else:
+			_pistol_reload.cancel()
 	for i in weapons.size():
 		var weapon := weapons[i]
 		if weapon == null:
@@ -887,13 +1068,6 @@ func refill_ammo() -> void:
 	ammo_in_magazine = _magazines[_current]
 	ammo_reserve = _reserves[_current]
 	_emit_ammo.call_deferred()  # deferred so HUDs that load after the player hear it
-
-
-## 0..1 through the current reload, or -1 when not reloading.
-func _reload_progress() -> float:
-	if not is_reloading() or primary_weapon == null:
-		return -1.0
-	return clampf(1.0 - _reload_left / maxf(_reload_time, 0.01), 0.0, 1.0)
 
 
 func _emit_ammo() -> void:
@@ -914,11 +1088,15 @@ func _zoom_ratio() -> float:
 
 
 func _on_died() -> void:
+	cancel_reload()   # or it would hang half done until you're back up
 	var view := _current_view()
 	if view != null:
 		view.on_trigger(false)
 	if _pill.cancel() and Points.find(get_tree()):
 		Points.find(get_tree()).add(_pill_cost, &"perk_refund")
+	velocity = Vector3.ZERO
+	_sprinting = false
+	_jump_want = 0.0
 	var rebuy := perks.has(&"rebuy")
 	perks.lose_all()
 	if rebuy:
@@ -943,7 +1121,7 @@ func _respawn_later() -> void:
 	var spawn := get_tree().current_scene.get_node_or_null("PlayerSpawn") as Node3D
 	if spawn:
 		global_position = spawn.global_position
-	velocity = Vector3.ZERO
+	_reset_motion()
 	health.reset()
 	set_physics_process(true)
 	set_process_unhandled_input(true)

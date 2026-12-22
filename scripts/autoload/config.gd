@@ -148,7 +148,7 @@ var slot_bait_deaf_time := 5.0
 var slot_bait_random_min := 70.0    ## seconds of round between jackpots nobody rigged
 var slot_bait_random_max := 130.0
 var slot_bait_random_near := 9.0    ## those ring at least this far from every player...
-var slot_bait_random_far := 35.0    ## ...and within this of one
+var slot_bait_random_far := 45.0    ## ...and within this of one
 
 # --- Perks (sold by the perk machines, scripts/props/perk_machine.gd) ------------------
 var perk_costs := {&"full_house": 2500, &"quick_deal": 3000, &"rebuy": 1500, &"loaded_dice": 2000}

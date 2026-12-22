@@ -29,7 +29,7 @@ func _run() -> void:
 	root.get_node("/root/Net").set("_offline_look", look)   # the character whose hands we see
 	load("res://scripts/weapons/fp_hands.gd").set_look(look)
 	var player: Node3D = get_first_node_in_group("player")
-	player.global_position = Vector3(0, 0, 0.5)
+	player.global_position = Vector3(0, 0, -7.5)
 	player.rotation.y = 0.0
 	var cam: Camera3D = player.get_node("Head/Camera3D")
 	var body := player.get_node_or_null("Body") as Node3D

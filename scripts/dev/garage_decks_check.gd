@@ -62,7 +62,7 @@ func _nav_checks() -> void:
 	var rid := nav.get_navigation_map()
 	await _frames(5)
 	var spots := {
-		"P1 spawn": _g(0.0, -32.25, 0.0), "P1 lobby": _g(0.0, -10.0, 0.0),
+		"P1 spawn": _g(0.0, -32.25, 0.0), "P1 lobby": _g(0.0, -2.0, 0.0),
 		"P2 middle": _g(0.0, -31.5, F2), "P2 lifts": _g(-22.0, -23.0, F2),
 		"P3 middle": _g(0.0, -31.5, F3), "P3 camp": _g(-21.0, -28.0, F3),
 		"stairs P1 landing": _g(-28.9, -22.0, 2.125),
