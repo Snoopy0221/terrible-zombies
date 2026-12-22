@@ -25,6 +25,7 @@ const MESH_DIR := "res://assets/models/casino_details/"
 var b: Object                     ## the builder (its _mat, _add, _props, _decor)
 var rng := RandomNumberGenerator.new()
 var _shift := Vector2.ZERO        ## see g()
+var _off := Vector2.ZERO          ## how far the current room stands from the plan (the builder's SHIFT)
 
 var _kits: Array = []             ## [Kit, parent node, shadows]
 var _furn: Kit                    ## the current room's
@@ -129,6 +130,21 @@ class Kit:
 		else:
 			_tri(st, n, a, c, d)
 
+	## A picture on a wall: a w x h quad at xf facing its -z, showing the part `uv` of
+	## a material with a texture (which must only be used for these).
+	func quad(m: Material, xf: Transform3D, w: float, h: float, uv: Rect2) -> void:
+		if not tools.has(m):
+			tools[m] = SurfaceTool.new()
+			tools[m].begin(Mesh.PRIMITIVE_TRIANGLES)
+		var st: SurfaceTool = tools[m]
+		var n := -xf.basis.z.normalized()
+		var t := -xf.basis.x.normalized()
+		for k in [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]:   # clockwise from the top left, as seen
+			st.set_normal(n)
+			st.set_tangent(Plane(t, 1.0))
+			st.set_uv(uv.position + uv.size * Vector2(k[0], k[1]))
+			st.add_vertex(xf * Vector3((0.5 - k[0]) * w, (0.5 - k[1]) * h, 0))
+
 	func solid(xf: Transform3D, size: Vector3) -> void:
 		solids.append([xf, size])
 
@@ -170,6 +186,7 @@ func build() -> void:
 
 func _room(name: String) -> void:
 	_shift = Vector2.ZERO
+	_off = b.SHIFT.get(name, Vector2.ZERO)
 	_furn = Kit.new()
 	_furn.name = name + "Furniture"
 	_items = Kit.new()
@@ -210,7 +227,7 @@ func _finish() -> void:
 # --- Placement helpers (blockout coords) ---------------------------------------------
 
 func P(x: float, y: float, z: float) -> Vector3:
-	return Vector3(x + _shift.x, z, -(y + _shift.y))
+	return Vector3(x + _shift.x + _off.x, z, -(y + _shift.y + _off.y))
 
 
 ## What follows is one group that stood round (x, y) in the blockout: it lands
@@ -713,6 +730,7 @@ func _security() -> void:
 	for i in 3:
 		box(_items, black(), 14.6 + i * 0.4, -13.62, 1.1, 0.05, 0.06, 0.95)
 	# Back offices: each desk with a computer, papers, a lamp and a chair.
+	_off = b.SHIFT["Offices"]
 	for d in [[23.0, -3.0], [27.0, -3.0], [23.0, -8.0], [27.0, -8.0]]:
 		g(d[0], d[1])
 		computer(d[0] - 0.3, d[1] + 0.25, 0.8, PI)

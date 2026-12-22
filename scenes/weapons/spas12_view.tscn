@@ -11,6 +11,5 @@ ads_position = Vector3(0, -0.0707, -0.2)
 keep_crosshair_when_aiming = false
 MODEL_ROOT = "SPAS12"
 PUMP_TRAVEL = 0.36
-PORT = Vector3(0, 0.02, -0.2)
 
 [node name="Model" parent="." instance=ExtResource("2_model")]

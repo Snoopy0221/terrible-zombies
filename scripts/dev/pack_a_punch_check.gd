@@ -83,12 +83,12 @@ func _check_way_in() -> void:
 	_check(not path.is_empty() and path[path.size() - 1].distance_to(front) < 0.6, "zombies can path from the garage to the machine")
 	# Walk it as the player, straight up the lounge and through the round door.
 	for x: float in [0.0, -0.7, 0.7]:
-		_player.global_position = Vector3(x, 3.05, -50.5)
+		_player.global_position = Vector3(x, 3.05, -67.5)
 		_player.rotation.y = 0.0
 		Input.action_press("move_forward")
 		await _frames(200)
 		Input.action_release("move_forward")
-		_check(_player.global_position.z < -59.0 and absf(_player.global_position.y - 3.0) < 0.1,
+		_check(_player.global_position.z < -76.0 and absf(_player.global_position.y - 3.0) < 0.1,
 				"the player walks in through the door at x %.1f (got to %s)" % [x, _player.global_position])
 		await _frames(20)
 	await _stand()
@@ -198,9 +198,9 @@ func _pictures(folder: String) -> void:
 	_player.set_physics_process(false)
 	_player.set_process_unhandled_input(false)   # the real mouse mustn't turn the view
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	for v: Array in [["1_lounge", Vector3(1.5, 3, -44.0), 0.1], ["2_door", Vector3(1.2, 3, -49.5), 0.25],
-			["3_inside", Vector3(0, 3, -55.0), 0.0], ["4_back_at_door", Vector3(1.0, 3, -61.0), PI - 0.1],
-			["4b_side", Vector3(-1.5, 3, -58.0), -1.1]]:
+	for v: Array in [["1_lounge", Vector3(1.5, 3, -61.0), 0.1], ["2_door", Vector3(1.2, 3, -66.5), 0.25],
+			["3_inside", Vector3(0, 3, -72.0), 0.0], ["4_back_at_door", Vector3(1.0, 3, -78.0), PI - 0.1],
+			["4b_side", Vector3(-1.5, 3, -75.0), -1.1]]:
 		_player.global_position = v[1]
 		_player.rotation.y = v[2]
 		await create_timer(0.6).timeout

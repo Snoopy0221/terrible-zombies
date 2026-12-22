@@ -83,26 +83,36 @@ const SPRING_MAX_STEP := 1.0 / 120.0
 # ---------------------------------------------------------------- reload (capsule swap)
 ## Source animation: 58 frames at 24 fps, stretched to WeaponDef.reload_time.
 const RELOAD_FRAMES := 58.0
-const THROW_FRAME := 16.0          ## old capsule leaves the gun (a spent copy flies off)
-const NEW_CAPSULE_FRAME := 21.0    ## full capsule appears from below
+const THROW_FRAME := 17.6          ## the old capsule leaves the hand (a spent copy flies off)
+const NEW_CAPSULE_FRAME := 23.0    ## the hand has the full one, down out of view
 const FULL_LEVEL_FRAME := 19.0     ## acid level switches to full (capsule hidden)
-const LIFT_FRAME := 15.0           ## capsule fully lifted off the mounts (RELOAD_CAPSULE row)
-const LIFT_OFFSET := Vector3(0.05, 0.32, 0.02)
-## Left hand: carries the full capsule in from the lower left, lets go after the clunk.
-const HAND_RELEASE_FRAME := 33.0   ## clunk: the hand lets go
-const HAND_GONE_FRAME := 40.0      ## hand back out of view
-## Camera-space offsets (metres): fist beside the capsule, elbow off-screen lower left.
-const HAND_GRIP_OFFSET := Vector3(-0.015, -0.06, 0.015)   ## under the capsule, carrying it
-const HAND_ELBOW := Vector3(-0.2, -0.4, -0.12)     ## below the bottom-left edge of the view
-const HAND_OUT := Vector3(-0.18, -0.34, -0.22)     ## where the hand drops to after letting go
-## The old capsule: the left hand comes up, grabs the capsule by its near (left)
-## side while the valve unlocks, lifts it off the mounts and flings it away to the left.
-const GRAB_REACH_FRAME := 2.0      ## hand starts coming up from below
-const GRAB_FRAME := 5.0            ## hand on the valve (it turns from here)
-const FLING_END_FRAME := 19.0      ## follow-through of the throw, up and out to the left
-const HAND_AWAY_FRAME := 20.5      ## back down out of view, to fetch the new capsule
-const CAPSULE_GRAB := Vector3(-0.072, 0.012, 0.01)   ## camera space: hand from the capsule's middle (its left side)
-const FLING_TO := Vector3(-0.2, 0.03, -0.38)     ## camera space: where the throwing hand ends up
+## The left hand, off the pump and back (reload_rig.gd): it takes the old capsule
+## by its near (left) side while the valve unlocks, lifts it off the mounts, flings
+## it away to the left and follows through, fetches the full one from below, lowers
+## it on and goes back to the pump for the two strokes. The capsule moves with the
+## hand whenever it's off the gun.
+const ReloadRig := preload("res://scripts/weapons/reload_rig.gd")
+const GRAB_FRAME := 5.5            ## hand on the capsule
+const LIFT_FROM_FRAME := 11.6      ## unlocked: it comes up with the hand
+const LIFT_FRAME := 14.9           ## clear of the mounts
+const FLING_END_FRAME := 20.0      ## follow-through of the throw, up and out to the left
+const OVER_FRAME := 28.0           ## the full one over the gun
+const LINED_UP_FRAME := 30.3       ## lined up over the mounts
+const CLUNK_FRAME := 33.0          ## and home
+const LET_GO_FRAME := 34.6
+const HAND_HOME_FRAME := 39.8      ## back on the pump, just before the first stroke
+const LIFT := Vector3(0.004, 0.06, 0.004)          ## gun space, metres: clear of the mounts
+const OVER := Vector3(-0.045, 0.1, 0.01)
+const LINED_UP := Vector3(0.0, 0.045, 0.0)
+const FLING := Vector3(-0.12, 0.05, -0.05)      ## camera space: from the lift to where it lets go
+const FLING_TO := Vector3(-0.19, -0.06, -0.34)      ## camera space: where the throwing hand ends up
+const HOLD := Vector3(-0.066, -0.004, 0.012)       ## the hand from the capsule's middle: its left side
+const CARRY_TURN := 0.2            ## the full one is held this much (rad) further round, from below
+const CLUNK_POS := Vector3(0.0, -0.06, 0.03)       ## the gun takes the weight (studs, degrees)
+const CLUNK_ROT := Vector3(-2.2, 0.0, 1.2)
+const START_EASE := 0.12           ## s out of whatever the hand was doing
+const AGAIN_EASE := 0.32           ## s out of a reload that was just stopped
+const STOP_EASE := 0.28            ## s back after a cancel
 ## Whole gun: [frame, offset (studs), rotation (deg)], already pivoting about the grip.
 const RELOAD_ROOT: Array = [
 	[0.0, Vector3(0.0, 0.0, 0.0), Vector3(0.0, 0.0, 0.0)],
@@ -122,20 +132,15 @@ const RELOAD_ROOT: Array = [
 	[56.0, Vector3(0.002, 0.003, 0.008), Vector3(0.4, 0.0, -0.2)],
 	[58.0, Vector3(0.0, 0.0, 0.0), Vector3(0.0, 0.0, 0.0)],
 ]
-## Capsule: [frame, offset from rest (model units), scale]. Hidden from THROW_FRAME
-## until NEW_CAPSULE_FRAME (the 16 -> 21 keys never show).
+## Capsule on its mounts: [frame, offset from rest (model units), scale].
 const RELOAD_CAPSULE: Array = [
 	[0.0, Vector3(0.0, 0.0, 0.0), Vector3(1.0, 1.0, 1.0)],
 	[10.0, Vector3(0.0, 0.0, 0.0), Vector3(1.0, 1.0, 1.0)],
 	[11.0, Vector3(0.0, 0.03, 0.0), Vector3(1.0, 1.0, 1.0)],      # unlock: jumps loose
-	[12.0, Vector3(0.0, 0.0, 0.0), Vector3(1.0, 1.0, 1.0)],
-	[15.0, Vector3(0.05, 0.32, 0.02), Vector3(1.0, 1.0, 1.0)],    # lifted off the mounts
-	[21.0, Vector3(-1.4, -1.3, 0.5), Vector3(1.0, 1.0, 1.0)],     # new one, in the left hand, low left
-	[26.0, Vector3(-0.25, 0.42, 0.1), Vector3(1.0, 1.0, 1.0)],    # swung up over the gun
-	[29.0, Vector3(0.02, 0.3, 0.0), Vector3(1.0, 1.0, 1.0)],      # lined up over the mounts
-	[32.0, Vector3(0.0, 0.04, 0.0), Vector3(1.0, 1.0, 1.0)],      # lowered
-	[33.0, Vector3(0.0, -0.03, 0.0), Vector3(1.03, 0.94, 0.97)],  # CLUNK (squash)
-	[35.0, Vector3(0.0, 0.01, 0.0), Vector3(1.0, 1.0, 1.0)],
+	[11.6, Vector3(0.0, 0.02, 0.0), Vector3(1.0, 1.0, 1.0)],
+	[32.9, Vector3(0.0, 0.0, 0.0), Vector3(1.0, 1.0, 1.0)],
+	[33.6, Vector3(0.0, -0.03, 0.0), Vector3(1.03, 0.94, 0.97)],  # CLUNK (squash)
+	[35.2, Vector3(0.0, 0.01, 0.0), Vector3(1.0, 1.0, 1.0)],
 	[37.0, Vector3(0.0, 0.0, 0.0), Vector3(1.0, 1.0, 1.0)],
 ]
 ## Valve wheel spin (deg about local Y): unlock one way, lock back the other.
@@ -221,8 +226,17 @@ var _reloading := false
 var _reload_elapsed := 0.0
 var _reload_duration := 2.6
 var _thrown := false
-var _reload_frame := -1.0   # current reload frame, -1 when not reloading
-var _hand: ViewHand
+var _reload_frame := 0.0
+var _rig := ReloadRig.new()
+var _grip := Transform3D.IDENTITY   # the hand on the capsule on its mounts (gun space, metres): the old one
+var _carry := Transform3D.IDENTITY  # ... and the full one
+var _pocket := ReloadRig.grip(Vector3(-0.12, -0.44, -0.36), Vector3(-0.2, 0.35, -0.9), Vector3(-0.35, -0.6, 0.5))   # where the full ones are kept, out of view (camera space)
+var _held := false                  # the capsule is off the gun, in the hand
+var _held_full := false
+var _putting_back := false          # a cancelled reload: the capsule goes back on
+var _fetching := false              # ... once the hand has one again
+var _from_old := false              # a reload that began with the old capsule in the hand, or the full one
+var _from_full := false
 
 
 func _ready() -> void:
@@ -243,10 +257,18 @@ func _ready() -> void:
 	_stream.name = "AcidStream"
 	add_child(_stream)
 	_stream.setup(get_muzzle())
-	_hand = ViewHand.new()
-	_hand.name = "LeftHand"
-	_hand.visible = false
-	add_child(_hand)
+	var hand := ViewHand.new()
+	hand.name = "LeftHand"
+	hand.visible = false
+	add_child(hand)
+	var glass := find_child("CapsuleGlass", true, false) as MeshInstance3D
+	var middle := Vector3(0.0, 0.144, 0.0135)
+	if glass:
+		middle = _model_to(glass, self) * glass.get_aabb().get_center()
+	_grip = ReloadRig.grip(middle + HOLD, Vector3(0.0, 0.15, -1.0), Vector3(-0.35, -0.8, 0.25))
+	var turn := Basis(Vector3.BACK, CARRY_TURN)
+	_carry = Transform3D(turn, middle - turn * middle) \
+			* ReloadRig.grip(middle + HOLD, Vector3(0.0, 0.15, -1.0), Vector3(-0.75, -0.55, 0.3))
 
 
 # ---------------------------------------------------------------- hooks
@@ -256,7 +278,7 @@ func on_equipped() -> void:
 
 func on_holstered() -> void:
 	_firing = false
-	_snap_to_rest()
+	on_reload_cancelled()   # it goes on being drawn while it dips out of view
 	if _stream:
 		_stream.stop_now()
 
@@ -282,23 +304,33 @@ func on_reload_started(duration: float) -> void:
 	_reloading = true
 	_reload_elapsed = 0.0
 	_reload_duration = maxf(duration, 0.1)
-	_thrown = false
+	_rig.ease_from_here(AGAIN_EASE if _rig.blending() else START_EASE)
+	# started again with a capsule still in the hand: go on from there
+	_from_old = _held and not _held_full
+	_from_full = (_held and _held_full) or _fetching
+	_thrown = _from_full
+	_putting_back = false
+	_fetching = false
 	_firing = false
 	if _stream:
 		_stream.set_trigger(false)
 
 
 func on_reload_cancelled() -> void:
+	if not _reloading:
+		return
 	_reloading = false
 	_level = _level_target  # the full tank never got locked in
-	_snap_parts()
+	_rig.ease_from_here(STOP_EASE)
+	_putting_back = _held
+	_fetching = _reload_frame >= THROW_FRAME and _reload_frame < NEW_CAPSULE_FRAME
 
 
 func on_reload_finished() -> void:
 	_reloading = false
 	_level_target = 1.0
 	_level = 1.0
-	_snap_parts()
+	_rig.ease_from_here(0.1)
 
 
 func on_ammo(in_magazine: int, magazine_size: int) -> void:
@@ -349,32 +381,28 @@ func _animate(delta: float) -> void:
 	var level := _level
 	var slosh := Vector2.ZERO
 	var wobble := 0.0
+	_rig.advance(delta)
 	var cap_offset := Vector3.ZERO
 	var cap_scale := Vector3.ONE
-	var cap_visible := true
 
 	if _reloading:
 		_reload_elapsed += delta
 		var f := clampf(_reload_elapsed / _reload_duration, 0.0, 1.0) * RELOAD_FRAMES
 		_reload_frame = f
-		if not _thrown and f >= THROW_FRAME:
-			_thrown = true
-			_throw_capsule()
-		reload_pos = _sample(RELOAD_ROOT, f, 1)
-		reload_rot = _sample(RELOAD_ROOT, f, 2)
-		needle_deg = _sample(RELOAD_NEEDLE, f, 1)
-		valve_deg = _sample(RELOAD_VALVE, f, 1)
-		pump = _sample(RELOAD_PUMP, f, 1)
+		reload_pos = ReloadRig.sample(RELOAD_ROOT, f, 1)
+		reload_rot = ReloadRig.sample(RELOAD_ROOT, f, 2)
+		var clunk := ReloadRig.knock((f - CLUNK_FRAME) / RELOAD_FRAMES * _reload_duration)
+		reload_pos += CLUNK_POS * clunk
+		reload_rot += CLUNK_ROT * clunk
+		needle_deg = ReloadRig.sample(RELOAD_NEEDLE, f)
+		valve_deg = ReloadRig.sample(RELOAD_VALVE, f)
+		pump = ReloadRig.sample(RELOAD_PUMP, f)
 		var mult: float = _sample(RELOAD_FLUID, f, 1)
 		slosh = _sample(RELOAD_FLUID, f, 2)
 		wobble = mult - 1.0
 		level = (1.0 if f >= FULL_LEVEL_FRAME else _level) * mult
-		cap_offset = _sample(RELOAD_CAPSULE, f, 1)
-		cap_scale = _sample(RELOAD_CAPSULE, f, 2)
-		if f >= THROW_FRAME and f < NEW_CAPSULE_FRAME:
-			cap_visible = false
-		elif f > LIFT_FRAME and f < THROW_FRAME:
-			cap_offset = LIFT_OFFSET  # held up until the throw
+		cap_offset = ReloadRig.sample(RELOAD_CAPSULE, f, 1)
+		cap_scale = ReloadRig.sample(RELOAD_CAPSULE, f, 2)
 		# Keep the springs where the reload leaves them, so cancel/finish don't jump.
 		_needle_angle = needle_deg
 		_needle_vel = 0.0
@@ -406,9 +434,12 @@ func _animate(delta: float) -> void:
 		wobble += clampf(SLOSH_WOBBLE * (_slosh.x - slosh_target.x), -MAX_WOBBLE, MAX_WOBBLE)
 		level = _level * (1.0 + wobble)
 
-	pose_offset = (pos + reload_pos) * _model_scale + comp
-	pose_rotation = (rot + reload_rot) * DEG
-	_apply_parts(needle_deg, valve_deg, pump, level, slosh, wobble, cap_offset, cap_scale, cap_visible)
+	valve_deg = _rig.mix(&"valve", valve_deg)
+	pump = _rig.mix(&"pump", pump)
+	level = _rig.mix(&"level", level)
+	pose_offset = (pos + _rig.mix(&"pos", reload_pos)) * _model_scale + comp
+	pose_rotation = (rot + _rig.mix(&"rot", reload_rot)) * DEG
+	_apply_parts(needle_deg, valve_deg, pump, level, slosh, wobble, cap_offset, cap_scale)
 
 
 func _process(delta: float) -> void:
@@ -417,7 +448,6 @@ func _process(delta: float) -> void:
 	if _stream:
 		_stream.set_cone(spread_now)
 		_stream.update(delta, -global_basis.z)
-	_update_hand()
 
 
 func _update_fire(delta: float, a: float) -> void:
@@ -453,7 +483,7 @@ func _update_fire(delta: float, a: float) -> void:
 
 
 func _apply_parts(needle_deg: float, valve_deg: float, pump: float, level: float, slosh: Vector2,
-		wobble: float, cap_offset: Vector3, cap_scale: Vector3, cap_visible: bool) -> void:
+		wobble: float, cap_offset: Vector3, cap_scale: Vector3) -> void:
 	if _needle:
 		_needle.transform = Transform3D(_needle_rest.basis * Basis(Vector3.RIGHT, needle_deg * DEG),
 				_needle_rest.origin)
@@ -467,12 +497,11 @@ func _apply_parts(needle_deg: float, valve_deg: float, pump: float, level: float
 		var tilt := Basis.from_euler(Vector3(slosh.x, 0.0, slosh.y) * DEG)
 		_fluid.transform = Transform3D(_fluid_rest.basis * tilt * Basis.from_scale(s), _fluid_rest.origin)
 	if _capsule:
-		_capsule.visible = cap_visible
 		_capsule.transform = Transform3D(_capsule_rest.basis * Basis.from_scale(cap_scale),
 				_capsule_rest.origin + cap_offset)
 
 
-## Everything back to rest for the current ammo (equip, holster, cancel, finish).
+## Everything back to rest for the current ammo (equip).
 func _snap_to_rest() -> void:
 	_reloading = false
 	_fire_pos = Vector3.ZERO
@@ -489,7 +518,7 @@ func _snap_parts() -> void:
 	_needle_vel = 0.0
 	_slosh = Vector2.ZERO
 	_slosh_vel = Vector2.ZERO
-	_apply_parts(0.0, 0.0, _pump_back, _level, Vector2.ZERO, 0.0, Vector3.ZERO, Vector3.ONE, true)
+	_apply_parts(0.0, 0.0, _pump_back, _level, Vector2.ZERO, 0.0, Vector3.ZERO, Vector3.ONE)
 
 
 func _level_for(ammo: int) -> float:
@@ -632,60 +661,80 @@ class SpentCapsule extends Node3D:
 
 
 # ---------------------------------------------------------------- left hand
-## During the capsule swap the left hand brings the full capsule up from the
-## lower left, holds it while it's lowered and locked, then drops out of view.
-func _update_hand() -> void:
-	if _hand == null:
-		return
+## The left hand and the capsule it carries, on the gun as it's drawn this frame.
+func _after_pose(_delta: float) -> void:
 	var cam := get_parent() as Node3D
-	var f := _reload_frame if _reloading else -1.0
-	if cam == null or _capsule == null or f < GRAB_REACH_FRAME or f >= HAND_GONE_FRAME \
-			or (f >= HAND_AWAY_FRAME and f < NEW_CAPSULE_FRAME):
-		_hand.visible = false
+	if cam == null or _capsule == null:
 		return
-	_hand.visible = true
+	if _rig.fist == null:
+		_rig.setup(get_node("LeftHand"), _hand_l)
 	var cam_t := cam.global_transform
-	if f < NEW_CAPSULE_FRAME:
-		_update_throw_hand(f, cam_t)
-		return
-	var grip_at := _capsule.global_position
-	var held := cam_t.affine_inverse() * grip_at + HAND_GRIP_OFFSET
-	var hand_cam := held
-	if f > HAND_RELEASE_FRAME:
-		var t := smoothstep(HAND_RELEASE_FRAME, HAND_GONE_FRAME, f)
-		hand_cam = held.lerp(HAND_OUT, t)
-	_hand.place(cam_t * hand_cam, grip_at, cam_t * HAND_ELBOW)
-
-
-## The old capsule's way out: the hand rises from below the view, grabs the
-## capsule by its left side while the valve unlocks, lifts it off the mounts, and at THROW_FRAME flings it away to the left, following through
-## up and out before dropping out of view to fetch the new one.
-var _fling_from := Vector3.ZERO   ## camera space: where the hand let go
-
-
-func _update_throw_hand(f: float, cam_t: Transform3D) -> void:
-	var cam_inv := cam_t.affine_inverse()
-	var hand_cam: Vector3
-	if f < THROW_FRAME:
-		hand_cam = cam_inv * _capsule_middle() + CAPSULE_GRAB
-		var grip := cam_t * (hand_cam + Vector3(0.0, 0.0, -0.1))   # held along the capsule
-		if f < GRAB_FRAME:   # reaching up for it
-			hand_cam = HAND_OUT.lerp(hand_cam, smoothstep(GRAB_REACH_FRAME, GRAB_FRAME, f))
-		_fling_from = hand_cam
-		_hand.place(cam_t * hand_cam, grip, cam_t * HAND_ELBOW)
-		return
-	# thrown: sweep up and out to the left, then down out of view
-	if f < FLING_END_FRAME:
-		hand_cam = _fling_from.lerp(FLING_TO, ease(inverse_lerp(THROW_FRAME, FLING_END_FRAME, f), 0.5))
+	var g := cam_t.affine_inverse() * global_transform
+	var seen := true
+	if _reloading:
+		var f := _reload_frame
+		_rig.move(_hand_at(f, g, cam_t), cam_t, _held)
+		if f >= THROW_FRAME and not _thrown:
+			_thrown = true
+			_capsule.global_transform = (cam_t * _rig.pose) * _grip.affine_inverse() \
+					* (_model_to(_capsule.get_parent(), self) * _capsule_rest)   # it leaves from the hand
+			_throw_capsule()
+		_held_full = f >= THROW_FRAME or _from_full
+		_held = _from_full and f < CLUNK_FRAME or _from_old and f < THROW_FRAME or (f >= LIFT_FROM_FRAME and f < THROW_FRAME) or (f >= NEW_CAPSULE_FRAME and f < CLUNK_FRAME)
+		seen = f < THROW_FRAME or f >= NEW_CAPSULE_FRAME or _from_full
+	elif _fetching:   # cancelled with nothing on the gun: get the next one, then put it on
+		_rig.move(_pocket, cam_t)
+		seen = false
+		if not _rig.blending():
+			_rig.ease_from_here(STOP_EASE)
+			_fetching = false
+			_putting_back = true
+			_held = true
+			_held_full = true
+	elif _putting_back:
+		_rig.move(g * (_carry if _held_full else _grip), cam_t, true)
+		if not _rig.blending():
+			_rig.ease_from_here(STOP_EASE)
+			_putting_back = false
+			_held = false
+	elif _rig.blending():
+		_rig.move(_rig.home(cam_t.affine_inverse()), cam_t)
+		_held = false
 	else:
-		hand_cam = FLING_TO.lerp(HAND_OUT, smoothstep(FLING_END_FRAME, HAND_AWAY_FRAME, f))
-	var aim := cam_t * (hand_cam + Vector3(-0.1, 0.05, -0.05))   # open-handed follow-through
-	_hand.place(cam_t * hand_cam, aim, cam_t * HAND_ELBOW)
+		_rig.rest(cam_t)
+		_held = false
+	_capsule.visible = seen
+	if _held:
+		var on_gun := _model_to(_capsule.get_parent(), self) * _capsule_rest
+		_capsule.global_transform = (cam_t * _rig.pose) * (_carry if _held_full else _grip).affine_inverse() * on_gun
 
 
-## The middle of the capsule's glass tank (world space), where the hand grabs it.
-func _capsule_middle() -> Vector3:
-	var glass := _capsule.find_child("CapsuleGlass", true, false) as MeshInstance3D
-	if glass:
-		return glass.global_transform * glass.get_aabb().get_center()
-	return _capsule.global_position
+## Where the hand is at reload frame f (camera space); g is the gun there.
+func _hand_at(f: float, g: Transform3D, cam_t: Transform3D) -> Transform3D:
+	var there := _rig.home(cam_t.affine_inverse())
+	var jump := Transform3D(Basis(), ReloadRig.sample(RELOAD_CAPSULE, f, 1) * _model_scale)
+	var on_old := g * jump * _grip
+	var loose := g * Transform3D(Basis(), ReloadRig.sample(RELOAD_CAPSULE, LIFT_FROM_FRAME, 1) * _model_scale) * _grip
+	var up := g * Transform3D(Basis(Vector3.RIGHT, 0.12), LIFT) * _grip
+	var let_go := Transform3D(Basis.from_euler(Vector3(-0.15, 0.3, 0.1)) * up.basis, up.origin + FLING)
+	var flung := Transform3D(Basis.from_euler(Vector3(-0.3, 0.45, 0.05)) * up.basis, FLING_TO)
+	var on_new := g * jump * _carry
+	var over := g * Transform3D(Basis.from_euler(Vector3(0.2, 0.15, 0.12)), OVER) * _carry
+	var lined_up := g * Transform3D(Basis(), LINED_UP) * _carry
+	if _from_full and f < NEW_CAPSULE_FRAME:
+		return _pocket
+	if _from_old and f < LIFT_FRAME:
+		return up
+	if f < LIFT_FROM_FRAME:
+		return ReloadRig.sample([[0.0, there, ReloadRig.STOP], [GRAB_FRAME, on_old, ReloadRig.STOP],
+				[LIFT_FROM_FRAME, on_old, ReloadRig.STOP]], f)
+	if f < THROW_FRAME:
+		return ReloadRig.sample([[LIFT_FROM_FRAME, loose, ReloadRig.STOP], [LIFT_FRAME, up, ReloadRig.STOP],
+				[THROW_FRAME, let_go, ReloadRig.HIT]], f)
+	if f < CLUNK_FRAME:
+		return ReloadRig.sample([[LIFT_FRAME, up, ReloadRig.STOP], [THROW_FRAME, let_go, ReloadRig.VIA],
+				[FLING_END_FRAME, flung, ReloadRig.VIA],
+				[NEW_CAPSULE_FRAME, _pocket, ReloadRig.STOP], [OVER_FRAME, over, ReloadRig.VIA],
+				[LINED_UP_FRAME, lined_up, ReloadRig.STOP], [CLUNK_FRAME, g * _carry, ReloadRig.HIT]], f)
+	return ReloadRig.sample([[CLUNK_FRAME, on_new, ReloadRig.STOP], [LET_GO_FRAME, on_new, ReloadRig.STOP],
+			[HAND_HOME_FRAME, there, ReloadRig.STOP]], f)

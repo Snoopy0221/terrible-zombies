@@ -15,26 +15,14 @@ extends "res://scripts/dev/casino_details.gd"
 ## The partner's props (slot machines, blackjack tables, stools, the neon sign)
 ## and every material from resources/materials are left exactly as they are.
 ##
-## Coordinates are the map's own (already K times the blockout): metres, x east,
-## y north, z up. Everything goes into the same kind of merged meshes as the room
+## Coordinates are the builder's plan (already K times the blockout): metres, x
+## east, y north, z up; use(room) moves what follows to where that room stands. Everything goes into the same kind of merged meshes as the room
 ## dressing: furniture collides and cuts the navmesh, items and ceilings don't
 ## (ceilings collide, but outside the navigation region).
 
 const H := 4.0            ## wall top
 const HIGH := 7.0         ## ceiling of the main floor and the lounge
 const LZ := 3.0           ## lounge floor
-
-const WALL_PREFIXES := ["GarageSouth", "WallGarageLobby", "WallMidline", "WallNorth", "WallWest", "WallEast",
-	"GarageWest", "GarageEast", "LobbyWest", "LobbyEast", "MainWest", "MainEast", "KitchenWall", "OfficeWall",
-	"LoungeNorth", "LoungeWest", "LoungeEast"]
-
-## Doorways: centre x, y; wall runs along x?; opening width; has a header.
-const DOORS := [
-	[0.0, -21.0, true, 4.5, true], [0.0, 0.0, true, 6.0, true], [-30.75, 0.0, true, 4.5, true],
-	[30.75, 0.0, true, 4.5, true], [-12.0, -9.75, false, 4.5, true], [12.0, -9.75, false, 4.5, true],
-	[-18.0, 14.25, false, 4.5, true], [18.0, 14.25, false, 4.5, true], [-30.0, -5.25, false, 4.5, true],
-	[30.0, -5.25, false, 4.5, true], [0.0, 30.0, true, 9.0, false],
-]
 
 ## Spots on the walls kept clear of pilasters (things mounted or standing there).
 const WALL_KEEP := [
@@ -44,9 +32,13 @@ const WALL_KEEP := [
 	Vector2(0, 54), Vector2(-5.5, 54), Vector2(5.5, 54), Vector2(-45, -10), Vector2(-45, -15), Vector2(-45, -5),
 ]
 
+const ROOMS_RNG := 2853352553519960869
+
 var _sets := {}
 var _ceil: Kit
 var _lamps: Node3D
+static var _panels: Array[Vector3] = []   ## the foot of the wall under each papered panel
+static var _art_n := 0        ## pictures hung so far (they take turns)
 
 
 func build() -> void:
@@ -57,6 +49,7 @@ func build() -> void:
 	b._add(b._root, _lamps)
 	_trim_walls()
 	_doorways()
+	rng.state = ROOMS_RNG   # the walls above can change without moving the clutter below
 	_ceilings()
 	_garage_ov()
 	_lobby_ov()
@@ -77,6 +70,7 @@ func build() -> void:
 ## Switch the kits things go into (one set per room, so each room is culled on its own).
 func use(room: String) -> void:
 	_shift = Vector2.ZERO
+	_off = b.SHIFT.get(room, Vector2.ZERO)
 	if not _sets.has(room):
 		var f := Kit.new()
 		f.name = "Ov%sFurniture" % room
@@ -86,7 +80,7 @@ func use(room: String) -> void:
 		c.name = "Ov%sCeiling" % room
 		_kits.append([f, b._props, true])
 		_kits.append([i, b._decor, false])
-		_kits.append([c, b._decor, false])
+		_kits.append([c, b._decor, true])   # or the moon shines in through the roof
 		_sets[room] = [f, i, c]
 	var s: Array = _sets[room]
 	_furn = s[0]
@@ -102,7 +96,8 @@ func lamp(name: String, x: float, y: float, z: float, color: Color, energy: floa
 	l.light_energy = energy
 	l.omni_range = reach
 	l.omni_attenuation = 1.2
-	l.light_volumetric_fog_energy = 0.0
+	l.light_volumetric_fog_energy = b.LAMP_FOG
+	l.light_specular = 0.2   # a full one is a white ball on every polished floor
 	l.position = P(x, y, z)
 	b._add(_lamps, l)
 	if group != "":
@@ -137,30 +132,6 @@ func ring(k: Kit, m: Material, cx: float, cy: float, z: float, rx: float, ry: fl
 		box(k, m, mid.x, mid.y, z, d.length() + 0.03, w, h, atan2(d.y, d.x))
 
 
-func room_at(x: float, y: float) -> String:
-	if y < -42.0 or y > 54.0 or absf(x) > 45.0:
-		return ""
-	if y < -21.0:
-		return "Garage" if absf(x) < 24.0 else ""
-	if y < 0.0:
-		if x < -30.0:
-			return "Kitchen"
-		if x < -12.0:
-			return "Buffet"
-		if x <= 12.0:
-			return "Lobby"
-		if x <= 30.0:
-			return "Security"
-		return "Offices"
-	if y < 30.0:
-		if x < -18.0:
-			return "Slots"
-		if x <= 18.0:
-			return "Main"
-		return "Pit"
-	return "Lounge" if absf(x) < 15.0 else ""
-
-
 # --- Materials ------------------------------------------------------------------------
 
 func marble() -> Material: return M("OvMarble", Color(0.78, 0.76, 0.72), 0.25, 0.0, true)
@@ -169,7 +140,7 @@ func gold() -> Material: return M("OvGold", Color(0.85, 0.65, 0.28), 0.25)
 func crown_c() -> Material: return M("OvCrown", Color(0.72, 0.6, 0.42), 0.5, 0.0, true)
 func base_c() -> Material: return M("OvBaseboard", Color(0.06, 0.04, 0.03), 0.5, 0.0, true)
 func concrete() -> Material: return M("OvConcrete", Color(0.42, 0.42, 0.41), 0.9, 0.0, true)
-func ceiling_c() -> Material: return M("OvCeiling", Color(0.11, 0.1, 0.1), 0.9, 0.0, true)
+func ceiling_c() -> Material: return M("OvCeiling", Color(0.24, 0.2, 0.17), 0.9, 0.0, true)
 func blood() -> Material: return M("OvBlood", Color(0.22, 0.015, 0.015), 0.3)
 func old_blood() -> Material: return M("OvOldBlood", Color(0.16, 0.05, 0.035), 0.8)
 func crack() -> Material: return M("OvCrack", Color(0.05, 0.045, 0.045), 0.9)
@@ -192,12 +163,11 @@ func panel_c(room: String) -> Material:
 # --- Walls --------------------------------------------------------------------------------
 
 func _trim_walls() -> void:
-	for n in b._geo.get_children():
-		var w := n as CSGBox3D
-		if w == null or not _is_wall(String(w.name)):
-			continue
+	for w: CSGBox3D in b.wall_room:
+		var room: String = b.wall_room[w]
+		use(room)
 		var along_x := w.size.x > w.size.z
-		var c := Vector2(w.position.x, -w.position.z)
+		var c := Vector2(w.position.x, -w.position.z) - _off
 		var length: float = w.size.x if along_x else w.size.z
 		var t: float = w.size.z if along_x else w.size.x
 		var z0: float = w.position.y - w.size.y * 0.5
@@ -206,18 +176,8 @@ func _trim_walls() -> void:
 			var nrm := Vector2(0.0, sgn) if along_x else Vector2(sgn, 0.0)
 			var fc: Vector2 = c + nrm * (t * 0.5)
 			var probe: Vector2 = fc + nrm * 0.6
-			var room := room_at(probe.x, probe.y)
-			if room == "" or (room == "Lounge") != (z0 > 1.0):
-				continue
-			use(room)
-			_trim_face(room, fc, nrm, length, z0, z1)
-
-
-func _is_wall(name: String) -> bool:
-	for p in WALL_PREFIXES:
-		if name.begins_with(p + "_"):
-			return true
-	return false
+			if b.plan_room(probe.x, probe.y) == room:
+				_trim_face(room, fc, nrm, length, z0, z1)
 
 
 ## One face of a wall segment: `fc` is the middle of the face, `nrm` points into the room.
@@ -254,6 +214,7 @@ func _trim_face(room: String, fc: Vector2, nrm: Vector2, length: float, z0: floa
 			_strip(f, gold(), 0.0, length, wall_h - 0.29, wall_h - 0.25, 0.06)
 			# Pilasters with a sconce on every other one (a few dead).
 			var count := int(length / 6.0)
+			_wall_panels(f, room, length, count, wall_h)
 			for i in count:
 				var a := -hw + (i + 0.5) * length / count
 				if absf(a) > hw - 1.0:
@@ -263,8 +224,8 @@ func _trim_face(room: String, fc: Vector2, nrm: Vector2, length: float, z0: floa
 				for k in WALL_KEEP:
 					if at.distance_to(k) < 1.8:
 						blocked = true
-				for d in DOORS:
-					if at.distance_to(Vector2(d[0], d[1])) < float(d[3]) * 0.5 + 1.2:
+				for d in b.DOORS:
+					if d[0] == room and at.distance_to(Vector2(d[1], d[2])) < float(d[4]) * 0.5 + 1.2:
 						blocked = true
 				if blocked:
 					continue
@@ -280,21 +241,49 @@ func _trim_face(room: String, fc: Vector2, nrm: Vector2, length: float, z0: floa
 					lbox(_items, (M("OvShadeOn", Color(0.9, 0.75, 0.55), 0.6, 0.6) if on else M("OvShadeOff", Color(0.9, 0.75, 0.55), 0.6)), f, Vector3(a, sz + 0.2, -0.36), Vector3(0.16, 0.14, 0.16))
 
 
+## Papered panels in gilt mouldings over the wainscot, two between pilasters.
+func _wall_panels(f: Transform3D, room: String, length: float, count: int, wall_h: float) -> void:
+	var paper := M("OvPaper" + room, {"Lobby": Color(0.52, 0.39, 0.23), "Buffet": Color(0.55, 0.42, 0.2), "Slots": Color(0.32, 0.15, 0.37),
+			"Pit": Color(0.16, 0.34, 0.23), "Lounge": Color(0.4, 0.16, 0.24)}.get(room, Color(0.47, 0.14, 0.13)), 0.85, 0.0, true)
+	var stripe := M("OvPaperStripe" + room, (paper as StandardMaterial3D).albedo_color.darkened(0.22), 0.85, 0.0, true)
+	var n := count * 2 if count else maxi(1, int(round(length / 3.0)))
+	var pitch := length / n
+	var w := pitch - 1.15
+	if w < 0.5:
+		return
+	for i in n:
+		var a := -length * 0.5 + (i + 0.5) * pitch
+		_panels.append(f * Vector3(a, 0, 0))
+		var z0 := 1.5
+		var z1 := wall_h - 0.5
+		_strip(f, paper, a, w, z0, z1, 0.008)
+		var ns := int(w / 0.3)
+		for k in ns:
+			_strip(f, stripe, a + (k - (ns - 1) * 0.5) * w / ns, 0.11, z0, z1, 0.0095)
+		for e in [-1.0, 1.0]:
+			_strip(f, gold(), a + e * w * 0.5, 0.045, z0, z1, 0.03)
+			_strip(f, gold(), a + e * (w * 0.5 - 0.1), 0.012, z0 + 0.1, z1 - 0.1, 0.014)
+		for z in [z0, z1]:
+			_strip(f, gold(), a, w + 0.045, z - 0.0225, z + 0.0225, 0.03)
+
+
 ## A strip on a wall face, from along-wall `a` (centre) `w` long, z0..z1 up, `d` proud.
 func _strip(f: Transform3D, m: Material, a: float, w: float, z0: float, z1: float, d: float) -> void:
 	lbox(_furn, m, f, Vector3(a, (z0 + z1) * 0.5, -d * 0.5), Vector3(w, z1 - z0, d))
 
 
 func _doorways() -> void:
-	for d in DOORS:
-		var x: float = d[0]
-		var y: float = d[1]
-		var along_x: bool = d[2]
-		var w: float = d[3]
+	for d in b.DOORS:
+		var x: float = d[1]
+		var y: float = d[2]
+		var along_x: bool = d[3]
+		var w: float = d[4]
 		var side := Vector2(1, 0) if along_x else Vector2(0, 1)    # along the wall
 		var nrm := Vector2(0, 1) if along_x else Vector2(1, 0)
-		var room := room_at(x - nrm.x, y - nrm.y)
-		use(room if room != "" else "Main")
+		use(d[0])
+		if d[5] == "staff":
+			_staff_door(x, y, along_x, w)
+			continue
 		var depth := 1.0
 		var fz := LZ if y >= 29.0 else 0.0   # the ramp top opens onto the lounge floor
 		for e in [-1.0, 1.0]:
@@ -312,18 +301,54 @@ func _doorways() -> void:
 				var on := rng.randf() > 0.2
 				box(_furn, brass(), q.x, q.y, fz + 2.3, 0.12 if along_x else 0.06, 0.06 if along_x else 0.12, 0.3)
 				box(_items, bulb(on), q.x + nrm.x * s * 0.08, q.y + nrm.y * s * 0.08, fz + 2.62, 0.08, 0.08, 0.14)
-		if d[4]:
+		if d[5] != "open":
 			var span := w + 1.4
+			solid(x, y, 3.5, span if along_x else depth, depth if along_x else span, H - 3.5)
 			box(_furn, marble(), x, y, 3.55, span if along_x else depth, depth if along_x else span, H - 3.55)
 			box(_furn, gold(), x, y, 3.5, (w if along_x else depth + 0.02), (depth + 0.02 if along_x else w), 0.05)
 		# Marble threshold with brass edges: where the buyable doors go.
 		var tw := w if along_x else depth + 0.4
 		var td := depth + 0.4 if along_x else w
 		var z := fz
-		box(_items, dark_marble(), x, y, z, tw, td, 0.012)
+		box(_items, M("OvDoorDark", Color(0.13, 0.12, 0.12), 0.6, 0.0, true), x, y, z, tw, td, 0.012)
 		for e in [-1.0, 1.0]:
 			var q: Vector2 = Vector2(x, y) + nrm * e * (depth * 0.5 + 0.2)
 			box(_items, M("OvInlay", Color(1.0, 0.75, 0.25), 0.3, 0.8), q.x, q.y, z, w if along_x else 0.05, 0.05 if along_x else w, 0.016)
+			# A band of light stone inside each edge.
+			var r: Vector2 = Vector2(x, y) + nrm * e * (depth * 0.5 + 0.02)
+			box(_items, M("OvDoorLight", Color(0.6, 0.57, 0.52), 0.6, 0.0, true), r.x, r.y, z, w - 0.1 if along_x else 0.13, 0.13 if along_x else w - 0.1, 0.0145)
+		# Diamonds of light and red marble down the middle, brass between, some cracked.
+		var n := int(w / 0.75)
+		for i in n:
+			var c: Vector2 = Vector2(x, y) + side * (i - (n - 1) * 0.5) * (w - 0.2) / n
+			box(_items, M("OvDoorBrass", Color(0.6, 0.45, 0.2), 0.7), c.x, c.y, z, 0.53, 0.53, 0.0135, PI * 0.25)
+			box(_items, M("OvDoorLight", Color(0.6, 0.57, 0.52), 0.6, 0.0, true) if i % 2 == 0 else M("OvRedMarble", Color(0.36, 0.1, 0.08), 0.6, 0.0, true), c.x, c.y, z, 0.49, 0.49, 0.0145, PI * 0.25)
+			box(_items, M("OvDoorDark", Color(0.13, 0.12, 0.12), 0.6, 0.0, true), c.x, c.y, z, 0.17, 0.17, 0.0155, PI * 0.25)
+			if (i * 7 + n) % 5 == 0:
+				box(_items, crack(), c.x, c.y, z, 0.55, 0.008, 0.017, 0.5 + i)
+		# The neon over it hangs on a dark board, so nothing behind muddles it.
+		var words := maxi(String(d[6]).length(), String(d[7]).length())
+		if words:
+			var bw := words * 0.25 + 0.35
+			box(_furn, M("HallSignBack", Color(0.05, 0.04, 0.04), 0.5), x, y, 2.9, bw if along_x else 0.34, 0.34 if along_x else bw, 0.6)
+			for bz in [2.88, 3.44]:
+				box(_furn, gold(), x, y, bz, bw + 0.06 if along_x else 0.38, 0.38 if along_x else bw + 0.06, 0.04)
+
+
+## A service doorway: a steel frame, plain wall over it, a kick-worn threshold.
+func _staff_door(x: float, y: float, along_x: bool, w: float) -> void:
+	var st := M("DoorSteel", Color(0.32, 0.35, 0.34), 0.5, 0.0, true)
+	var yaw := 0.0 if along_x else PI * 0.5
+	var f := X(x, y, 0.0, yaw)
+	for e in [-1.0, 1.0]:
+		lbox(_furn, st, f, Vector3(e * (w * 0.5 - 0.02), 1.35, 0), Vector3(0.12, 2.7, 0.42))
+		_furn.solid(f.translated_local(Vector3(e * (w * 0.5 - 0.02), 1.35, 0)), Vector3(0.12, 2.7, 0.42))
+	lbox(_furn, st, f, Vector3(0, 2.75, 0), Vector3(w + 0.08, 0.1, 0.42))
+	lbox(_furn, M("StaffWall", Color(0.5, 0.52, 0.48), 0.85, 0.0, true), f, Vector3(0, 3.4, 0), Vector3(w + 0.02, 1.2, 0.28))
+	_furn.solid(f.translated_local(Vector3(0, 3.35, 0)), Vector3(w, 1.3, 0.3))
+	lbox(_items, steel(), f, Vector3(0, 0.005, 0), Vector3(w - 0.14, 0.01, 0.5))
+	for e in [-1.0, 1.0]:
+		lbox(_items, M("OvInlay", Color(1.0, 0.75, 0.25), 0.3, 0.8), f, Vector3(0, 0.007, e * 0.27), Vector3(w - 0.14, 0.014, 0.04))
 
 
 # --- Ceilings -----------------------------------------------------------------------------------
@@ -509,14 +534,30 @@ func neon(x0: float, y0: float, x1: float, y1: float, z: float, color: Color, on
 	box(_items, m, (x0 + x1) * 0.5, (y0 + y1) * 0.5, z, d.length(), 0.05, 0.05, atan2(d.y, d.x))
 
 
+## A framed picture: one of the eight in assets/textures/casino_art/paintings.png
+## (make_casino_art.gd), taking turns. `hue` is only the sliver of mount round it.
 func painting(x: float, y: float, z: float, yaw: float, w: float, h: float, hue: Color, tilt := 0.0) -> void:
-	var f := X(x, y, z, yaw) * Transform3D(Basis(Vector3.BACK, tilt), Vector3.ZERO)
+	_picture(X(x, y, z, yaw) * Transform3D(Basis(Vector3.BACK, tilt), Vector3.ZERO), w, h, hue)
+
+
+func _picture(f: Transform3D, w: float, h: float, hue: Color) -> void:
+	var art: StandardMaterial3D = b._mat("CasinoPaintings", Color(0.9, 0.9, 0.9), 0.55, 0.0, false)
+	art.albedo_texture = load("res://assets/textures/casino_art/paintings.png")
+	var n: int = [0, 4, 6, 2, 7, 1, 5, 3][_art_n % 8]
+	_art_n += 1
+	# Cropped from the middle to the frame's shape, a little in from the cell's edge.
+	var cell := Vector2(0.25, 0.5)
+	var part := Vector2(1.0, h / w) if w > h else Vector2(w / h, 1.0)
+	part *= 0.97
+	var uv := Rect2(Vector2(n % 4, n / 4) * cell + cell * (Vector2.ONE - part) * 0.5, cell * part)
 	lbox(_furn, M("OvCanvas%s" % hue.to_html(false), hue.darkened(0.55), 0.9), f, Vector3(0, 0, -0.03), Vector3(w, h, 0.03))
-	lbox(_furn, M("OvCanvasB%s" % hue.to_html(false), hue.darkened(0.2), 0.9), f, Vector3(0, -h * 0.18, -0.046), Vector3(w - 0.1, h * 0.3, 0.005))
-	lbox(_furn, M("OvCanvasC", Color(0.85, 0.75, 0.55), 0.9), f, Vector3(w * 0.18, h * 0.2, -0.046), Vector3(w * 0.12, w * 0.12, 0.005))
+	_furn.quad(art, f.translated_local(Vector3(0, 0, -0.047)), w - 0.05, h - 0.05, uv)
 	for e in [-1.0, 1.0]:
 		lbox(_furn, gold(), f, Vector3(0, e * (h * 0.5 + 0.04), -0.05), Vector3(w + 0.16, 0.08, 0.06))
 		lbox(_furn, gold(), f, Vector3(e * (w * 0.5 + 0.04), 0, -0.05), Vector3(0.08, h, 0.06))
+		# A bead inside the frame, darker gilt.
+		lbox(_furn, M("OvGiltDark", Color(0.42, 0.29, 0.11), 0.4), f, Vector3(0, e * (h * 0.5 - 0.012), -0.053), Vector3(w, 0.025, 0.02))
+		lbox(_furn, M("OvGiltDark", Color(0.42, 0.29, 0.11), 0.4), f, Vector3(e * (w * 0.5 - 0.012), 0, -0.053), Vector3(0.025, h, 0.02))
 
 
 func blood_trail(x0: float, y0: float, x1: float, y1: float, n: int, fresh := false) -> void:
@@ -1008,7 +1049,7 @@ func _detail_pass() -> void:
 	for i in 6:
 		var p := bf.translated_local(Vector3(rng.randf_range(-3.5, 3.5), 0.0, rng.randf_range(-2.0, -1.3)))
 		for k in 5:
-			box(_floor, bottle_m[i % bottle_m.size()], p.origin.x + rng.randf_range(-0.25, 0.25), -p.origin.z + rng.randf_range(-0.25, 0.25), z, 0.06, 0.04, 0.008, rng.randf() * TAU)
+			box(_floor, bottle_m[i % bottle_m.size()], p.origin.x - _off.x + rng.randf_range(-0.25, 0.25), -p.origin.z - _off.y + rng.randf_range(-0.25, 0.25), z, 0.06, 0.04, 0.008, rng.randf() * TAU)
 	var ice := bf.translated_local(Vector3(1.5, 0.12, -1.6)) * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3.ZERO)
 	_items.cyl(chrome(), ice, 0.12, 0.14, 0.24, 12)
 

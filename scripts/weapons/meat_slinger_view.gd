@@ -4,9 +4,10 @@ extends GunView
 ##   FIRE: hard kick back and up then a damped settle, the crank jolts a part-turn,
 ##     the top hopper meatball sinks into the grinder, the muzzle meatball shoots
 ##     out (a fresh one squeezes back in if there's ammo), sauce bursts from the muzzle.
-##   RELOAD: the gun tilts toward the player and the missing meatballs drop into
-##     the hopper one by one (fall, squash, bounce, settle), one crank turn per
-##     ball and a small dip as each lands, then back to aim.
+##   RELOAD: the gun tilts toward the player, the left hand leaves the forend and
+##     fetches the missing meatballs one by one from below, letting each fall into
+##     the hopper (fall, squash, bounce, settle), one crank turn per ball and a
+##     small dip as each lands, then the hand goes back and the gun to aim.
 ##   IDLE: gentle sway.
 ## The hopper always shows exactly as many meatballs as are in the magazine.
 ##
@@ -73,43 +74,44 @@ const FIRE_LOADED := [
 ## The muzzle meatball waits here (hidden) while the magazine is empty.
 const LOADED_HOLD := 0.333
 
-# --- Reload (Blender: 6 frames tilt, 11 per ball, 12 back to aim, at 24 fps) --
+# --- Reload (seconds; the balls are spread over whatever time there is) ------
+const ReloadRig := preload("res://scripts/weapons/reload_rig.gd")
 const RELOAD_TILT_IN := 0.25
 const RELOAD_PER_BALL := 0.458
 const RELOAD_TILT_OUT := 0.5
 ## Tilt / ease-out as a fraction of the reload at most (short reloads).
 const RELOAD_TILT_IN_FRACTION := 0.12
-const RELOAD_TILT_OUT_FRACTION := 0.2
-const RELOAD_TILT_POS := Vector3(-0.289, 0.231, 0.305)
+const RELOAD_TILT_OUT_FRACTION := 0.24
+const RELOAD_TILT_POS := Vector3(-0.3, -0.12, 0.2)        # model units: the hopper's mouth turned to you
 const RELOAD_TILT_ROT := Vector3(11.6, 11.5, 16.0)
-const RELOAD_LAND_POS := Vector3(-0.267, 0.17, 0.269)     # small dip as a ball lands
-const RELOAD_LAND_ROT := Vector3(8.8, 10.4, 14.6)
-const RELOAD_OVERSHOOT := [   # [fraction of the tilt-out, position, rotation]
-	[5.0 / 12.0, Vector3(0.027, -0.05, -0.063), Vector3(-2.5, -0.9, -2.0)],
-	[9.0 / 12.0, Vector3(-0.004, 0.01, 0.016), Vector3(0.6, 0.0, 0.4)],
-]
+const RELOAD_LAND_POS := Vector3(0.02, -0.07, -0.03)      # the knock as a ball lands
+const RELOAD_LAND_ROT := Vector3(-3.0, -1.0, -1.6)
+const RELOAD_OVERSHOOT_POS := Vector3(0.02, -0.045, -0.05)
+const RELOAD_OVERSHOOT_ROT := Vector3(-2.3, -0.8, -1.8)
 ## One ball's drop, as [fraction of the drop, position offset, scale].
 const DROP := [
-	[0.0, Vector3(0.0, 0.6, 0.0), Vector3.ONE],                          # in the hand, above the hopper
-	[1.0 / 11.0, Vector3(0.0, 0.56, 0.0), Vector3(0.9, 1.1, 0.9)],
-	[5.0 / 11.0, Vector3(0.0, 0.12, 0.0), Vector3(0.85, 1.3, 0.85)],   # falling, stretched
-	[6.0 / 11.0, Vector3(0.0, -0.04, 0.0), Vector3(1.3, 0.65, 1.3)],   # impact squash
+	[0.0, Vector3(0.0, 0.45, 0.0), Vector3.ONE],                         # let go, above the hopper
+	[1.0 / 11.0, Vector3(0.0, 0.43, 0.0), Vector3(0.97, 1.03, 0.97)],
+	[5.0 / 11.0, Vector3(0.0, 0.1, 0.0), Vector3(0.88, 1.22, 0.88)],   # falling, stretched
+	[6.0 / 11.0, Vector3(0.0, -0.04, 0.0), Vector3(1.25, 0.7, 1.25)],   # impact squash
 	[8.0 / 11.0, Vector3(0.0, 0.09, 0.0), Vector3(0.94, 1.1, 0.94)],   # bounce
 	[10.0 / 11.0, Vector3(0.0, -0.01, 0.0), Vector3(1.06, 0.95, 1.06)],
 	[1.0, Vector3.ZERO, Vector3.ONE],
 ]
 const DROP_LAND := 6.0 / 11.0
-## Left hand: brings each meatball in, lets go over the hopper, pulls back out.
-## Times are fractions of one drop (negative = before the drop starts).
-const HAND_LEAD := 0.35            ## hand reaches in with the ball over this much of a drop
-const HAND_RELEASE := 1.0 / 11.0    ## lets go (the DROP key where the fall starts)
-const HAND_EXIT_END := 0.42        ## back out of view (before the next ball comes in)
-## Camera-space (metres): where the hand picks the ball up from, off the left edge.
-const HAND_FROM := Vector3(-0.36, -0.04, -0.38)
-const HAND_ABOVE := 0.045          ## metres the fist sits above the ball it holds
-## Camera-space (metres): elbow off the left edge of the view; where the hand goes after.
-const HAND_ELBOW := Vector3(-0.42, -0.3, -0.2)
-const HAND_OUT := Vector3(-0.36, -0.12, -0.3)
+## Left hand: up from below with a ball in the palm, over the hopper, lets go and
+## goes for the next. Seconds at most (less when the balls come faster).
+const HAND_UP := 0.42
+const HAND_DOWN := 0.34
+const HAND_HOME := 0.4
+const HAND_THUMB := Vector3(0.72, 0.0, 0.42)      ## camera space: which way the thumb's side points (palm down)
+const HAND_ARM := Vector3(-0.5, -0.62, 0.55)
+const BALL_IN_HAND := Vector3(0.016, 0.004, 0.0)  ## metres, in the hand's own frame
+const START_EASE := 0.12
+const STOP_EASE := 0.3
+const AGAIN_EASE := 0.2
+## Where a ball is when the hopper has swallowed it (pile space, and hidden).
+const SUNK := Vector3(0.0, -0.32, 0.0)
 const DROP_CRANK_START := 2.0 / 11.0     # crank: +40 deg here, full turn done at DROP_CRANK_END
 const DROP_CRANK_END := 9.0 / 11.0
 const DROP_CRANK_LEAD := -40.0
@@ -151,14 +153,20 @@ var _loaded_hold := false     # magazine empty: keep the muzzle meatball hidden
 
 var _reloading := false
 var _reload_t := 0.0
+var _reload_len := 2.4
 var _reload_root: Array = []  # [t, pos, rot]
 var _reload_crank: Array = [] # [t, deg]
 var _reload_pile: Array = []  # [t, pos, scale]
-var _drops: Array = []        # [ball index, start time, drop length]
+var _drops: Array = []        # [ball index, time the hand lets go, drop length, slot length]
+var _tilt_len := 0.3          # s to bring the gun up
 var _reload_drops_end := 0.0
 
 var _idle_t := 0.0
-var _hand: ViewHand
+var _rig := ReloadRig.new()
+var _over := Transform3D.IDENTITY   # the hand's turn over the hopper (gun space)
+var _pocket := ReloadRig.grip(Vector3(-0.02, -0.38, -0.4), HAND_THUMB, HAND_ARM)   # where the meatballs come from, out of view (camera space)
+var _rounds := 0
+var _size := 4
 var _sauce: CPUParticles3D
 var _ring: MeshInstance3D
 var _ring_mat: StandardMaterial3D
@@ -181,10 +189,12 @@ func _ready() -> void:
 	else:
 		_shown = _balls.size()
 	_build_sauce()
-	_hand = ViewHand.new()
-	_hand.name = "LeftHand"
-	_hand.visible = false
-	add_child(_hand)
+	var hand := ViewHand.new()
+	hand.name = "LeftHand"
+	hand.visible = false
+	add_child(hand)
+	var tilted := Basis.from_euler(hip_rotation + RELOAD_TILT_ROT * (PI / 180.0))
+	_over = Transform3D(tilted.inverse() * ReloadRig.grip(Vector3.ZERO, HAND_THUMB, HAND_ARM).basis, Vector3.ZERO)
 
 
 func _part(part_name: String) -> Node3D:
@@ -249,7 +259,7 @@ func on_equipped() -> void:
 
 
 func on_holstered() -> void:
-	_reloading = false
+	on_reload_cancelled()   # it goes on being drawn while it dips out of view
 
 
 ## Called before the player reports the new ammo count (on_ammo), so the top
@@ -268,18 +278,26 @@ func on_fire(_target_point: Vector3) -> void:
 func on_reload_started(duration: float) -> void:
 	_reloading = true
 	_reload_t = 0.0
-	_build_reload(maxf(duration, 0.1))
+	_rig.ease_from_here(AGAIN_EASE if _rig.blending() else START_EASE)
+	_reload_len = maxf(duration, 0.1)
+	_build_reload(_reload_len)
 
 
 func on_reload_cancelled() -> void:
-	_reloading = false
+	if _reloading:
+		_reloading = false
+		_rig.ease_from_here(STOP_EASE)
 
 
 func on_reload_finished() -> void:
-	_reloading = false
+	if _reloading:
+		_reloading = false
+		_rig.ease_from_here(0.1)
 
 
-func on_ammo(in_magazine: int, _magazine_size: int) -> void:
+func on_ammo(in_magazine: int, magazine_size: int) -> void:
+	_rounds = in_magazine
+	_size = magazine_size
 	_shown = clampi(in_magazine, 0, _balls.size())
 	if in_magazine <= 0:
 		_loaded_hold = true
@@ -291,39 +309,39 @@ func on_ammo(in_magazine: int, _magazine_size: int) -> void:
 
 # --- Reload timeline --------------------------------------------------------
 
-## Lays out the reload: tilt in, the missing balls dropping one by one spread
-## over the reload, then back to aim. Times are seconds from the reload start.
+## Lays out the reload: the missing balls spread over it one by one, and time at the
+## end to come back to aim. Times are seconds from the reload start. The hopper
+## holds four; a bigger magazine (Pack-a-Punch) has the rest further down, so the
+## crank first grinds in as many as there are new ones to drop on top.
 func _build_reload(duration: float) -> void:
-	var missing: Array[int] = []
-	for i in range(_shown, _balls.size()):
-		missing.append(i)
+	var count := clampi(_size - _rounds, 1, _balls.size())
 	var t_in := minf(RELOAD_TILT_IN, duration * RELOAD_TILT_IN_FRACTION)
 	var t_out := minf(RELOAD_TILT_OUT, duration * RELOAD_TILT_OUT_FRACTION)
-	var slots := maxi(missing.size(), 1)
-	var per := maxf(duration - t_in - t_out, 0.0) / float(slots)
+	var per := maxf(duration - t_in - t_out, 0.0) / float(count)
 	var drop_len := minf(per, RELOAD_PER_BALL)
-	_reload_drops_end = t_in + per * float(slots)
+	_tilt_len = minf(t_in * 1.3, 0.34)
 
-	_reload_root = [[0.0, Vector3.ZERO, Vector3.ZERO], [t_in, RELOAD_TILT_POS, RELOAD_TILT_ROT]]
 	_reload_crank = [[0.0, 0.0]]
 	_reload_pile = [[0.0, Vector3.ZERO, Vector3.ONE]]
 	_drops = []
-	for n in slots:
-		var start := t_in + per * float(n)
+	for n in count:
+		var start := t_in + per * (float(n) + 0.55)
 		var land := start + drop_len * DROP_LAND
-		_reload_root.append([land, RELOAD_LAND_POS, RELOAD_LAND_ROT])
-		_reload_root.append([land + drop_len * 3.0 / 11.0, RELOAD_TILT_POS, RELOAD_TILT_ROT])
 		_reload_crank.append([start + drop_len * DROP_CRANK_START, -360.0 * n + DROP_CRANK_LEAD])
 		_reload_crank.append([start + drop_len * DROP_CRANK_END, -360.0 * (n + 1)])
-		if n < missing.size():
-			_drops.append([missing[n], start, drop_len])
-			_reload_pile.append([land, Vector3.ZERO, Vector3.ONE])
-			_reload_pile.append([land + drop_len / 11.0, LAND_WOBBLE_POS, LAND_WOBBLE_SCALE])
-			_reload_pile.append([land + drop_len * 4.0 / 11.0, Vector3.ZERO, Vector3.ONE])
-	_reload_root.append([_reload_drops_end, RELOAD_TILT_POS, RELOAD_TILT_ROT])
-	for key in RELOAD_OVERSHOOT:
-		_reload_root.append([_reload_drops_end + t_out * float(key[0]), key[1], key[2]])
-	_reload_root.append([duration, Vector3.ZERO, Vector3.ZERO])
+		_drops.append([_balls.size() - count + n, start, drop_len, per])
+		_reload_pile.append([land, Vector3.ZERO, Vector3.ONE])
+		_reload_pile.append([land + drop_len / 11.0, LAND_WOBBLE_POS, LAND_WOBBLE_SCALE])
+		_reload_pile.append([land + drop_len * 4.0 / 11.0, Vector3.ZERO, Vector3.ONE])
+	var last: Array = _drops[-1]
+	_reload_drops_end = float(last[1]) + drop_len * 0.8
+	_reload_root = [
+		[0.0, Vector3.ZERO, Vector3.ZERO],
+		[_tilt_len * 0.3, Vector3(0.0, -0.05, 0.03), Vector3(-1.5, 0.0, -1.0)],
+		[_tilt_len * 1.4, RELOAD_TILT_POS, RELOAD_TILT_ROT],
+		[_reload_drops_end, RELOAD_TILT_POS * 0.93, RELOAD_TILT_ROT * 0.95],
+		[lerpf(_reload_drops_end, duration, 0.7), RELOAD_OVERSHOOT_POS, RELOAD_OVERSHOOT_ROT],
+		[lerpf(_reload_drops_end, duration, 0.96), Vector3.ZERO, Vector3.ZERO]]
 
 
 # --- Animation --------------------------------------------------------------
@@ -361,11 +379,18 @@ func _animate(delta: float) -> void:
 			_sink_index = -1
 
 	# Reload.
+	_rig.advance(delta)
+	var tilt_pos := Vector3.ZERO
+	var tilt_rot := Vector3.ZERO
 	if _reloading:
 		var prev_r := _reload_t
 		_reload_t += delta
-		root_pos += _sample(_reload_root, _reload_t, 1)
-		root_rot += _sample(_reload_root, _reload_t, 2)
+		tilt_pos = ReloadRig.sample(_reload_root, _reload_t, 1)
+		tilt_rot = ReloadRig.sample(_reload_root, _reload_t, 2)
+		for drop in _drops:
+			var knock := ReloadRig.knock(_reload_t - float(drop[1]) - float(drop[2]) * DROP_LAND)
+			tilt_pos += RELOAD_LAND_POS * knock
+			tilt_rot += RELOAD_LAND_ROT * knock
 		pile_pos += _sample(_reload_pile, _reload_t, 1)
 		pile_scale *= _sample(_reload_pile, _reload_t, 2)
 		crank_delta += float(_sample(_reload_crank, _reload_t, 1)) \
@@ -373,6 +398,9 @@ func _animate(delta: float) -> void:
 		# A fresh muzzle meatball squeezes out once the hopper is full again.
 		if _loaded_hold and _reload_t >= _reload_drops_end:
 			_loaded_hold = false
+
+	root_pos += _rig.mix(&"pos", tilt_pos)
+	root_rot += _rig.mix(&"rot", tilt_rot)
 
 	# Whole gun.
 	pose_offset = root_pos * _unit
@@ -387,10 +415,6 @@ func _animate(delta: float) -> void:
 	# Hopper pile.
 	if _pile != null:
 		_pose_part(_pile, pile_pos, pile_scale)
-
-	# Hopper balls.
-	for i in _balls.size():
-		_pose_ball(i)
 
 	# Muzzle meatball.
 	if _loaded != null:
@@ -420,38 +444,35 @@ func _animate(delta: float) -> void:
 			_ring_t = -1.0
 
 
-func _pose_ball(i: int) -> void:
+## A hopper ball at its rest place plus an offset, eased out of where a cancelled
+## reload left it.
+func _pose_ball(i: int, held: Array) -> void:
 	var ball := _balls[i]
-	# Dropping in during a reload?
+	var offset := Vector3.ZERO if i < _shown else SUNK
+	var size := Vector3.ONE if i < _shown else Vector3.ZERO
 	if _reloading:
 		for drop in _drops:
 			if int(drop[0]) != i:
 				continue
-			var u := (_reload_t - float(drop[1])) / maxf(float(drop[2]), 0.001)
-			if u >= -HAND_LEAD and u < 0.0:
-				var k := smoothstep(-HAND_LEAD, 0.0, u)
+			var since := _reload_t - float(drop[1])
+			if since >= 0.0:
+				var k := minf(since / maxf(float(drop[2]), 0.001), 1.0)
+				offset = _sample(DROP, k, 1)
+				size = _sample(DROP, k, 2)
+			elif drop == held:   # in the hand
 				var rest: Array = _rest[ball]
-				var over: Vector3 = rest[0] + _sample(DROP, 0.0, 1)
-				var cam := get_parent() as Node3D
-				var from := over
-				if cam != null:
-					from = ball.get_parent().to_local(cam.global_transform * HAND_FROM)
-				ball.position = from.lerp(over, k)
-				ball.scale = rest[2]
-				ball.visible = true
-				return
-			if u >= 0.0:
-				var k := minf(u, 1.0)
-				_pose_part(ball, _sample(DROP, k, 1), _sample(DROP, k, 2))
-				return
-	# Sinking after a shot?
-	if i == _sink_index and _fire_t >= 0.0:
-		_pose_part(ball, _sample(FIRE_SINK, _fire_t, 1), _sample(FIRE_SINK, _fire_t, 2))
-		return
-	if i < _shown:
-		_pose_part(ball, Vector3.ZERO, Vector3.ONE)
-	else:
-		ball.visible = false
+				offset = ball.get_parent_node_3d().global_transform.affine_inverse() * _in_hand() - rest[0]
+				size = Vector3.ONE
+			elif i < _shown:   # ground in to make room, before the hand is back up
+				var per := float(drop[3])
+				var gone := -minf(per * 0.5, HAND_UP) - minf(per * 0.1, 0.05)
+				var k := clampf(1.0 + (since - gone) / minf(per * 0.4, 0.25), 0.0, 1.0)
+				offset = _sample(FIRE_SINK, lerpf(FIRE_START, 0.37, k), 1)
+				size = _sample(FIRE_SINK, lerpf(FIRE_START, 0.37, k), 2)
+	elif i == _sink_index and _fire_t >= 0.0:   # sinking after a shot
+		offset = _sample(FIRE_SINK, _fire_t, 1)
+		size = _sample(FIRE_SINK, _fire_t, 2)
+	_pose_part(ball, _rig.mix(ball.name + "_at", offset), _rig.mix(ball.name + "_size", size))
 
 
 ## Places a part at its rest pose plus an offset (model units) and a scale factor.
@@ -486,42 +507,60 @@ static func _sample(keys: Array, t: float, field: int) -> Variant:
 	return last[field]
 
 
-func _process(delta: float) -> void:
-	super(delta)
-	_update_hand()
-
-
 # ---------------------------------------------------------------- left hand
-## During a reload the left hand carries each meatball in from the upper left,
-## lets go over the hopper so it drops in, and pulls back out for the next one.
-func _update_hand() -> void:
-	if _hand == null:
-		return
+## The left hand and the meatballs, on the gun as it's drawn this frame.
+func _after_pose(_delta: float) -> void:
 	var cam := get_parent() as Node3D
-	var active: Array = []
-	var u := 0.0
-	if _reloading and cam != null:
-		for drop in _drops:
-			u = (_reload_t - float(drop[1])) / maxf(float(drop[2]), 0.001)
-			if u >= -HAND_LEAD and u < HAND_EXIT_END:
-				active = drop
-				break
-	if active.is_empty():
-		_hand.visible = false
+	if cam == null:
 		return
-	var ball := _balls[int(active[0])]
+	if _rig.fist == null:
+		_rig.setup(get_node("LeftHand"), _hand_l)
 	var cam_t := cam.global_transform
-	var up := cam_t.basis.y
-	var grip: Vector3
-	var hand: Vector3
-	if u < HAND_RELEASE:
-		grip = ball.global_position
-		hand = grip + up * HAND_ABOVE
+	var held: Array = []
+	if _reloading:
+		held = _move_hand(cam_t)
+	elif _rig.blending():
+		_rig.move(_rig.home(cam_t.affine_inverse()), cam_t)
 	else:
-		var rest: Vector3 = _rest[ball][0]
-		var release_offset: Vector3 = _sample(DROP, HAND_RELEASE, 1)
-		grip = ball.get_parent().to_global(rest + release_offset)
-		var held := cam_t.affine_inverse() * (grip + up * HAND_ABOVE)
-		hand = cam_t * held.lerp(HAND_OUT, smoothstep(HAND_RELEASE, HAND_EXIT_END, u))
-	_hand.visible = true
-	_hand.place(hand, grip, cam_t * HAND_ELBOW)
+		_rig.rest(cam_t)
+	for i in _balls.size():
+		_pose_ball(i, held)
+
+
+## The middle of the ball in the hand (world space).
+func _in_hand() -> Vector3:
+	return (get_parent() as Node3D).global_transform * _rig.pose * BALL_IN_HAND
+
+
+## The hand's round for this moment of the reload. Returns the drop whose ball is
+## in it, or [] when it's empty.
+func _move_hand(cam_t: Transform3D) -> Array:
+	var g := cam_t.affine_inverse() * global_transform
+	var there := _rig.home(cam_t.affine_inverse())
+	var keys: Array = [[0.0, there, ReloadRig.STOP]]
+	var held: Array = []
+	for n in _drops.size():
+		var drop: Array = _drops[n]
+		var ball := _balls[int(drop[0])]
+		var rest: Array = _rest[ball]
+		var top: Vector3 = _model_to(_pile.get_parent(), self) * (_rest[_pile][0] + rest[0] + _sample(DROP, 0.0, 1))
+		var over := Transform3D(_over.basis, top - _over.basis * BALL_IN_HAND)
+		var start := float(drop[1])
+		var per := float(drop[3])
+		var up_from := start - minf(per * 0.5, HAND_UP)
+		if n == 0:
+			keys.append([minf(up_from * 0.85, 0.4), _pocket, ReloadRig.STOP])
+		keys.append([up_from, _pocket, ReloadRig.STOP])
+		keys.append([start, g * over, ReloadRig.STOP])
+		# lets go with a flick of the wrist, up and away from the falling ball
+		var away := over
+		away.origin += Vector3(-0.045, 0.02, 0.01)
+		keys.append([start + minf(per * 0.12, 0.09), g * away, ReloadRig.VIA])
+		if n < _drops.size() - 1:
+			keys.append([start + minf(per * 0.5, HAND_DOWN), _pocket, ReloadRig.STOP])
+		else:
+			keys.append([minf(start + HAND_HOME, lerpf(_reload_drops_end, _reload_len, 0.75)), there, ReloadRig.STOP])
+		if _reload_t >= up_from and _reload_t < start:
+			held = drop
+	_rig.move(ReloadRig.sample(keys, _reload_t), cam_t)
+	return held
