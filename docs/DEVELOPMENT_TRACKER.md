@@ -852,3 +852,10 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - The ramp from the main floor to the lounge is now a flight of 18 marble steps with brass edges, the red runner up the middle, dark sides with a brass handrail, and a post at each side of the foot. Same place, width and slope as before.
 - Built by `scripts/dev/casino_lounge_stairs.gd`. As in the garage, the steps are dressing over a smooth invisible slope (`_lounge_stairs()` in `build_casino_map.gd`), so players and zombies don't snag on them and the navmesh is as it was.
 - New check `scripts/dev/lounge_stairs_check.gd`: walking and sprinting up and down, the sides, and a zombie climbing them.
+
+## 2026-12-21: The dead
+- Thirteen corpses round the casino, with blood: slumped over the two poker tables, a blackjack table, a roulette table, a buffet table and the high rollers' bar (two); sunk in a buffet chair, a VIP armchair and the lounge sofa; the guard against the reception desk; one on the floor in the slot hall and one in the kitchen.
+- `scenes/props/corpse.tscn` (`scripts/props/corpse.gd`, Corpse): any rigged model in `assets/models/humans` or `zombies`, posed in code when the map loads. Give it a pose, a seat height and a table height and it bends until the head rests on the table. `clothes` tints the outfit. Seat people in trousers: dresses clip.
+- They bleed when shot, for no points, and nothing bumps into them (the chairs still block). In co-op a guest's shots are fired on the host, so the blood from those shows only there.
+- Placed by `scripts/dev/casino_corpses.gd` (lists at the top). Seated ones take the nearest chair that's still upright, so a rebuild can't leave one floating.
+- New check `scripts/dev/corpses_check.gd`.

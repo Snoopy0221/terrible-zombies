@@ -42,6 +42,7 @@ var _root: Node3D
 var _nav: NavigationRegion3D
 var _geo: CSGCombiner3D
 var _decor: Node3D
+var seats: Array[Vector3] = []   # chairs and stools left standing, where they stand on the floor (casino_corpses.gd)
 var _mats := {}
 var _grime: Texture2D
 var _props: Node3D   # partner props (slot machines, tables, the mystery box), carved into the navmesh
@@ -100,6 +101,7 @@ func _run() -> void:
 	_nav.bake_navigation_mesh(false)   # synchronous: done when it returns
 	print("[casino] navmesh polygons: %d" % nm.get_polygon_count())
 	root.remove_child(_root)
+	load("res://scripts/dev/casino_corpses.gd").new(self).build()   # the dead (not before: they pose themselves in the tree)
 
 	_add_game_nodes()
 	var packed := PackedScene.new()
@@ -652,6 +654,8 @@ func _prop(scene: String, name: String, x: float, y: float, z: float, yaw: float
 	n.position = _p(x, y, z)
 	n.rotation.y = yaw
 	_add(_props, n)
+	if scene == "bar_stool":
+		seats.append(n.position)
 	return n
 
 

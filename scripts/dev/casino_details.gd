@@ -317,6 +317,7 @@ func chair(x: float, y: float, yaw: float, seat: Material, frame: Material, fall
 		for sz in [-1.0, 1.0]:
 			lbox(k, frame, f, Vector3(sx * 0.19, 0.21, sz * 0.19), Vector3(0.04, 0.42, 0.04))
 	if not fallen:
+		b.seats.append(P(x, y, 0))
 		_furn.solid(f.translated_local(Vector3(0, 0.45, 0)), Vector3(0.46, 0.9, 0.46))
 
 
@@ -343,6 +344,7 @@ func stool(x: float, y: float, z: float, seat: Material, fallen := false) -> voi
 	cyl(_furn, chrome(), x, y, z, 0.03, 0.66, 8)
 	cyl(_furn, seat, x, y, z + 0.66, 0.17, 0.08, 14)
 	solid(x, y, z, 0.36, 0.36, 0.74)
+	b.seats.append(P(x, y, z))
 
 
 func plant(x: float, y: float, z := 0.0, h := 1.4) -> void:
@@ -896,6 +898,7 @@ func _lounge() -> void:
 			if x > 8.6 or y < 21.2:
 				continue
 			var f := X(x, y, z, face(x, y, t[0], t[1]))
+			b.seats.append(f.origin)
 			lbox(_furn, velvet(), f, Vector3(0, 0.22, 0), Vector3(0.75, 0.44, 0.7))
 			lbox(_furn, velvet(), f, Vector3(0, 0.6, 0.3), Vector3(0.75, 0.7, 0.15))
 			lbox(_furn, velvet(), f, Vector3(-0.33, 0.55, 0), Vector3(0.12, 0.25, 0.7))

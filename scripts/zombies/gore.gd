@@ -138,6 +138,15 @@ func mark_body(part: Node3D, point: Vector3, normal: Vector3, energy: float) -> 
 	_add_streak(part, point, n, s * 0.7, energy)
 
 
+## Blood soaked into a body's clothes: a wide stain on `part`, for good.
+func stain(part: Node3D, point: Vector3, normal: Vector3, width: float) -> void:
+	var d := _decal("splat", BODY_LAYER)
+	part.add_child(d)
+	d.modulate = Color(0.42, 0.36, 0.36)   # dried
+	d.size = Vector3(width, 0.3, width)
+	d.global_transform = Transform3D(_basis_on(normal.normalized(), Vector3.ZERO), point)
+
+
 ## An existing hole on `part` close to `point`, if any.
 func _hole_near(part: Node3D, point: Vector3) -> Decal:
 	var best: Decal = null
