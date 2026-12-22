@@ -64,6 +64,7 @@ var looks := {}                     ## peer id -> index into PlayerPuppet.LOOKS 
 var _look_order: Array[int] = []    ## the host's shuffled deck of looks for this session
 var _offline_look := -1             ## single-player: a random look per game
 var _self_body: PlayerPuppet        ## the local player's own body: only its shadow shows
+var _peer_perks := {}               ## peer id -> {perk id: true} (host): what each guest has
 
 
 func _ready() -> void:
@@ -82,6 +83,8 @@ func _ready() -> void:
 	Events.round_ended.connect(func(n: int, t: float) -> void: if is_host(): _round_ended.rpc(n, t))
 	Events.round_progress.connect(func(r: int, a: int) -> void: if is_host(): _round_progress.rpc(r, a))
 	Events.limb_lost.connect(_on_limb_lost)
+	Events.perk_gained.connect(_send_perk.bind(true))
+	Events.perk_lost.connect(_send_perk.bind(false))
 	_build_label()
 
 
@@ -265,6 +268,7 @@ func _on_peer_disconnected(id: int) -> void:
 	if is_instance_valid(p):
 		p.queue_free()
 	_player_puppets.erase(id)
+	_peer_perks.erase(id)
 	if is_host():
 		status = "Hosting: %d joined" % multiplayer.get_peers().size()
 		looks.erase(id)
@@ -434,6 +438,7 @@ func _request_world() -> void:
 	if not is_host():
 		return
 	var to := multiplayer.get_remote_sender_id()
+	_peer_perks.erase(to)   # a fresh map: a fresh player
 	_clear_zombies.rpc_id(to)
 	_sent.clear()   # send every zombie on the next tick, still ones too
 	for z: Node in _zombie_ids:
@@ -753,3 +758,28 @@ func _rig_jackpot(index: int) -> void:
 	var j := get_tree().get_first_node_in_group("jackpots") as Jackpots
 	if j == null or not j.start(index):
 		award(multiplayer.get_remote_sender_id(), Config.slot_bait_cost, &"slot_bait_refund")
+
+
+# --- Perks (each player's own; the host needs to know for the damage) ---------------
+
+## Guest: tell the host this player got or lost a perk.
+func _send_perk(id: StringName, owned: bool) -> void:
+	if is_client() and multiplayer.multiplayer_peer.get_connection_status() \
+			== MultiplayerPeer.CONNECTION_CONNECTED:
+		_perk.rpc_id(1, String(id), owned)
+
+
+@rpc("any_peer", "reliable")
+func _perk(id: String, owned: bool) -> void:
+	if not is_host():
+		return
+	var theirs: Dictionary = _peer_perks.get_or_add(multiplayer.get_remote_sender_id(), {})
+	if owned:
+		theirs[StringName(id)] = true
+	else:
+		theirs.erase(StringName(id))
+
+
+## Host: what a guest's hits are multiplied by (Loaded Dice).
+func peer_damage_scale(peer: int) -> float:
+	return Config.perk_damage_scale if _peer_perks.get(peer, {}).has(&"loaded_dice") else 1.0

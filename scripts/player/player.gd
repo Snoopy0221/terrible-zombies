@@ -54,6 +54,17 @@ var _views: Array[GunView] = []      # per gun; null = the built-in pistol
 var _switch_left := 0.0              # seconds until the new gun can fire; 0 = not switching
 var _switch_from := 0                # gun shown while the old one dips out
 var _bloom := 0.0                     # 0..1, extra spread built up by holding an automatic gun
+var _reload_time := 1.0               # how long the current reload takes in all
+
+## Perks: which ones are owned, and the pill being taken.
+var perks: PlayerPerks
+var _pill: PillView
+var _pill_cost := 0                  # given back if you go down before swallowing it
+var _mercy := 0.0                    # seconds nothing can hurt you (just got back up)
+var _down := 0.0                     # 0..1 slumped on the floor (Rebuy)
+var _down_goal := 0.0
+const DOWN_DROP := 1.05              ## m the view sinks while down
+const DOWN_ROLL := 0.5
 
 ## Where the body was at the last two physics ticks, for _smooth_camera.
 var _tick_prev := Vector3.ZERO
@@ -160,6 +171,14 @@ func _ready() -> void:
 		Events.player_health_changed.emit(current, maximum))
 	health.died.connect(_on_died)
 	health.reset()
+	perks = PlayerPerks.new()
+	perks.name = "Perks"
+	perks.health = health
+	add_child(perks)
+	_pill = PillView.new()
+	_pill.name = "PillView"
+	camera.add_child(_pill)
+	_pill.swallowed.connect(_on_pill_swallowed)
 	_register_switch_actions()
 	_magazines.resize(weapons.size())
 	_reserves.resize(weapons.size())
@@ -229,6 +248,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Number keys pick a carried gun, the mouse wheel cycles. Returns true if it used the event.
 func _handle_switch_input(event: InputEvent) -> bool:
+	if is_taking_pill():
+		return false   # both hands are busy
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
 		if not button.pressed:
@@ -307,7 +328,7 @@ func _update_weapons(delta: float) -> void:
 		if _reload_left <= 0.0:
 			_finish_reload()
 	var view := _current_view()
-	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or is_taking_pill():
 		if view != null:
 			view.on_trigger(false)
 		return
@@ -423,6 +444,7 @@ func _spread(forward: Vector3, degrees: float) -> Vector3:
 func _process(delta: float) -> void:
 	_smooth_camera()
 	var gun_bob := _update_motion(delta)
+	_update_down(delta)
 	# Aim down the sights: slide the gun onto the centre line and zoom in.
 	var ads_time := primary_weapon.ads_time if primary_weapon else 0.18
 	_ads = move_toward(_ads, 1.0 if is_aiming() else 0.0, delta / maxf(ads_time, 0.01))
@@ -441,7 +463,7 @@ func _process(delta: float) -> void:
 	# of view while the knife slashes (_holster_amount).
 	_recoil = move_toward(_recoil, 0.0, delta * 6.0)
 	var dip := _switch_dip()
-	var holster := _holster_amount()
+	var holster := maxf(_holster_amount(), _pill.holster())
 
 	# Show only the gun in hand (the old one until it has dipped out).
 	var shown := _shown_weapon_index()
@@ -550,6 +572,8 @@ func _update_motion(delta: float) -> Array:
 
 
 func take_hit(hit: Hit) -> void:
+	if _mercy > 0.0:
+		return
 	health.damage(hit.damage)
 	if hit.damage > 0.0:
 		hurt.emit(hit)
@@ -561,7 +585,7 @@ func take_hit(hit: Hit) -> void:
 ## weapon switch, mouse free, dead). Sprinting is off while aiming.
 func is_aiming() -> bool:
 	return primary_weapon != null and Input.is_action_pressed("aim") and _swing < 0.0 \
-			and not is_reloading() and not is_switching() \
+			and not is_reloading() and not is_switching() and not is_taking_pill() \
 			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not health.is_dead
 
 
@@ -728,6 +752,8 @@ func start_reload() -> void:
 	var duration := primary_weapon.reload_time
 	if ammo_in_magazine == 0 and primary_weapon.empty_reload_time > 0.0:
 		duration = primary_weapon.empty_reload_time
+	duration *= perks.reload_scale()
+	_reload_time = duration
 	_reload_left = duration
 	var view := _current_view()
 	if view != null:
@@ -788,7 +814,7 @@ func refill_ammo() -> void:
 func _reload_progress() -> float:
 	if not is_reloading() or primary_weapon == null:
 		return -1.0
-	return clampf(1.0 - _reload_left / maxf(primary_weapon.reload_time, 0.01), 0.0, 1.0)
+	return clampf(1.0 - _reload_left / maxf(_reload_time, 0.01), 0.0, 1.0)
 
 
 func _emit_ammo() -> void:
@@ -812,6 +838,13 @@ func _on_died() -> void:
 	var view := _current_view()
 	if view != null:
 		view.on_trigger(false)
+	if _pill.cancel() and Points.find(get_tree()):
+		Points.find(get_tree()).add(_pill_cost, &"perk_refund")
+	var rebuy := perks.has(&"rebuy")
+	perks.lose_all()
+	if rebuy:
+		_get_back_up()
+		return
 	Events.player_died.emit()
 	set_physics_process(false)
 	set_process_unhandled_input(false)
@@ -863,3 +896,71 @@ func _add_hands() -> void:
 	var mesh_frame := ViewHand._frame(Vector3(-0.17, -0.29, 0.94), Vector3.UP)
 	fist.transform = Transform3D(ViewHand._frame(KNIFE_FOREARM, Vector3.FORWARD) * mesh_frame.inverse(),
 			Vector3.ZERO).scaled_local(Vector3.ONE * 0.85)
+
+
+# --- Perks -----------------------------------------------------------------
+
+func is_taking_pill() -> bool:
+	return _pill != null and _pill.is_active()
+
+
+## Loaded Dice (Combat.apply_hit asks whoever made the hit).
+func damage_scale() -> float:
+	return perks.damage_scale()
+
+
+## Takes this perk's pill: the gun goes away, a pill is shaken out of the
+## bottle, and the perk starts when it's swallowed. `cost` is what was paid.
+## Returns false if it can't be taken right now.
+func take_pill(id: StringName, cost := 0) -> bool:
+	if health.is_dead or is_taking_pill() or perks.has(id):
+		return false
+	cancel_reload()
+	_pill_cost = cost
+	_pill.start(id)
+	return true
+
+
+func _on_pill_swallowed(id: StringName) -> void:
+	perks.gain(id)
+
+
+## Rebuy: down where you fell for a moment (zombies lose interest), then back
+## on your feet with full health, throwing back whatever is standing over you.
+func _get_back_up() -> void:
+	set_physics_process(false)
+	set_process_unhandled_input(false)
+	_down_goal = 1.0
+	velocity = Vector3.ZERO
+	var prompt := HudPrompt.create(self)
+	var left := Config.perk_rebuy_time
+	while left > 0.0:
+		prompt.text = "Rebuy: back up in %d" % ceili(left)
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return   # the map was reloaded meanwhile
+		left -= get_process_delta_time()
+	prompt.get_parent().queue_free()
+	_down_goal = 0.0
+	_mercy = Config.perk_rebuy_mercy
+	health.reset()
+	for z: Node3D in get_tree().get_nodes_in_group("zombies"):
+		var away := z.global_position - global_position
+		if z is Zombie and (z as Zombie).is_alive() and away.length() < Config.perk_rebuy_push_radius:
+			away.y = 0.0
+			Combat.apply_hit(z, Hit.new(null, Hit.Kind.BLAST, 0.0, 10.0, z.global_position + Vector3.UP,
+					away.normalized() if away.length() > 0.05 else Vector3.FORWARD))
+	set_physics_process(true)
+	set_process_unhandled_input(true)
+
+
+## Sinks the view to the floor and back while Rebuy has you down.
+func _update_down(delta: float) -> void:
+	if _down_goal > 0.0:
+		velocity = Vector3.ZERO
+	_mercy = maxf(_mercy - delta, 0.0)
+	_down = move_toward(_down, _down_goal, delta / 0.45)
+	if _down > 0.0:
+		var d := smoothstep(0.0, 1.0, _down)
+		camera.position.y -= DOWN_DROP * d
+		camera.rotation.z += DOWN_ROLL * d

@@ -13,6 +13,7 @@ extends CanvasLayer
 ##   --round=N   start the map at round N
 ##   --gun=NAME  start holding that gun (its file name, e.g. ak74u, mpl)
 ##   --all-guns  start carrying every gun (keys 1-7)
+##   --points=N  start with N points
 ## e.g. godot --path . res://scenes/casino.tscn -- --round=30 --gun=ak74u
 ## In release builds (exported without debug) the overlay starts hidden and the
 ## hotkeys are off, so players can't skip rounds or spawn zombies.
@@ -27,6 +28,7 @@ var _marks := 0
 var _last_mark := ""
 var _start_round := 0      # --round=N, applied once the map is up
 var _start_gun := ""      # --gun=NAME
+var _start_points := -1   # --points=N
 
 
 func _ready() -> void:
@@ -41,6 +43,8 @@ func _ready() -> void:
 				_start_round = arg.get_slice("=", 1).to_int()
 			elif arg.begins_with("--gun="):
 				_start_gun = arg.get_slice("=", 1).to_lower()
+			elif arg.begins_with("--points="):
+				_start_points = arg.get_slice("=", 1).to_int()
 			elif arg == "--all-guns":
 				Config.player_carries_all_guns = true
 	_label = Label.new()
@@ -211,11 +215,15 @@ func _drop_arrow(at: Vector3, yaw: float, n: int) -> void:
 
 ## --round / --gun from the command line, once the map and its player are up.
 func _apply_launch_options() -> void:
-	if _start_round <= 0 and _start_gun == "":
+	if _start_round <= 0 and _start_gun == "" and _start_points < 0:
 		return
 	var player := get_tree().get_first_node_in_group("player")
 	if player == null or RoundManager.phase == RoundManager.Phase.IDLE and Config.rounds_autostart:
 		return
+	if _start_points >= 0 and Points.find(get_tree()):
+		var points := Points.find(get_tree())
+		points.add(_start_points - points.total, &"dev")
+		_start_points = -1
 	if _start_round > 0:
 		RoundManager.skip_rounds(_start_round - RoundManager.round_number)
 		_start_round = 0
