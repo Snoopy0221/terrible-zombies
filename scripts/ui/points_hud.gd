@@ -19,6 +19,7 @@ var _total := 0
 var _wheels: Array[float] = []   # each reel's position (0-10), units first
 var _rolling := false
 var _pops: Array[Dictionary] = []   # {label, age, dir, x, y}
+var _spare: Array[Label] = []    # popups that have faded, to use again
 
 
 func _ready() -> void:
@@ -87,16 +88,13 @@ func _on_points_changed(total: int, delta: int, _reason: StringName) -> void:
 	if delta == 0:
 		return
 	var big := absi(delta) >= Config.points_kill
-	var pop := Label.new()
-	pop.add_theme_font_override("font", HudStyle.number_font())
-	pop.add_theme_font_size_override("font_size", 30 if big else 23)
-	pop.add_theme_color_override("font_color", HudStyle.GOLD if delta > 0 else HudStyle.RED_BRIGHT)
-	pop.add_theme_color_override("font_outline_color", Color.BLACK)
-	pop.add_theme_constant_override("outline_size", 6)
-	pop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pop: Label = _new_pop() if _spare.is_empty() else _spare.pop_back()
+	var look := pop.label_settings
+	look.font_size = 30 if big else 23
+	look.font_color = HudStyle.GOLD if delta > 0 else HudStyle.RED_BRIGHT
 	pop.text = ("+%d" if delta > 0 else "%d") % delta
-	pop.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	add_child(pop)
+	pop.modulate.a = 1.0
+	pop.visible = true
 	var x := _plaque.offset_right + 10.0
 	pop.offset_left = x
 	pop.offset_right = x + 120.0
@@ -112,6 +110,18 @@ func _on_points_changed(total: int, delta: int, _reason: StringName) -> void:
 	var y := PLAQUE_AT.y + 8.0 - 24.0 * float(fresh % 4)
 	x += 26.0 * float(fresh / 4)
 	_pops.append({"label": pop, "age": 0.0, "dir": dir, "x": x, "y": y})
+
+
+func _new_pop() -> Label:
+	var pop := Label.new()
+	pop.label_settings = LabelSettings.new()
+	pop.label_settings.font = HudStyle.number_font()
+	pop.label_settings.outline_color = Color.BLACK
+	pop.label_settings.outline_size = 6
+	pop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pop.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	add_child(pop)
+	return pop
 
 
 func _process(delta: float) -> void:
@@ -131,7 +141,8 @@ func _process(delta: float) -> void:
 		var k := float(p.age) / POP_TIME
 		var label: Label = p.label
 		if k >= 1.0:
-			label.queue_free()
+			label.visible = false
+			_spare.append(label)
 			_pops.remove_at(i)
 			continue
 		var off := (p.dir as Vector2) * (1.0 - pow(1.0 - k, 2.0))   # quick out, easing off

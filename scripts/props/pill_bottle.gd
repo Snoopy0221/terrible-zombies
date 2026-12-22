@@ -17,6 +17,13 @@ var perk := &"full_house"
 var height := 1.0
 var pill_count := 70
 
+## The shapes, and what they're made of, are the same for every bottle: made once.
+static var _glass_mesh: ArrayMesh
+static var _lid_mesh: ArrayMesh
+static var _label_mesh: ArrayMesh
+static var _amber: StandardMaterial3D
+static var _samples := []         ## kept: the engine drops a shader when its last material goes
+
 var cap: Node3D
 var _pills: MultiMeshInstance3D
 
@@ -43,30 +50,17 @@ func _ready() -> void:
 	add_child(body)
 
 	var glass := MeshInstance3D.new()
-	glass.mesh = _lathe([Vector2(0, 0), Vector2(0.21, 0), Vector2(BODY, 0.025), Vector2(BODY, 0.7),
-			Vector2(0.225, 0.745), Vector2(0.19, 0.775), Vector2(0.19, 0.82)], 40)
-	var amber := StandardMaterial3D.new()
-	amber.albedo_color = Color(1.0, 0.45, 0.08, 0.36)
-	amber.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	amber.roughness = 0.08
-	amber.metallic_specular = 0.7
-	amber.emission_enabled = true
-	amber.emission = Color(1.0, 0.4, 0.05)
-	amber.emission_energy_multiplier = 0.1
-	glass.material_override = amber
+	_make_shared()
+	glass.mesh = _glass_mesh
+	glass.material_override = _amber
 	body.add_child(glass)
 
 	cap = Node3D.new()
 	cap.position.y = 0.79
 	body.add_child(cap)
 	var lid := MeshInstance3D.new()
-	lid.mesh = _lathe([Vector2(0.215, 0), Vector2(0.222, 0.01), Vector2(0.222, 0.17), Vector2(0.2, 0.2),
-			Vector2(0.17, 0.2), Vector2(0.165, 0.19), Vector2(0, 0.19)], 72, 0.96)
-	var plastic := StandardMaterial3D.new()   # really the perk's colour, so you can tell them apart far off
-	plastic.albedo_color = PerkCard.PERKS[perk].ink
-	plastic.roughness = 0.45
-	plastic.cull_mode = BaseMaterial3D.CULL_DISABLED
-	lid.material_override = plastic
+	lid.mesh = _lid_mesh
+	lid.material_override = _plastic(perk)
 	cap.add_child(lid)
 
 	_add_pills(body)
@@ -104,6 +98,62 @@ func _add_label(body: Node3D) -> void:
 	print_.draw.connect(_draw_label.bind(print_))
 	view.add_child(print_)
 
+	var label := MeshInstance3D.new()
+	label.mesh = _label_mesh
+	label.material_override = _paper(view.get_texture())
+	body.add_child(label)
+
+
+static func _make_shared() -> void:
+	if _glass_mesh:
+		return
+	_glass_mesh = _lathe([Vector2(0, 0), Vector2(0.21, 0), Vector2(BODY, 0.025), Vector2(BODY, 0.7),
+			Vector2(0.225, 0.745), Vector2(0.19, 0.775), Vector2(0.19, 0.82)], 40)
+	_lid_mesh = _lathe([Vector2(0.215, 0), Vector2(0.222, 0.01), Vector2(0.222, 0.17), Vector2(0.2, 0.2),
+			Vector2(0.17, 0.2), Vector2(0.165, 0.19), Vector2(0, 0.19)], 72, 0.96)
+	_label_mesh = _make_label_mesh()
+	_amber = StandardMaterial3D.new()
+	_amber.albedo_color = Color(1.0, 0.45, 0.08, 0.36)
+	_amber.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_amber.roughness = 0.08
+	_amber.metallic_specular = 0.7
+	_amber.emission_enabled = true
+	_amber.emission = Color(1.0, 0.4, 0.05)
+	_amber.emission_energy_multiplier = 0.1
+
+
+## What EffectWarmup shows the engine at load: [mesh, material] of everything here.
+static func samples() -> Array:
+	if not _samples.is_empty():
+		return _samples
+	_make_shared()
+	_samples = [[_glass_mesh, _amber], [_lid_mesh, _plastic(&"full_house")], [_label_mesh, _paper(PlaceholderTexture2D.new())]]
+	for id: StringName in PerkCard.PERKS:
+		_samples.append([_pill_mesh(id), null])
+	return _samples
+
+
+static func _plastic(id: StringName) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()   # really the perk's colour, so you can tell them apart far off
+	m.albedo_color = PerkCard.PERKS[id].ink
+	m.roughness = 0.45
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+
+static func _paper(picture: Texture2D) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = picture
+	m.albedo_color = Color(0.5, 0.48, 0.44)   # or the flashlight burns it out
+	m.roughness = 0.8
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.emission_enabled = true          # readable in the dark casino
+	m.emission_texture = picture
+	m.emission_energy_multiplier = 0.12
+	return m
+
+
+static func _make_label_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	const STEPS := 24
@@ -120,18 +170,7 @@ func _add_label(body: Node3D) -> void:
 		var k := i * 2
 		for j: int in [k, k + 1, k + 2, k + 2, k + 1, k + 3]:
 			st.add_index(j)
-	var label := MeshInstance3D.new()
-	label.mesh = st.commit()
-	var paper := StandardMaterial3D.new()
-	paper.albedo_texture = view.get_texture()
-	paper.albedo_color = Color(0.5, 0.48, 0.44)   # or the flashlight burns it out
-	paper.roughness = 0.8
-	paper.cull_mode = BaseMaterial3D.CULL_DISABLED
-	paper.emission_enabled = true          # readable in the dark casino
-	paper.emission_texture = view.get_texture()
-	paper.emission_energy_multiplier = 0.12
-	label.material_override = paper
-	body.add_child(label)
+	return st.commit()
 
 
 func _draw_label(c: Control) -> void:

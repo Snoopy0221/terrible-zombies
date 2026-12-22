@@ -28,6 +28,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_hook_player()
+	if _marks.is_empty():
+		return   # nothing drawn, nothing to redraw
 	for m in _marks:
 		m.t += delta
 	_marks = _marks.filter(func(m: Dictionary) -> bool: return m.t < LIFE)

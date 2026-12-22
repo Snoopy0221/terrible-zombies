@@ -30,6 +30,7 @@ var _prompt: HudPrompt
 
 func _ready() -> void:
 	add_to_group("vault_door")
+	want_sounds(["vault_open"])
 	_build_door()
 	_build_lights.call_deferred()   # once every button on the map is in its group
 	_sound = _speaker(Vector3(REACH, 0, 0.3))

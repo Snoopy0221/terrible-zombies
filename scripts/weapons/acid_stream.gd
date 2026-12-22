@@ -23,6 +23,7 @@ const STREAM_RADIUS := 0.011       ## core radius at the nozzle
 const STREAM_SWELL := 0.006        ## extra radius mid-stream
 const STREAM_RINGS := 12           ## tube segments along the stream
 const STREAM_SIDES := 6
+const JET_POINTS := (STREAM_RINGS + 1) * (STREAM_SIDES + 1)
 const STREAM_LEAD := 0.45          ## arc control point along the barrel (fraction of length)
 const STREAM_SAG := 0.06           ## droop at the middle (fraction of length)
 const STREAM_WOBBLE := 0.012       ## sideways wander (fraction of length)
@@ -95,7 +96,7 @@ const SURFACE_PROBE_BACK := 0.25   ## surface ray around the target, along the s
 const SURFACE_PROBE_AHEAD := 0.35
 
 var _muzzle: Node3D
-var _mesh: ImmediateMesh
+var _mesh: ArrayMesh
 var _mesh_instance: MeshInstance3D
 var _core_mat: StandardMaterial3D
 var _sheath_mat: StandardMaterial3D
@@ -126,6 +127,13 @@ var _ring_center := PackedVector3Array()
 var _ring_side := PackedVector3Array()
 var _ring_up := PackedVector3Array()
 var _ring_radius := PackedFloat32Array()
+# Every jet's tube goes into one core and one sheath surface: each point is worked
+# out once and shared by the triangles round it (_tube_index, the same every frame).
+var _core_points := PackedVector3Array()
+var _core_normals := PackedVector3Array()
+var _sheath_points := PackedVector3Array()
+var _tube_index := PackedInt32Array()
+var _jets := 0             # jets in them so far
 var _cos := PackedFloat32Array()
 var _sin := PackedFloat32Array()
 
@@ -141,6 +149,17 @@ func _ready() -> void:
 		var a := TAU * float(s) / float(STREAM_SIDES)
 		_cos[s] = cos(a)
 		_sin[s] = sin(a)
+
+	var ring := STREAM_SIDES + 1
+	var points := (JET_COUNT + 1) * JET_POINTS
+	_core_points.resize(points)
+	_core_normals.resize(points)
+	_sheath_points.resize(points)
+	for j in JET_COUNT + 1:
+		for i in STREAM_RINGS:
+			for s in STREAM_SIDES:
+				var a := j * JET_POINTS + i * ring + s
+				_tube_index.append_array([a, a + ring, a + ring + 1, a, a + ring + 1, a + 1])
 
 	_core_mat = StandardMaterial3D.new()
 	_core_mat.albedo_color = ACID_COLOR
@@ -163,7 +182,7 @@ func _ready() -> void:
 	_mist_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	_mist_mat.vertex_color_use_as_albedo = true
 
-	_mesh = ImmediateMesh.new()
+	_mesh = ArrayMesh.new()
 	_mesh_instance = MeshInstance3D.new()
 	_mesh_instance.name = "Stream"
 	_mesh_instance.top_level = true
@@ -386,6 +405,7 @@ func _rebuild(p0: Vector3, forward: Vector3) -> void:
 	var spread := length * tan(deg_to_rad(maxf(_cone * SPRAY_CONE_SCALE, SPRAY_MIN_CONE)))
 	# Main jet down the middle, then a messy fan of thinner jets around it that
 	# swirl, flicker in and out and break off at different lengths.
+	_jets = 0
 	_build_jet(p0, fwd, _target, length, u0, u1, thin, fade, 1.0, 0.0)
 	for j in JET_COUNT:
 		var fj := float(j)
@@ -395,6 +415,7 @@ func _rebuild(p0: Vector3, forward: Vector3) -> void:
 		var ju1 := minf(u1, lerpf(JET_MIN_LENGTH, 1.0, 0.5 + 0.5 * sin(_clock * 5.3 + fj * 1.1)))
 		if ju1 - u0 > 0.02:
 			_build_jet(p0, fwd, end, length, u0, ju1, thin, fade, JET_RADIUS_SCALE, fj * 1.9)
+	_add_tubes()
 	_add_mist_cone(p0, dir, side, up, length * u1, spread * u1, thin)
 
 
@@ -423,8 +444,20 @@ func _build_jet(p0: Vector3, fwd: Vector3, end: Vector3, length: float, u0: floa
 			r *= lerpf(0.2, 1.0, smoothstep(0.0, STREAM_TAPER, u - u0))
 		r *= lerpf(0.15, 1.0, smoothstep(0.0, STREAM_TAPER, u1 - u))  # broken-off tip
 		_ring_radius[i] = r
-	_add_tube(_core_mat, 1.0)
-	_add_tube(_sheath_mat, SHEATH_SCALE)
+	var at := _jets * JET_POINTS
+	for i in STREAM_RINGS + 1:
+		var center := _ring_center[i]
+		var side := _ring_side[i]
+		var up := _ring_up[i]
+		var r := _ring_radius[i]
+		for s in STREAM_SIDES + 1:
+			var n := side * _cos[s] + up * _sin[s]
+			_core_normals[at] = n
+			n *= r
+			_core_points[at] = center + n
+			_sheath_points[at] = center + n * SHEATH_SCALE
+			at += 1
+	_jets += 1
 
 
 ## A faint glowing cone of acid mist from the nozzle out to the spray's edge.
@@ -434,7 +467,10 @@ func _add_mist_cone(p0: Vector3, dir: Vector3, side: Vector3, up: Vector3, reach
 		return
 	_mist_mat.albedo_color.a = MIST_ALPHA * thin
 	var tip := p0 + dir * reach
-	_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _mist_mat)
+	var points := PackedVector3Array()
+	var colors := PackedColorArray()
+	var near := Color(1.0, 1.0, 1.0, 1.0)
+	var far := Color(1.0, 1.0, 1.0, MIST_FAR_ALPHA)
 	for s in MIST_SIDES:
 		var a0 := TAU * float(s) / float(MIST_SIDES)
 		var a1 := TAU * float(s + 1) / float(MIST_SIDES)
@@ -444,33 +480,28 @@ func _add_mist_cone(p0: Vector3, dir: Vector3, side: Vector3, up: Vector3, reach
 		var n1 := p0 + e1 * MIST_NOZZLE_RADIUS
 		var f0 := tip + e0 * radius
 		var f1 := tip + e1 * radius
-		var near := Color(1.0, 1.0, 1.0, 1.0)
-		var far := Color(1.0, 1.0, 1.0, MIST_FAR_ALPHA)
-		var verts := [n0, f0, f1, n0, f1, n1]
-		var cols := [near, far, far, near, far, near]
-		for k in 6:
-			_mesh.surface_set_color(cols[k])
-			_mesh.surface_add_vertex(verts[k])
-	_mesh.surface_end()
+		points.append_array([n0, f0, f1, n0, f1, n1])
+		colors.append_array([near, far, far, near, far, near])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_COLOR] = colors
+	_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_mesh.surface_set_material(_mesh.get_surface_count() - 1, _mist_mat)
 
 
-func _add_tube(material: Material, radius_scale: float) -> void:
-	_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, material)
-	for i in STREAM_RINGS:
-		for s in STREAM_SIDES:
-			_vertex(i, s, radius_scale)
-			_vertex(i + 1, s, radius_scale)
-			_vertex(i + 1, s + 1, radius_scale)
-			_vertex(i, s, radius_scale)
-			_vertex(i + 1, s + 1, radius_scale)
-			_vertex(i, s + 1, radius_scale)
-	_mesh.surface_end()
-
-
-func _vertex(ring: int, s: int, radius_scale: float) -> void:
-	var n := _ring_side[ring] * _cos[s] + _ring_up[ring] * _sin[s]
-	_mesh.surface_set_normal(n)
-	_mesh.surface_add_vertex(_ring_center[ring] + n * (_ring_radius[ring] * radius_scale))
+func _add_tubes() -> void:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = _core_points.slice(0, _jets * JET_POINTS)
+	arrays[Mesh.ARRAY_NORMAL] = _core_normals.slice(0, _jets * JET_POINTS)
+	arrays[Mesh.ARRAY_INDEX] = _tube_index.slice(0, _jets * STREAM_RINGS * STREAM_SIDES * 6)
+	_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_mesh.surface_set_material(0, _core_mat)
+	arrays[Mesh.ARRAY_VERTEX] = _sheath_points.slice(0, _jets * JET_POINTS)
+	arrays[Mesh.ARRAY_NORMAL] = null   # it isn't lit
+	_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_mesh.surface_set_material(1, _sheath_mat)
 
 
 static func _bezier(p0: Vector3, p1: Vector3, p2: Vector3, u: float) -> Vector3:

@@ -16,11 +16,12 @@ const BANNER_HEIGHT := 78.0
 var _hud: Control
 var _sign: Control
 var _banner_time := 0.0
-var _banner_text := ""
+var _banner_text := "ROUND 0123456789 SURVIVED"   # all it ever says, to warm up with
 var _spin := 0.0
 var _round_total := 1      # zombies in this round, for the ring
 var _wait_total := 1.0     # seconds in this break
 var _last_phase := -1
+var _warm := 3             # frames the sign is drawn unseen at the start (see _process)
 var _drawn := []           # what the chip last showed: only redrawn when it changes
 
 
@@ -62,7 +63,10 @@ func _process(delta: float) -> void:
 		_hud.queue_redraw()
 
 	_banner_time -= delta
-	_sign.visible = _banner_time > 0.0
+	# Its big letters are drawn into the font's texture as they're first used, which
+	# takes 10 ms: done now, transparent, instead of as the first round starts.
+	_warm = maxi(_warm - 1, 0)
+	_sign.visible = _banner_time > 0.0 or _warm > 0
 	if _sign.visible:
 		_sign.queue_redraw()
 

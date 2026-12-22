@@ -22,11 +22,15 @@ const STREAK_WIDTH := 0.01
 const GLOW_SIZE := 0.07         ## metres across the muzzle flash
 const GLOW_LIFE := 0.06
 
+## Made once and kept: building them took 7 ms of every shot.
+static var _ring_mesh: ArrayMesh
+static var _glow_texture: GradientTexture2D
+static var _kept: Array[Material] = []   ## one of each kind, or the engine drops their shaders between shots
+
 var _rings: Array = []       # [node, material, born]
 var _streaks: Array = []     # [node, material, start, length]
 var _glow: MeshInstance3D
 var _glow_mat: StandardMaterial3D
-var _ring_mesh: ArrayMesh
 var _radius := 1.0
 var _length := 10.0
 var _t := 0.0
@@ -46,7 +50,7 @@ func _build(length: float, radius: float) -> void:
 	# The wave's local -Z is the aim direction; rings lie in the local XY plane.
 	_length = length
 	_radius = radius
-	_ring_mesh = _make_ring_mesh()
+	_make_shared()
 	for i in STREAKS:
 		var a := TAU * float(i) / STREAKS + 0.2
 		var r := radius * 0.9
@@ -54,8 +58,7 @@ func _build(length: float, radius: float) -> void:
 		var span := (length - BUILD_LENGTH) * (0.6 + 0.4 * float((i * 7) % 5) / 4.0)
 		var box := BoxMesh.new()
 		box.size = Vector3(STREAK_WIDTH, STREAK_WIDTH, 1.0)
-		var mat := _material()
-		mat.vertex_color_use_as_albedo = false
+		var mat := _material(false)
 		box.material = mat
 		var m := MeshInstance3D.new()
 		m.mesh = box
@@ -70,7 +73,7 @@ func _build(length: float, radius: float) -> void:
 
 ## One ring of unit radius: a band that is bright in the middle and fades to
 ## nothing at both edges, so it reads as light, not a hard hoop.
-func _make_ring_mesh() -> ArrayMesh:
+static func _make_ring_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var seg := 64
@@ -100,22 +103,9 @@ func _make_ring_mesh() -> ArrayMesh:
 
 
 func _add_glow() -> void:
-	var grad := Gradient.new()
-	grad.set_color(0, Color(1, 1, 1, 1))
-	grad.set_color(1, Color(1, 1, 1, 0))
-	var tex := GradientTexture2D.new()
-	tex.gradient = grad
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(1.0, 0.5)
-	tex.width = 64
-	tex.height = 64
 	var quad := QuadMesh.new()
 	quad.size = Vector2(GLOW_SIZE, GLOW_SIZE)
-	_glow_mat = _material()
-	_glow_mat.vertex_color_use_as_albedo = false
-	_glow_mat.albedo_texture = tex
-	_glow_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	_glow_mat = _glow_material()
 	quad.material = _glow_mat
 	_glow = MeshInstance3D.new()
 	_glow.mesh = quad
@@ -136,13 +126,43 @@ func _emit_ring() -> void:
 	_rings.append([m, mat, _t])
 
 
-func _material() -> StandardMaterial3D:
+static func _make_shared() -> void:
+	if not _kept.is_empty():
+		return
+	_ring_mesh = _make_ring_mesh()
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1, 1, 1, 1))
+	grad.set_color(1, Color(1, 1, 1, 0))
+	_glow_texture = GradientTexture2D.new()
+	_glow_texture.gradient = grad
+	_glow_texture.fill = GradientTexture2D.FILL_RADIAL
+	_glow_texture.fill_from = Vector2(0.5, 0.5)
+	_glow_texture.fill_to = Vector2(1.0, 0.5)
+	_glow_texture.width = 64
+	_glow_texture.height = 64
+	_kept = [_material(true), _material(false), _glow_material()]
+
+
+## What EffectWarmup shows the engine at load: [mesh, material] of everything here.
+static func samples() -> Array:
+	_make_shared()
+	return [[_ring_mesh, _kept[0]], [BoxMesh.new(), _kept[1]], [QuadMesh.new(), _kept[2]]]
+
+
+static func _glow_material() -> StandardMaterial3D:
+	var mat := _material(false)
+	mat.albedo_texture = _glow_texture
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	return mat
+
+
+static func _material(vertex_colors := true) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_use_as_albedo = vertex_colors
 	mat.albedo_color = Color(COLOR, 0.0)
 	return mat
 

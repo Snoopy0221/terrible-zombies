@@ -7,6 +7,12 @@ extends "res://scripts/map.gd"
 ## the casino's footprint. Indoors the air is thinner and warmer than on the street
 ## map, so the far side of a big room still reads.
 
+## North of this (the main floor and beyond) the moon is switched off.
+const MOON_UNTIL_Z := -18.0
+const StaticShadows := preload("res://scripts/world/static_shadows.gd")
+
+var _moon: DirectionalLight3D
+
 
 func _ready() -> void:
 	var wl := get_node_or_null("WorldLighting")
@@ -39,3 +45,30 @@ func _ready() -> void:
 			env.tonemap_exposure = 2.0
 			we.environment = env
 	super()
+	_draw_less()
+
+
+## The same picture for less work: see StaticShadows and the moon's switch below.
+func _draw_less() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	# The walls (CSG) build their mesh, and the corpses take their poses, in the first frames.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not is_inside_tree():
+		return
+	var shadows := StaticShadows.new()
+	shadows.name = "StaticShadows"
+	add_child(shadows)
+	shadows.build($NavigationRegion3D/Geometry, [$NavigationRegion3D/Props, $Decor, $Corpses] as Array[Node])
+	_moon = get_node_or_null("WorldLighting/Moon")
+	if _moon:
+		_moon.shadow_caster_mask = 0xFFFFFFFF & ~StaticShadows.INDOORS
+
+
+## The moon only shines into the garage. From the main floor on, nothing it lights can be
+## seen, but it would still draw the shadows of the building and of every zombie each frame.
+func _process(_delta: float) -> void:
+	var camera := get_viewport().get_camera_3d() if _moon else null
+	if camera:
+		_moon.visible = camera.global_position.z > MOON_UNTIL_Z

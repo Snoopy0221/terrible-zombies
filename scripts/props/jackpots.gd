@@ -20,11 +20,14 @@ var _prompt: HudPrompt
 
 static func ensure(from: Node) -> void:
 	var scene := from.get_tree().current_scene
-	if scene == null or from.get_tree().get_first_node_in_group(GROUP) != null:
+	# Marked on the scene: the node itself only joins the tree (and its group) at
+	# the end of the frame, after every other machine has already asked.
+	if scene == null or scene.has_meta(GROUP):
 		return
+	scene.set_meta(GROUP, true)
 	var node := Jackpots.new()
 	node.name = "Jackpots"
-	node.add_to_group(GROUP)   # now, so the next machine sees it
+	node.add_to_group(GROUP)
 	scene.add_child.call_deferred(node)
 
 

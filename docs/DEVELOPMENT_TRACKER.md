@@ -885,3 +885,12 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 ## 2026-12-21: Stairs, vault lock and corpses in the hallway layout
 - The three entries above ("The vault is locked", "Stairs up to the high rollers", "The dead") came from main and were made on the old layout. They now move with their rooms: the stairs with the main floor, the vault door with the vault, each button and corpse with the room it's in. `VAULT_BUTTONS` and the lists in `casino_corpses.gd` are still written in plan coordinates, like `BOX_SPOTS`.
 - `lounge_stairs_check.gd` and `vault_check.gd`: only the positions changed (17 m further north).
+
+## 2026-12-22: Performance
+- 1080p on an RTX 3060, average fps before and after: rooms 56 to 117, exploring 55 to 105, 24 zombies 21 to 78, constant kills 13 to 63. Measure with `scripts/dev/perf_bench.gd`.
+- `jackpots.gd`: one Jackpots node instead of one per slot machine (145). Random jackpots now ring at the configured rate (one per 70-130 s), so they are rarer than before.
+- Zombies: `_share_detail` in `zombie.gd` keeps the nearest 10 on screen at full rate; others on screen update every 2nd tick, off screen every 3rd. Step rhythm and anchors still advance every tick, or heads shake. Settled corpses sleep.
+- Map: `static_shadows.gd` merges still objects into shadow-only meshes at load. Anything static in Props, Decor or Corpses that is later made to move would leave its shadow behind. A new indoor ceiling needs "Ceiling" in its node name.
+- `effect_warmup.gd` prepares weapon effects at load, so first shots don't hitch. The mystery box, vault button and first hit taken still have a small bump.
+- `weapons_check.gd` and `movement_check.gd` each failed once and passed on a rerun. The weapon misses also happen on the old code; the movement one (gun jerk in a jump) is unexplained.
+- Not tried in a real two-player game.

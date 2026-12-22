@@ -31,6 +31,9 @@ func _run() -> void:
 	var space: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
 	var all := get_nodes_in_group("corpse")
 	await create_timer(1.0).timeout
+	# The blood textures are painted in real time, however fast the game runs here.
+	while not get_first_node_in_group("gore").ready_to_paint():
+		await process_frame
 	_check(all.size() == 13, "%d corpses" % all.size())
 	var keep_clear := get_nodes_in_group("vault_button") + get_nodes_in_group("mystery_box_spot") + get_nodes_in_group("perk_machine") + get_nodes_in_group("pack_a_punch")
 	for c: Node3D in all:
