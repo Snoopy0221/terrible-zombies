@@ -339,6 +339,7 @@ func _main_floor() -> void:
 	_mystery_box()
 	_perk_machines()
 	_pack_a_punch()
+	_vault_lock()
 
 
 ## Where the slot machines stand along each row (scaled y): two runs of 12 with
@@ -697,6 +698,38 @@ func _pack_a_punch() -> void:
 	var at: Vector2 = load("res://scripts/dev/casino_vault.gd").MACHINE
 	m.position = Vector3(at.x, LOUNGE_Z, -at.y)
 	_add(_root, m)
+
+
+## The hidden buttons that unlock the vault: map x, y (on the wall's face), the
+## floor they're on, the way they face. One to a room, spread over the map.
+const VAULT_BUTTONS := [
+	["GarageTopDeck", 9.0, -21.15, 8.5, Vector2(0, -1)],
+	["Kitchen", -44.85, -18.5, 0.0, Vector2(1, 0)],
+	["Offices", 40.0, -20.85, 0.0, Vector2(0, 1)],
+	["SlotHall", -38.5, 29.85, 0.0, Vector2(0, -1)],
+	["Pit", 44.85, 24.0, 0.0, Vector2(-1, 0)],
+]
+const BUTTON_HEIGHT := 1.5
+
+
+func _vault_lock() -> void:
+	var all := Node3D.new()
+	all.name = "VaultButtons"
+	_add(_root, all)
+	for i in VAULT_BUTTONS.size():
+		var s: Array = VAULT_BUTTONS[i]
+		var m: Node3D = (load("res://scenes/props/vault_button.tscn") as PackedScene).instantiate()
+		m.name = s[0]
+		m.set("index", i)
+		var d: Vector2 = s[4]
+		m.position = _p(s[1], s[2], s[3] + BUTTON_HEIGHT) + Vector3(d.x, 0, -d.y) * 0.02
+		m.rotation.y = atan2(d.x, -d.y)
+		_add(all, m)
+	var vault: Script = load("res://scripts/dev/casino_vault.gd")
+	var door: Node3D = (load("res://scenes/props/vault_door.tscn") as PackedScene).instantiate()
+	door.name = "VaultDoor"
+	door.position = _p(vault.HINGE.x, vault.HINGE.y, LOUNGE_Z + vault.HOLE_Z)
+	_add(_root, door)
 
 
 ## The mystery box and its spots. The box is outside the navmesh region (it

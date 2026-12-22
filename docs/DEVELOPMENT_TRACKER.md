@@ -838,3 +838,12 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - **Co-op:** everyone upgrades their own gun, the others see and hear it. `Net` now sends guns as a place in `base_weapons` plus 100 if upgraded, so the host uses the right damage. Checked with a host and a guest on one PC. Everyone must be on the same build.
 - `CasinoCabinet` (`scripts/props/casino_cabinet.gd`) holds the building helpers the perk machines and this share. Sounds: `tools/make_pack_sounds.gd`.
 - New check `scripts/dev/pack_a_punch_check.gd` (a folder after `--` saves pictures).
+
+## 2026-12-21: The vault is locked: five hidden buttons
+- The vault starts shut. Five red buttons are hidden around the casino: garage top deck, kitchen, offices, slot hall and the high rollers' pit. Push one with E, or shoot, stab or blast it; it turns green for good. With all five hit, the wheel spins, the bolts draw back and the door swings open and stays open.
+- Beside the door, a light for each button: green for each one hit, red for each still to find, and "LOCKED: 3 LEFT" above them. A new game locks it again.
+- `VaultButton` and `VaultDoor` (`scripts/props/vault_button.gd`, `vault_door.gd`). Move or add buttons in `VAULT_BUTTONS` (`build_casino_map.gd`) and rebuild; the lights and the count follow.
+- **Co-op:** the buttons are shared, the host keeps count (`Net.press_vault_button`), and someone joining late gets the current state. Checked with a host and a guest on one PC. Everyone must be on the same build.
+- The door pushes players aside as it swings. The navmesh is baked for the open door, so zombies walk round it.
+- Sounds (`vault_button.wav`, `vault_open.wav`) come from `tools/make_pack_sounds.gd`, which must match the times in `vault_door.gd`.
+- New check `scripts/dev/vault_check.gd` (a folder after `--` saves pictures).

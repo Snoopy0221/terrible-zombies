@@ -1,0 +1,27 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/props/vault_button.gd" id="1_vault"]
+
+[sub_resource type="GDScript" id="Script_body"]
+script/source = "extends StaticBody3D
+## Combat finds what it hit by its collider: pass it on to the button.
+
+
+func take_hit(hit: Hit) -> void:
+	get_parent().take_hit(hit)
+"
+
+[sub_resource type="BoxShape3D" id="Box_button"]
+size = Vector3(0.32, 0.32, 0.12)
+
+[node name="VaultButton" type="Node3D"]
+script = ExtResource("1_vault")
+
+[node name="Body" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.06)
+collision_layer = 32
+collision_mask = 0
+script = SubResource("Script_body")
+
+[node name="Shape" type="CollisionShape3D" parent="Body"]
+shape = SubResource("Box_button")

@@ -39,6 +39,8 @@ func _run() -> void:
 	_machine = get_first_node_in_group("pack_a_punch")
 	_points = get_first_node_in_group("points")
 	_check(_machine != null, "there's a Pack-a-Punch")
+	get_first_node_in_group("vault_door").set_state(31)   # vault_check.gd checks the lock
+	await _frames(360)
 	var args := OS.get_cmdline_user_args()
 	if args.is_empty():
 		await _check_way_in()

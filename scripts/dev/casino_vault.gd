@@ -1,8 +1,8 @@
 extends "res://scripts/dev/casino_overhaul.gd"
 ## The vault behind the high rollers' lounge, run by build_casino_map.gd last:
-## a round doorway cut in the lounge's north wall, its door hanging open into the
-## lounge, and a strongroom with deposit boxes, cash and gold, where the
-## Pack-a-Punch stands against the back wall. One way in, one way out.
+## a round doorway cut in the lounge's north wall (its door is vault_door.tscn), and
+## a strongroom with deposit boxes, cash and gold, where the Pack-a-Punch stands
+## against the back wall. One way in, one way out.
 ##
 ## It has its own random numbers and goes last, so the rest of the map builds
 ## exactly as it does without it. Coordinates as in casino_overhaul.gd.
@@ -15,7 +15,7 @@ const HOLE_R := 1.95      ## the round doorway...
 const HOLE_Z := 1.75      ## ...its middle, above the floor
 const HOLE_WALK := 1.2    ## half the width of its flat bottom
 const GAP := 2.3          ## half the gap left for it in the lounge wall (build_casino_map.gd)
-const DOOR_R := 1.7
+const HINGE := Vector2(-2.15, 53.45)   ## the door (vault_door.gd) hangs here
 const MACHINE := Vector2(0.0, 62.2)
 
 
@@ -94,38 +94,21 @@ func _doorway() -> void:
 	box(_items, M("OvInlay", Color(1.0, 0.75, 0.25), 0.3, 0.8), 0.0, Y0 - 0.33, LZ, HOLE_WALK * 2.0, 0.05, 0.016)
 
 
-## The door: a thick steel disc on its hinge west of the hole, swung open into
-## the lounge. Its inside (seen as you walk in) shows the bolts that shot home.
+## The hinge posts. The door itself moves: scenes/props/vault_door.tscn. The navmesh
+## is cut where it ends up when it's open, so zombies walk round it.
 func _door() -> void:
-	var open := deg_to_rad(108.0)
-	var hinge := X(-HOLE_R - 0.2, Y0 - 0.42, LZ + HOLE_Z)
-	# Shut, it would reach east from the hinge; it turns towards the south.
-	var door := hinge * Transform3D(Basis(Vector3.UP, -open), Vector3.ZERO) * Transform3D(Basis(), Vector3(DOOR_R + 0.2, 0, 0))
-	var flat := door * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3.ZERO)   # its Y runs through the door
-	_furn.cyl(_steel_d(), flat.translated_local(Vector3(0, -0.2, 0)), DOOR_R, DOOR_R, 0.28, 40)
-	_furn.cyl(_frame_c(), flat.translated_local(Vector3(0, 0.08, 0)), DOOR_R - 0.12, DOOR_R - 0.2, 0.12, 40)
-	for face_y: float in [-0.2, 0.2]:
-		var s := signf(face_y)
-		var f := flat.translated_local(Vector3(0, face_y, 0))
-		if s < 0.0:
-			f = f * Transform3D(Basis(Vector3.RIGHT, PI), Vector3.ZERO)
-		_furn.cyl(brass(), f, 0.34, 0.3, 0.1, 20)
-		for i in 5:   # the hand wheel's spokes
-			_furn.box(chrome(), f * Transform3D(Basis(Vector3.UP, TAU * i / 5.0), Vector3.ZERO) * Transform3D(Basis(), Vector3(0.32, 0.14, 0)), Vector3(0.62, 0.05, 0.05))
-		for i in 20:   # and its rim
-			var a := TAU * i / 20.0
-			_furn.box(chrome(), f * Transform3D(Basis(Vector3.UP, -a), Vector3(cos(a) * 0.62, 0.14, sin(a) * 0.62)), Vector3(0.05, 0.05, 0.21))
-		for i in 16:
-			var a := TAU * i / 16.0
-			_furn.cyl(_steel_d(), f * Transform3D(Basis(), Vector3(cos(a) * 1.4, 0, sin(a) * 1.4)), 0.06, 0.06, 0.06, 8)
-	for i in 12:   # the locking bolts, round the rim
-		var a := TAU * i / 12.0
-		var out := Basis(Vector3.UP, -a) * Basis(Vector3.BACK, -PI * 0.5)
-		_furn.cyl(chrome(), flat * Transform3D(out, Vector3(cos(a), 0.0, sin(a)) * (DOOR_R - 0.02)), 0.07, 0.07, 0.1, 10)
-	for z: float in [-0.7, 0.7]:   # hinges
-		_furn.cyl(_frame_c(), hinge.translated_local(Vector3(0, z - 0.2, 0)), 0.13, 0.13, 0.4, 14)
-		_furn.box(_frame_c(), hinge * Transform3D(Basis(Vector3.UP, -open), Vector3.ZERO) * Transform3D(Basis(), Vector3(0.3, z, 0)), Vector3(0.6, 0.24, 0.2))
-	_furn.solid(door, Vector3(DOOR_R * 2.0, DOOR_R * 2.0, 0.45))
+	for z: float in [-0.7, 0.7]:
+		cyl(_furn, _frame_c(), HINGE.x, HINGE.y, LZ + HOLE_Z + z - 0.2, 0.13, 0.4, 14)
+	var cut := NavigationObstacle3D.new()
+	cut.name = "VaultDoorOpen"
+	cut.affect_navigation_mesh = true
+	cut.carve_navigation_mesh = false
+	cut.avoidance_enabled = false
+	cut.height = 4.0
+	cut.vertices = PackedVector3Array([Vector3(-0.1, 0, -0.35), Vector3(4.3, 0, -0.35), Vector3(4.3, 0, 0.35), Vector3(-0.1, 0, 0.35)])
+	cut.position = P(HINGE.x, HINGE.y, LZ)
+	cut.rotation.y = -(load("res://scripts/props/vault_door.gd") as Script).OPEN_ANGLE   # by path: it needs the autoloads
+	b._add(b._props, cut)
 
 
 ## Walls of deposit boxes, a few forced open.
