@@ -36,6 +36,18 @@ const SEPARATION_WEIGHT := 0.8
 const STUCK_TIME := 1.2
 const STUCK_DISTANCE := 0.35
 const UNSTICK_TIME := 0.7
+## A new path is only asked for once the goal has moved this share of the way
+## there (or REPATH_MIN metres), or the path is REPATH_MAX seconds old.
+const REPATH_SHARE := 0.08
+const REPATH_MIN := 0.3
+const REPATH_MAX := 1.0
+## Only this many zombies, the nearest in view, get a full update every physics
+## frame; the rest of a crowd every second one, or third out of view, and coast
+## in between (ZombieBody._coast). Hits, falls and attacks always get them all.
+const FULL_DETAIL := 10
+const DETAIL_EVERY := 10     ## physics frames between looks at who's nearest
+const FAR := 18.0            ## m: out of view and past this, the skin (only its shadow could show) moves less often
+const VIEW_BOX := AABB(Vector3(-1.6, -1.0, -1.6), Vector3(3.2, 3.6, 3.2))   ## round the node: covers it lying down
 
 ## Corpses lying around across all zombies (budget: Config.max_simultaneous_ragdolls;
 ## the oldest corpse goes first). Shown in the dev overlay.
@@ -74,6 +86,18 @@ var _deaf_until := 0.0     # shot: no lure before this
 var _clock := 0.0
 var _timer := 0.0          # time spent in the current state
 var _repath_timer := 0.0
+var _path_goal := Vector3(INF, INF, INF)   # where the current path leads
+var _path_at := -INF                       # when it was asked for (_clock)
+var _view: VisibleOnScreenNotifier3D
+var _skin_every := 1                       # drawn frames between skin updates
+var _frame := 0
+# Every living zombie's position this physics frame, for keeping apart.
+static var _crowd_frame := -1
+static var _crowd := PackedVector3Array()
+static var _detail_frame := -DETAIL_EVERY
+var _every := 1             # physics frames per full update
+var _owed := 0.0            # seconds coasted since the last one
+var _skin_due := true       # a physics frame has moved it since the skin was last placed
 var _stuck_timer := 0.0
 var _stuck_from := Vector3.ZERO
 var _unstick_timer := 0.0
@@ -114,6 +138,10 @@ func _ready() -> void:
 	body.fell.connect(_on_body_fell)
 	body.got_up.connect(_on_body_got_up)
 	_synced = global_transform
+	_view = VisibleOnScreenNotifier3D.new()
+	_view.aabb = VIEW_BOX
+	add_child(_view)
+	_frame = randi() % 12   # they don't all skip the same frame
 
 
 ## Round scaling: call before adding the zombie to the scene.
@@ -274,10 +302,22 @@ func _despawn() -> void:
 
 # --- Update --------------------------------------------------------------
 
-func _physics_process(delta: float) -> void:
-	_clock += delta
+func _physics_process(tick: float) -> void:
+	_clock += tick
+	_timer += tick
+	var frame := Engine.get_physics_frames()
+	if absi(frame - _detail_frame) >= DETAIL_EVERY:
+		_share_detail(get_tree())
 	_follow_outside_moves()
-	_timer += delta
+	body.coast = _every > 1 and state == State.CHASE and (frame + get_instance_id()) % _every != 0 and body.can_coast()
+	if body.coast:
+		_owed += tick
+		if _rig and _skin_every == 1:
+			_rig.capture(body.bodies)
+			_skin_due = true
+		return
+	var delta := tick + _owed   # for what it counts down itself: _clock and _timer are up to date
+	_owed = 0.0
 	body.travel_dir = Vector3.ZERO
 	match state:
 		State.DEAD:
@@ -312,11 +352,47 @@ func _physics_process(delta: float) -> void:
 	_follow_body()
 	if _rig:
 		_rig.capture(body.bodies)
+	_skin_due = true
 
 
 func _process(_delta: float) -> void:
-	if _rig:
+	_frame += 1
+	if _rig and _frame % _skin_every == 0 and (_every == 1 or _skin_due):
+		_skin_due = false
 		_rig.update(body.bodies)
+
+
+## Shares out the full updates: who's nearest to the camera and in view.
+static func _share_detail(tree: SceneTree) -> void:
+	_detail_frame = Engine.get_physics_frames()
+	var camera := tree.root.get_camera_3d()
+	if camera == null:
+		return
+	var eye := camera.global_position
+	var seen: Array = []
+	var alive := 0
+	for z: Zombie in tree.get_nodes_in_group("zombies"):
+		if z.state == State.DEAD:
+			z._every = 1   # its body rests by itself (ZombieBody._lie_dead)
+			z._skin_every = 1
+			continue
+		alive += 1
+		var d := eye.distance_squared_to(z.global_position)
+		if z._view.is_on_screen():
+			z._skin_every = 1
+			z._every = 2
+			seen.append([d, z])
+		else:
+			z._skin_every = 2 if d < FAR * FAR else 4
+			z._every = 3
+	if alive <= FULL_DETAIL:
+		for z: Zombie in tree.get_nodes_in_group("zombies"):
+			z._every = 1   # a small group: all of them, seen or not
+		return
+	if seen.size() > FULL_DETAIL:
+		seen.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for i in mini(FULL_DETAIL, seen.size()):
+		(seen[i][1] as Zombie)._every = 1
 
 
 func _update_chase(delta: float) -> void:
@@ -336,8 +412,11 @@ func _update_chase(delta: float) -> void:
 
 	_repath_timer -= delta
 	if _repath_timer <= 0.0:
-		_agent.target_position = goal
 		_repath_timer = _ai_tick(dist)
+		if _clock - _path_at >= REPATH_MAX or goal.distance_to(_path_goal) > maxf(REPATH_MIN, dist * REPATH_SHARE):
+			_agent.target_position = goal
+			_path_goal = goal
+			_path_at = _clock
 	body.walk_speed = move_speed * (LIMP_SPEED_FACTOR if not _broken_legs.is_empty() else 1.0)
 
 	if _unstick_timer > 0.0:
@@ -345,6 +424,7 @@ func _update_chase(delta: float) -> void:
 		body.travel_dir = _unstick_dir
 		if _unstick_timer <= 0.0:
 			_repath_timer = 0.0
+			_path_at = -INF
 			_reset_stuck()
 		return
 
@@ -384,15 +464,23 @@ func _path_direction(to_player: Vector3) -> Vector3:
 
 ## Push away from zombies that are too close, stronger the closer they are.
 func _separation() -> Vector3:
+	var frame := Engine.get_physics_frames()
+	if frame != _crowd_frame:
+		_crowd_frame = frame
+		_crowd.clear()
+		for other: Zombie in get_tree().get_nodes_in_group("zombies"):
+			if other.state != State.DEAD:
+				_crowd.append(other.global_position)
 	var push := Vector3.ZERO
-	for other in get_tree().get_nodes_in_group("zombies"):
-		if other == self or other.state == State.DEAD:
+	var here := global_position
+	for at in _crowd:
+		var x := here.x - at.x
+		if x > SEPARATION_RADIUS or x < -SEPARATION_RADIUS:
 			continue
-		var d: Vector3 = global_position - other.global_position
-		d.y = 0.0
-		var l := d.length()
-		if l < SEPARATION_RADIUS and l > 0.001:
-			push += d / l * (1.0 - l / SEPARATION_RADIUS)
+		var z := here.z - at.z
+		var l := sqrt(x * x + z * z)
+		if l < SEPARATION_RADIUS and l > 0.05:   # nearer than that is itself
+			push += Vector3(x, 0.0, z) / l * (1.0 - l / SEPARATION_RADIUS)
 	return push
 
 

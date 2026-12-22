@@ -12,8 +12,6 @@ const GROUP := "jackpots"
 const USE_DISTANCE := 1.7      ## metres from the machine's middle
 const DENY_TIME := 1.6
 
-static var _scene: Node        # the scene that has its Jackpots
-
 var _ringing: SlotMachine
 var _used := 0                 # jackpots so far this round, everyone's
 var _deny := ""
@@ -23,9 +21,11 @@ var _prompt: HudPrompt
 
 static func ensure(from: Node) -> void:
 	var scene := from.get_tree().current_scene
-	if scene == null or (is_instance_valid(_scene) and _scene == scene):
+	# Marked on the scene: the node itself only joins the tree (and its group) at
+	# the end of the frame, after every other machine has already asked.
+	if scene == null or scene.has_meta(GROUP):
 		return
-	_scene = scene   # not a group lookup: that misses a node that isn't in the tree yet
+	scene.set_meta(GROUP, true)
 	var node := Jackpots.new()
 	node.name = "Jackpots"
 	node.add_to_group(GROUP)

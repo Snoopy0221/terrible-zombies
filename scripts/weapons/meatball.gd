@@ -56,6 +56,17 @@ const EDGE_SPLAT_RADIUS_MAX := 0.18
 const GROUND_PROBE_UP := 0.3                  # puddle ray starts this far above the burst...
 const GROUND_PROBE_DOWN := 1.5                # ...and reaches this far below it (plus the radius)
 
+## The meshes and materials never change, so every ball shares them. Kept between
+## shots too: when the last material using a shader goes, the engine throws the
+## shader away and the next shot waits for it to be built again.
+static var _core_mesh: SphereMesh
+static var _lump_meshes: Array[SphereMesh] = []   ## dark, meat
+static var _trail_mesh: SphereMesh
+static var _droplet_mesh: SphereMesh
+static var _chunk_mesh: BoxMesh
+static var _dome_mesh: SphereMesh
+static var _dome_sample: StandardMaterial3D
+
 var _weapon: WeaponDef
 var _attacker: Node
 var _exclude: Array[RID] = []
@@ -92,27 +103,14 @@ static func launch(parent: Node, from: Vector3, velocity: Vector3, weapon: Weapo
 func _build() -> void:
 	_body = Node3D.new()
 	add_child(_body)
-	var meat := _meat_material(MEAT_COLOR)
-	var dark := _meat_material(MEAT_DARK_COLOR)
+	_make_shared()
 	var core := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = RADIUS
-	sphere.height = RADIUS * 2.0
-	sphere.radial_segments = 12
-	sphere.rings = 6
-	sphere.material = meat
-	core.mesh = sphere
+	core.mesh = _core_mesh
 	_body.add_child(core)
 	# Lumps: smaller dark blobs poking out of the surface, so it reads as minced meat.
 	for i in LUMP_COUNT:
 		var lump := MeshInstance3D.new()
-		var lump_mesh := SphereMesh.new()
-		lump_mesh.radius = LUMP_RADIUS
-		lump_mesh.height = LUMP_RADIUS * 2.0
-		lump_mesh.radial_segments = 8
-		lump_mesh.rings = 4
-		lump_mesh.material = dark if i % 2 == 0 else meat
-		lump.mesh = lump_mesh
+		lump.mesh = _lump_meshes[i % 2]
 		var dir := Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), randf_range(-1.0, 1.0))
 		if dir.length_squared() < 0.01:
 			dir = Vector3.UP
@@ -124,7 +122,7 @@ func _build() -> void:
 	_trail.local_coords = false
 	_trail.amount = TRAIL_AMOUNT
 	_trail.lifetime = TRAIL_LIFETIME
-	_trail.mesh = _sauce_drop_mesh(TRAIL_DROP_RADIUS)
+	_trail.mesh = _trail_mesh
 	_trail.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	_trail.emission_sphere_radius = RADIUS * 0.6
 	_trail.direction = Vector3.UP
@@ -273,7 +271,7 @@ func _spawn_burst_fx(center: Vector3, normal: Vector3) -> void:
 
 	# Marinara droplets, thrown out of the surface.
 	var drops := _one_shot_particles(DROPLET_AMOUNT, DROPLET_LIFETIME,
-			_sauce_drop_mesh(DROPLET_RADIUS), DROPLET_SPEED_MIN, DROPLET_SPEED_MAX)
+			_droplet_mesh, DROPLET_SPEED_MIN, DROPLET_SPEED_MAX)
 	drops.direction = normal
 	drops.spread = 75.0
 	drops.scale_amount_min = 0.5
@@ -282,10 +280,7 @@ func _spawn_burst_fx(center: Vector3, normal: Vector3) -> void:
 	drops.emitting = true
 
 	# Meat chunks: tumbling bits of the ball.
-	var chunk_mesh := BoxMesh.new()
-	chunk_mesh.size = Vector3.ONE * CHUNK_SIZE
-	chunk_mesh.material = _meat_material(MEAT_COLOR)
-	var chunks := _one_shot_particles(CHUNK_AMOUNT, CHUNK_LIFETIME, chunk_mesh,
+	var chunks := _one_shot_particles(CHUNK_AMOUNT, CHUNK_LIFETIME, _chunk_mesh,
 			CHUNK_SPEED_MIN, CHUNK_SPEED_MAX)
 	chunks.direction = normal
 	chunks.spread = 60.0
@@ -301,18 +296,9 @@ func _spawn_burst_fx(center: Vector3, normal: Vector3) -> void:
 	# Translucent sauce dome that swells to the blast radius and fades: shows the AoE.
 	if radius > 0.0:
 		var dome := MeshInstance3D.new()
-		var dome_mesh := SphereMesh.new()
-		dome_mesh.radius = 1.0
-		dome_mesh.height = 2.0
-		dome_mesh.radial_segments = 24
-		dome_mesh.rings = 12
-		dome.mesh = dome_mesh
+		dome.mesh = _dome_mesh
 		dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var dome_mat := StandardMaterial3D.new()
-		dome_mat.albedo_color = SAUCE_DOME_COLOR
-		dome_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		dome_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		dome_mat.roughness = 0.2
+		var dome_mat := _dome_material()
 		dome.material_override = dome_mat
 		fx.add_child(dome)
 		dome.scale = Vector3.ONE * radius * DOME_START_FRACTION
@@ -374,18 +360,54 @@ func _one_shot_particles(amount: int, lifetime: float, mesh: Mesh, speed_min: fl
 	return p
 
 
-static func _sauce_drop_mesh(radius: float) -> SphereMesh:
+static func _make_shared() -> void:
+	if _core_mesh:
+		return
+	var meat := _meat_material(MEAT_COLOR)
+	var dark := _meat_material(MEAT_DARK_COLOR)
+	_core_mesh = _sphere(RADIUS, 12, 6, meat)
+	_lump_meshes = [_sphere(LUMP_RADIUS, 8, 4, dark), _sphere(LUMP_RADIUS, 8, 4, meat)]
+	_trail_mesh = _sauce_drop_mesh(TRAIL_DROP_RADIUS)
+	_droplet_mesh = _sauce_drop_mesh(DROPLET_RADIUS)
+	_chunk_mesh = BoxMesh.new()
+	_chunk_mesh.size = Vector3.ONE * CHUNK_SIZE
+	_chunk_mesh.material = meat
+	_dome_mesh = _sphere(1.0, 24, 12, null)
+	_dome_sample = _dome_material()
+
+
+## What EffectWarmup shows the engine at load: [mesh, material] of everything here.
+static func samples() -> Array:
+	_make_shared()
+	return [[_core_mesh, null], [_trail_mesh, null], [_chunk_mesh, null], [_dome_mesh, _dome_sample]]
+
+
+static func _sphere(radius: float, sides: int, rings: int, mat: Material) -> SphereMesh:
 	var mesh := SphereMesh.new()
 	mesh.radius = radius
 	mesh.height = radius * 2.0
-	mesh.radial_segments = 6
-	mesh.rings = 3
+	mesh.radial_segments = sides
+	mesh.rings = rings
+	mesh.material = mat
+	return mesh
+
+
+## Its own for each burst: it fades.
+static func _dome_material() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = SAUCE_DOME_COLOR
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.roughness = 0.2
+	return mat
+
+
+static func _sauce_drop_mesh(radius: float) -> SphereMesh:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = SAUCE_COLOR
 	mat.roughness = 0.15
 	mat.metallic_specular = 0.7
-	mesh.material = mat
-	return mesh
+	return _sphere(radius, 6, 3, mat)
 
 
 static func _meat_material(color: Color) -> StandardMaterial3D:

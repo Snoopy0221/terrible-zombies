@@ -9,18 +9,27 @@ const SHADER := preload("res://scripts/weapons/pack_camo.gdshader")
 static var _finish: ShaderMaterial
 
 
+## What EffectWarmup shows the engine at load.
+static func samples() -> Array:
+	return [[BoxMesh.new(), _shared_finish()]]
+
+
+static func _shared_finish() -> ShaderMaterial:
+	if _finish == null:
+		_finish = ShaderMaterial.new()
+		_finish.shader = SHADER
+	return _finish
+
+
 ## Puts the finish on a gun (a GunView, the pistol, or a bare model), or takes it off.
 static func apply(gun: Node3D, on: bool) -> void:
 	if gun == null:
 		return
-	if _finish == null:
-		_finish = ShaderMaterial.new()
-		_finish.shader = SHADER
 	var model := gun.get_node_or_null("Model") as Node3D if gun is GunView else gun
 	if model == null:
 		return
 	for part: MeshInstance3D in _parts(model):
-		part.material_overlay = _finish if on else null
+		part.material_overlay = _shared_finish() if on else null
 		if on:
 			part.set_instance_shader_parameter(&"part_scale", _size_of(part, gun))
 

@@ -39,21 +39,41 @@ vec3 unpack_n(vec4 t) {
 void fragment() {
 	vec3 bw = pow(abs(wnrm), vec3(4.0));
 	bw /= bw.x + bw.y + bw.z;
-	vec2 uv_x = vec2(wpos.z, -wpos.y) / tile_size;
-	vec2 uv_y = wpos.xz / tile_size;
-	vec2 uv_z = vec2(wpos.x, -wpos.y) / tile_size;
 
-	vec3 alb = texture(albedo_tex, uv_x).rgb * bw.x + texture(albedo_tex, uv_y).rgb * bw.y + texture(albedo_tex, uv_z).rgb * bw.z;
-	vec3 orm = texture(orm_tex, uv_x).rgb * bw.x + texture(orm_tex, uv_y).rgb * bw.y + texture(orm_tex, uv_z).rgb * bw.z;
-
-	// Whiteout-blended triplanar normals (world space).
-	vec3 tx = unpack_n(texture(normal_tex, uv_x));
-	vec3 ty = unpack_n(texture(normal_tex, uv_y));
-	vec3 tz = unpack_n(texture(normal_tex, uv_z));
-	tx = vec3(tx.xy + wnrm.zy, abs(tx.z) * wnrm.x);
-	ty = vec3(ty.xy + wnrm.xz, abs(ty.z) * wnrm.y);
-	tz = vec3(tz.xy + wnrm.xy, abs(tz.z) * wnrm.z);
-	vec3 n = normalize(tx.zyx * bw.x + ty.xzy * bw.y + tz.xyz * bw.z);
+	// Only the sides that show are looked up: walls and floors face one axis, so
+	// two lookups in three counted for nothing. (The slopes are worked out before
+	// the ifs, where they'd be undefined.)
+	vec3 dx = dFdx(wpos) / tile_size;
+	vec3 dy = dFdy(wpos) / tile_size;
+	vec3 alb = vec3(0.0);
+	vec3 orm = vec3(0.0);
+	vec3 n = vec3(0.0);   // whiteout-blended triplanar normals (world space)
+	if (bw.x > 0.0001) {
+		vec2 uv = vec2(wpos.z, -wpos.y) / tile_size;
+		vec2 gx = vec2(dx.z, -dx.y);
+		vec2 gy = vec2(dy.z, -dy.y);
+		alb += textureGrad(albedo_tex, uv, gx, gy).rgb * bw.x;
+		orm += textureGrad(orm_tex, uv, gx, gy).rgb * bw.x;
+		vec3 t = unpack_n(textureGrad(normal_tex, uv, gx, gy));
+		n += vec3(t.xy + wnrm.zy, abs(t.z) * wnrm.x).zyx * bw.x;
+	}
+	if (bw.y > 0.0001) {
+		vec2 uv = wpos.xz / tile_size;
+		alb += textureGrad(albedo_tex, uv, dx.xz, dy.xz).rgb * bw.y;
+		orm += textureGrad(orm_tex, uv, dx.xz, dy.xz).rgb * bw.y;
+		vec3 t = unpack_n(textureGrad(normal_tex, uv, dx.xz, dy.xz));
+		n += vec3(t.xy + wnrm.xz, abs(t.z) * wnrm.y).xzy * bw.y;
+	}
+	if (bw.z > 0.0001) {
+		vec2 uv = vec2(wpos.x, -wpos.y) / tile_size;
+		vec2 gx = vec2(dx.x, -dx.y);
+		vec2 gy = vec2(dy.x, -dy.y);
+		alb += textureGrad(albedo_tex, uv, gx, gy).rgb * bw.z;
+		orm += textureGrad(orm_tex, uv, gx, gy).rgb * bw.z;
+		vec3 t = unpack_n(textureGrad(normal_tex, uv, gx, gy));
+		n += vec3(t.xy + wnrm.xy, abs(t.z) * wnrm.z) * bw.z;
+	}
+	n = normalize(n);
 
 	// Grime: big soft blotches, more of it near the floor on walls.
 	float g = texture(grime_noise, wpos.xz / grime_scale + wpos.y * 0.03).r;

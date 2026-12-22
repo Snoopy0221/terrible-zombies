@@ -158,6 +158,10 @@ const LEG_GIVE_OUT := 0.9            ## trauma at which the legs give out
 # Struggle: going down with a leg that won't hold, it pushes up on its arms,
 # fails and slumps, then starts dragging itself.
 const STRUGGLE_TIME := 1.8
+const TARGET_STEP := 0.001     ## rad a target has to move before the physics is told
+## The joints in the order _drive_walk goes through them.
+const WALK_ORDER := ["arm_l", "forearm_l", "hand_l", "thigh_l", "shin_l", "foot_l",
+		"arm_r", "forearm_r", "hand_r", "thigh_r", "shin_r", "foot_r", "torso", "neck", "head"]
 const TARGET_EASE := 0.25      ## share of the way a joint's target moves to a new pose per physics frame (~60 ms)
 # A buckle carries the hips forward over the knees (not back into a squat), and
 # enough leg trauma drops it forward onto its knees, where it stays a moment
@@ -330,7 +334,23 @@ var _ground_frame := -1
 var _ground_cache = null
 var _anchors := {}               ## "pelvis"/"torso" -> AnimatableBody3D
 var _anchor_joints := {}         ## "pelvis"/"torso" -> Generic6DOFJoint3D
-var _set_springs := {}           ## joint -> [stiffness, damping, equilibrium] last applied
+var _drives := {}                ## joint -> Drive, what its springs were last set to
+var _walk_drives: Array[Drive] = []   ## every joint's Drive in WALK_ORDER, for _drive_walk
+var _mass_parts: Array[RigidBody3D] = []   ## the parts still on it, with their masses
+var _masses := PackedFloat32Array()
+var _com_frame := -1
+var _com := Vector3.ZERO
+var _trip_query: PhysicsShapeQueryParameters3D
+## Set by Zombie each physics frame: skip the full update this once if it's just
+## walking (see _coast). In a crowd only the nearest ones get every update.
+var coast := false
+var _coasted := 0.0              ## seconds coasted since the last full update
+const DEAD_EVERY := 4           ## physics frames between a resting corpse's updates
+var _resting := false
+var _ease_share := TARGET_EASE   ## TARGET_EASE for the frames this update covers
+var _tick := 1.0 / 60.0
+var _step_rate := 1.0            ## strides a second, from the last full update
+var _foot_hold := {}             ## side -> [target, its velocity, KP, KD, strength] at the last full update
 var _slack := {}                 ## chain -> seconds of hit slack left
 var _kick := Vector3.ZERO        ## trunk kick, axis * angle (world)
 var _time := 0.0
@@ -365,7 +385,6 @@ const KNEE_FORCE_MAX := 260.0
 var _kneel_pending := false   ## the legs just gave out: hold on the knees before standing
 const LEGS_GO_TIME := 0.45    ## s the legs stay slack when they give out
 const LEGS_GO_TIP := 0.9      ## m/s the trunk is tipped forward as they go
-var _eased_target := {}          ## joint -> its spring target, eased
 var _was_crawling := false
 var _arm_len := [0.3, 0.33]      ## upper arm, forearm + hand (set from the rig)
 var _shoulder_local := {}        ## side -> shoulder in the torso's space
@@ -391,6 +410,68 @@ var _bleeders := []              ## [{part, local, rate, age}]
 var _drip_acc := 0.0
 var _smear_last := {}            ## part name -> last smear point
 var _gore: Gore
+
+
+## One joint's springs as last set, so only what changed is sent to the physics.
+class Drive:
+	var joint: Generic6DOFJoint3D
+	var stiffness: float
+	var damping: float
+	var eased := Vector3.ZERO      ## the target, eased
+	var fresh := true              ## no target yet: the first one is taken as is
+	var on := false
+	var k := -1.0                  ## last set: stiffness, damping, target
+	var c := -1.0
+	var at := Vector3(INF, INF, INF)
+
+	func _init(j: Generic6DOFJoint3D, muscle: Array) -> void:
+		joint = j
+		stiffness = muscle[0]
+		damping = muscle[1]
+
+	func drive(tone: float, target: Vector3, ease_share: float) -> void:
+		if fresh:
+			fresh = false
+			eased = target
+		else:
+			eased = eased.lerp(target, ease_share)
+		var want_k := stiffness * tone
+		var want_c := damping * maxf(tone, 0.25)
+		if want_k <= 0.0:
+			if on or k < 0.0:
+				on = false
+				k = 0.0
+				joint.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_SPRING, false)
+				joint.set_flag_y(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_SPRING, false)
+				joint.set_flag_z(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_SPRING, false)
+			return
+		if not on:
+			on = true
+			k = -1.0   # send everything again
+			c = -1.0
+			at = Vector3(INF, INF, INF)
+			joint.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_SPRING, true)
+			joint.set_flag_y(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_SPRING, true)
+			joint.set_flag_z(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_SPRING, true)
+		if k < 0.0 or absf(k - want_k) > 0.02 * stiffness:
+			k = want_k
+			joint.set_param_x(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_STIFFNESS, k)
+			joint.set_param_y(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_STIFFNESS, k)
+			joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_STIFFNESS, k)
+		if c < 0.0 or absf(c - want_c) > 0.02 * damping:
+			c = want_c
+			joint.set_param_x(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_DAMPING, c)
+			joint.set_param_y(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_DAMPING, c)
+			joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_DAMPING, c)
+		if absf(at.x - eased.x) > TARGET_STEP:
+			at.x = eased.x
+			joint.set_param_x(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_EQUILIBRIUM_POINT, at.x)
+		if absf(at.y - eased.y) > TARGET_STEP:
+			at.y = eased.y
+			joint.set_param_y(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_EQUILIBRIUM_POINT, at.y)
+		if absf(at.z - eased.z) > TARGET_STEP:
+			at.z = eased.z
+			joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_EQUILIBRIUM_POINT, at.z)
 
 
 # --- Building --------------------------------------------------------------
@@ -438,12 +519,7 @@ func _build() -> void:
 			continue
 		var limit: float = JOINT_LIMIT.get(nm, 0.8)
 		joints[nm] = _joint("Joint_" + nm, origin * Transform3D(Basis.IDENTITY, p.joint),
-				bodies[p.parent], bodies[nm], limit)
-		if JOINT_RANGE.has(nm):
-			for axis: String in JOINT_RANGE[nm]:
-				var r: Array = JOINT_RANGE[nm][axis]
-				(joints[nm] as Node).call("set_param_" + axis, Generic6DOFJoint3D.PARAM_ANGULAR_LOWER_LIMIT, r[0])
-				(joints[nm] as Node).call("set_param_" + axis, Generic6DOFJoint3D.PARAM_ANGULAR_UPPER_LIMIT, r[1])
+				bodies[p.parent], bodies[nm], limit, JOINT_RANGE.get(nm, {}))
 	if layout.has("thigh_l") and layout.has("shin_l") and layout.has("foot_l"):
 		_leg_len = [((layout.shin_l.joint as Vector3) - (layout.thigh_l.joint as Vector3)).length(),
 				((layout.foot_l.joint as Vector3) - (layout.shin_l.joint as Vector3)).length(),
@@ -485,21 +561,32 @@ func _build() -> void:
 
 ## A joint from a to b at xform. limit < 0: no limits at all (the anchors), so
 ## it only turns b, never holds it in place.
-func _joint(joint_name: String, xform: Transform3D, a: Node3D, b: Node3D, limit: float) -> Generic6DOFJoint3D:
+func _joint(joint_name: String, xform: Transform3D, a: Node3D, b: Node3D, limit: float, ranges := {}) -> Generic6DOFJoint3D:
 	var j := Generic6DOFJoint3D.new()
 	j.name = joint_name
 	j.top_level = true
-	for axis in ["x", "y", "z"]:
-		if limit < 0.0:
-			j.call("set_flag_" + axis, Generic6DOFJoint3D.FLAG_ENABLE_LINEAR_LIMIT, false)
-			j.call("set_flag_" + axis, Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_LIMIT, false)
-		else:
-			j.call("set_param_" + axis, Generic6DOFJoint3D.PARAM_ANGULAR_LOWER_LIMIT, -limit)
-			j.call("set_param_" + axis, Generic6DOFJoint3D.PARAM_ANGULAR_UPPER_LIMIT, limit)
+	if limit < 0.0:
+		j.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_LINEAR_LIMIT, false)
+		j.set_flag_y(Generic6DOFJoint3D.FLAG_ENABLE_LINEAR_LIMIT, false)
+		j.set_flag_z(Generic6DOFJoint3D.FLAG_ENABLE_LINEAR_LIMIT, false)
+		j.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_LIMIT, false)
+		j.set_flag_y(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_LIMIT, false)
+		j.set_flag_z(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_LIMIT, false)
+	else:
+		var either := [-limit, limit]
+		var x: Array = ranges.get("x", either)
+		var y: Array = ranges.get("y", either)
+		var z: Array = ranges.get("z", either)
+		j.set_param_x(Generic6DOFJoint3D.PARAM_ANGULAR_LOWER_LIMIT, x[0])
+		j.set_param_x(Generic6DOFJoint3D.PARAM_ANGULAR_UPPER_LIMIT, x[1])
+		j.set_param_y(Generic6DOFJoint3D.PARAM_ANGULAR_LOWER_LIMIT, y[0])
+		j.set_param_y(Generic6DOFJoint3D.PARAM_ANGULAR_UPPER_LIMIT, y[1])
+		j.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_LOWER_LIMIT, z[0])
+		j.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_UPPER_LIMIT, z[1])
+	j.transform = xform
+	j.node_a = NodePath("../" + String(a.name))
+	j.node_b = NodePath("../" + String(b.name))
 	add_child(j)
-	j.global_transform = xform
-	j.node_a = j.get_path_to(a)
-	j.node_b = j.get_path_to(b)
 	return j
 
 
@@ -515,6 +602,14 @@ func _finish_build() -> void:
 	_plant["leg_l"] = (bodies["foot_l"] as Node3D).global_position
 	_plant["leg_r"] = (bodies["foot_r"] as Node3D).global_position
 	_root = (bodies["pelvis"] as Node3D).global_position
+	for nm: String in WALK_ORDER:
+		var d := Drive.new(joints[nm], MUSCLES[nm])
+		_drives[joints[nm]] = d
+		_walk_drives.append(d)
+	for nm: String in ["pelvis", "torso"]:
+		var d := Drive.new(_anchor_joints[nm], UPRIGHT[nm])
+		_drives[_anchor_joints[nm]] = d
+		_walk_drives.append(d)
 	_update_mass()
 	# Spawn already standing (no get-up ramp, no spurious got_up signal).
 	_assist = 1.0
@@ -538,14 +633,29 @@ func _set_layers(standing: bool) -> void:
 
 # --- Main loop ---------------------------------------------------------------
 
-func _physics_process(delta: float) -> void:
-	_time += delta
+func _physics_process(tick: float) -> void:
+	if coast and can_coast():
+		_coast(tick)
+		return
+	if dead and _assist <= 0.0 and _death_twitch <= 0.0 and _loose_arm.is_empty() and not _was_alive:
+		_lie_dead(tick)
+		return
+	# Catches up on the frames it coasted through.
+	var delta := tick + _coasted
+	_ease_share = TARGET_EASE if _coasted <= 0.0 else 1.0 - pow(1.0 - TARGET_EASE, roundf(delta / tick))
+	_coasted = 0.0
+	_foot_hold.clear()
+	_tick = tick
+	_time += tick   # (coasting kept this, the heading and the step rhythm going)
 	for w in anatomy.wounds:
 		w.age += delta   # ages wounds for the bleed visuals; blood is never drained
 	_flinch = maxf(0.0, _flinch - delta * 2.5)
 	_knockdown = maxf(0.0, _knockdown - delta)
-	for chain in _slack.keys():
-		_slack[chain] = maxf(0.0, float(_slack[chain]) - delta)
+	if not _slack.is_empty():
+		for chain: String in _slack.keys():
+			_slack[chain] = float(_slack[chain]) - delta
+			if float(_slack[chain]) <= 0.0:
+				_slack.erase(chain)
 	_kick *= exp(-KICK_RECOVER * delta)
 	reach = maxf(0.0, reach - delta * 0.5) if reach > 0.0 else 0.0
 	_buckle_hold = maxf(0.0, _buckle_hold - delta)
@@ -557,7 +667,8 @@ func _physics_process(delta: float) -> void:
 		_leg_trauma[side] = maxf(0.0, float(_leg_trauma[side]) - LEG_TRAUMA_FADE * delta)
 	_struggle_t = maxf(0.0, _struggle_t - delta)
 	_trip_cd = maxf(0.0, _trip_cd - delta)
-	_tick_loose_arms(delta)
+	if not _loose_arm.is_empty():
+		_tick_loose_arms(delta)
 	_daze = maxf(0.0, _daze - delta)
 	_arm_settle = maxf(0.0, _arm_settle - delta / ARM_SETTLE_TIME)
 	_pain = move_toward(_pain, 0.0, PAIN_DECAY * delta)
@@ -565,7 +676,7 @@ func _physics_process(delta: float) -> void:
 		_clutch.t = float(_clutch.t) - delta
 		if float(_clutch.t) <= 0.0 or _pain < PAIN_NOTICE or not is_instance_valid(_clutch.part):
 			_clutch = {}
-	heading = rotate_toward(heading, desired_heading, Config.zombie_turn_rate * delta)
+	heading = rotate_toward(heading, desired_heading, Config.zombie_turn_rate * tick)
 
 	var awake := not dead and _knockdown <= 0.0
 	var active := awake and _can_stand()
@@ -620,7 +731,10 @@ func _physics_process(delta: float) -> void:
 		arm_motion.tick(delta, _phase, _player_distance(),
 				clampf(Vector2(desired_vel.x, desired_vel.z).length() / 0.6, 0.0, 1.0))
 	_place_anchors()
-	_drive_muscles(tone if (active or _crawling) else tone * 0.5, not (active or _crawling))
+	if active and _getup_t < 0.0 and _is_plain():
+		_drive_walk(tone)
+	else:
+		_drive_muscles(tone if (active or _crawling) else tone * 0.5, not (active or _crawling))
 	if active and _getup_t < 0.0:
 		_drive_clutch(tone)
 	else:
@@ -646,6 +760,55 @@ func _physics_process(delta: float) -> void:
 			fell.emit()
 	_was_active = active
 	_bleed_visuals(delta)
+
+
+## Dead, limp and done twitching: a plain ragdoll that the physics may put to
+## sleep (a hit, a blast or a bump wakes it). All it still does is bleed, and
+## its hands finish falling open.
+func _lie_dead(tick: float) -> void:
+	if not _resting:
+		_resting = true
+		for nm in bodies:
+			if is_instance_valid(bodies[nm]):
+				(bodies[nm] as RigidBody3D).can_sleep = true
+	_coasted += tick
+	if (Engine.get_physics_frames() + get_instance_id()) % DEAD_EVERY != 0:
+		return
+	_time += _coasted
+	_tick_grip(_coasted, false)
+	_bleed_visuals(_coasted)
+	_coasted = 0.0
+
+
+## Upright and simply walking, with nothing going on that needs every frame.
+func can_coast() -> bool:
+	return _was_active and _knockdown <= 0.0 and _getup_t < 0.0 and not dead and _assist >= 1.0 \
+			and _stumble <= 0.0 and _jolt_window <= 0.0 and _sag <= 0.0 and reach <= 0.0 \
+			and _slack.is_empty() and _foot_hold.size() == 2 \
+			and _coasted < 0.06 and _is_plain()
+
+
+## Between full updates of a walking zombie: the joints' springs hold the pose
+## by themselves, so only the forces that carry it (hips and feet) are worked
+## out again, toward where the last full update was sending them.
+func _coast(tick: float) -> void:
+	_coasted += tick
+	_time += tick
+	heading = rotate_toward(heading, desired_heading, Config.zombie_turn_rate * tick)
+	_phase = fposmod(_phase + tick * _step_rate, 1.0)
+	_place_anchors()
+	_root += desired_vel * tick
+	var pelvis: RigidBody3D = bodies["pelvis"]
+	var f := (_root - pelvis.global_position) * ROOT_KP - (pelvis.linear_velocity - desired_vel) * ROOT_KD
+	f.y += _mass_total * _g()
+	pelvis.apply_central_force(f.limit_length(_mass_total * _g() * 3.0) * _assist * strength)
+	for side: String in _foot_hold:
+		var h: Array = _foot_hold[side]
+		var vel: Vector3 = h[1]
+		h[0] = (h[0] as Vector3) + vel * tick
+		var foot: RigidBody3D = bodies["foot_" + side]
+		var push := ((h[0] as Vector3) - foot.global_position) * float(h[2]) - (foot.linear_velocity - vel) * float(h[3])
+		foot.apply_central_force(push.limit_length(FOOT_FORCE_MAX) * float(h[4]))
 
 
 # The plugin's posture and lean torques are replaced by the springs below.
@@ -713,6 +876,50 @@ func _place_anchors() -> void:
 		anchor.global_transform = Transform3D(b, (bodies[nm] as Node3D).global_position)
 
 
+## Nothing wrong with it: on its feet, whole, no wound to hold and not dazed.
+func _is_plain() -> bool:
+	return severed.is_empty() and broken_arms.is_empty() and broken_legs.is_empty() and _clutch.is_empty() \
+			and _guard <= 0.05 and _daze <= 0.0 and _arm_settle <= 0.0 and _foot_goal.size() == 2
+
+
+## _drive_muscles for a zombie that's simply walking, which is nearly all of them
+## nearly all the time: the same springs, with each arm and leg worked out once.
+func _drive_walk(tone: float) -> void:
+	var share := _ease_share
+	var trunk := 1.0
+	var trunk_slack := 0.0
+	if not _slack.is_empty():
+		trunk_slack = _slack_share("trunk")
+		trunk = 1.0 - (1.0 - HIT_SLACK) * trunk_slack
+	var bob := ARM_BOB * clampf(Vector2(desired_vel.x, desired_vel.z).length() / 1.5, 0.0, 1.0)
+	var i := 0
+	for side: String in ["l", "r"]:
+		var arm := tone
+		var leg := tone
+		if not _slack.is_empty():
+			arm *= 1.0 - (1.0 - HIT_SLACK) * _slack_share("arm_" + side)
+			leg *= 1.0 - (1.0 - HIT_SLACK) * _slack_share("leg_" + side)
+		var loose := lerpf(float(arm_motion.tone[side]), 1.0, _run) if arm_motion else 1.0   # a dropped or swinging arm goes loose
+		var pose := _arm_pose(side, bob)
+		_walk_drives[i].drive(arm * loose, Vector3(pose.x, 0.0, pose.y), share)
+		_walk_drives[i + 1].drive(arm * loose, Vector3(pose.z, 0.0, float(_twist[side])), share)
+		_walk_drives[i + 2].drive(arm, Vector3.ZERO, share)
+		var ik := _leg_ik(side)
+		var lb := float(_leg_buckle[side])
+		var give := (1.0 - 0.5 * lb) * LEG_IK_TONE
+		_walk_drives[i + 3].drive(leg * give, Vector3(HIP_FLEX_SIGN * ik.x, 0.0, 0.0), share)
+		_walk_drives[i + 4].drive(leg * give, Vector3(KNEE_SIGN * (ik.y + lb * BUCKLE_KNEE), 0.0, 0.0), share)
+		_walk_drives[i + 5].drive(leg, Vector3.ZERO, share)
+		i += 6
+	_walk_drives[12].drive(tone, Vector3.ZERO, share)
+	var drop := lerpf(gait.head_drop, gait.run_head_drop, _run)
+	var tilt := (gait.head_tilt * 0.5 * (1.0 - _run) + sin(_time * 0.7 + _seed) * gait.head_loll * (1.0 - _run)) * 2.0
+	_walk_drives[13].drive(tone * trunk, Vector3(drop, 0.0, tilt) * 0.6, share)
+	_walk_drives[14].drive(tone * trunk, Vector3(drop, 0.0, tilt) * 0.4, share)
+	_walk_drives[15].drive(tone, Vector3.ZERO, share)
+	_walk_drives[16].drive(tone * (1.0 - 0.6 * trunk_slack), Vector3.ZERO, share)
+
+
 ## Sets every spring: its tone (limp, slack from a hit, broken, severed) and its
 ## target (arm bob and sway, attack reach, crawl pose).
 ## limp: knocked down or dead. The upright anchors let go at once and every joint
@@ -738,7 +945,7 @@ func _drive_muscles(tone: float, limp := false) -> void:
 		var target := Vector3.ZERO
 		var side := nm.right(1)
 		if limp and not (severed.has(nm) and float(_loose_arm.get(side, 0.0)) > 0.0):
-			var held: Vector3 = _eased_target.get(joints[nm], Vector3.ZERO)
+			var held: Vector3 = (_drives[joints[nm]] as Drive).eased
 			_spring(joints[nm], MUSCLES[nm], 0.0 if severed.has(nm) else t, held)
 			continue
 		match region[nm]:
@@ -854,36 +1061,40 @@ func _player_distance() -> float:
 ## Arm targets: a bob in time with the steps (left and right opposite), a slow
 ## drift of its own, and raised for an attack.
 func _arm_target(nm: String, side: String, bob: float) -> Vector3:
+	if nm.begins_with("hand"):
+		return Vector3.ZERO
+	var pose := _arm_pose(side, bob)
+	return Vector3(pose.x, 0.0, pose.y) if nm.begins_with("arm") else Vector3(pose.z, 0.0, 0.0)
+
+
+## Both of an arm's joints at once: (shoulder x, shoulder z, elbow x).
+func _arm_pose(side: String, bob: float) -> Vector3:
 	var s := 1.0 if side == "l" else -1.0
 	var step := sin(TAU * (_phase + (0.5 if side == "l" else 0.0)))   # each arm swings with the opposite leg
 	var drift := _seed + (0.0 if side == "l" else 7.3)
-	if nm.begins_with("arm"):
-		# Held where this zombie's style holds them (ZombieGaitStyle), out of the way of an attack.
-		# The style's pose plus what the arm is doing now (ZombieArmMotion), never
-		# above shoulder height (a reach, not hands up) or further out than a sprawl.
-		var held := float(gait.arm_lift[side]) + (float(arm_motion.lift[side]) if arm_motion else 0.0)
-		var walk_x := step * bob * gait.arm_bob + sin(_time * 1.3 + drift) * ARM_SWAY * gait.arm_sway \
-				- clampf(held, ARM_HANG, ARM_REACH_MAX) + ARM_HANG_COMP * _stoop
-		var run_x := step * RUN_ARM_PUMP * gait.pump - RUN_ARM_FORWARD - gait.run_arm_lift
-		var walk_z := s * (sin(_time * 0.9 + drift * 1.7) * ARM_SWAY * gait.arm_sway + float(gait.arm_out[side]))
-		if arm_motion:
-			run_x -= float(arm_motion.lift[side]) * 0.35
-			walk_z = s * clampf(s * walk_z + float(arm_motion.out[side]), -0.1, ARM_OUT_MAX)
-		var run_z := s * gait.run_arm_out
-		var x := maxf(lerpf(walk_x, run_x, _run) - reach * ARM_RAISE, -ARM_RAISE_MAX)
-		var z := lerpf(walk_z, run_z, _run) * (1.0 - reach)
-		if _off_balance > 0.0:
-			# Off balance: the arms fly out to the sides and wave to catch it.
-			var flail := sin(_time * 7.0 + drift) * BALANCE_ARM_FLAIL
-			x = lerpf(x, -BALANCE_ARM_UP + flail, _off_balance)
-			z = lerpf(z, s * (BALANCE_ARM_OUT + flail * 0.5), _off_balance)
-		return Vector3(x, 0.0, z)
-	if nm.begins_with("forearm"):
-		var walk_f := minf(-FOREARM_FLEX * (0.5 + 0.5 * sin(_time * 1.7 + drift)) + float(gait.elbow[side])
-				+ (float(arm_motion.elbow[side]) if arm_motion else 0.0), 0.0)
-		walk_f = maxf(walk_f, ELBOW_MAX)   # a bent elbow on a raised arm would point the hand at the sky
-		return Vector3(lerpf(walk_f, -RUN_ELBOW * gait.run_elbow, _run) * (1.0 - reach), 0.0, 0.0)
-	return Vector3.ZERO
+	# Held where this zombie's style holds them (ZombieGaitStyle), out of the way of an attack.
+	# The style's pose plus what the arm is doing now (ZombieArmMotion), never
+	# above shoulder height (a reach, not hands up) or further out than a sprawl.
+	var held := float(gait.arm_lift[side]) + (float(arm_motion.lift[side]) if arm_motion else 0.0)
+	var walk_x := step * bob * gait.arm_bob + sin(_time * 1.3 + drift) * ARM_SWAY * gait.arm_sway \
+			- clampf(held, ARM_HANG, ARM_REACH_MAX) + ARM_HANG_COMP * _stoop
+	var run_x := step * RUN_ARM_PUMP * gait.pump - RUN_ARM_FORWARD - gait.run_arm_lift
+	var walk_z := s * (sin(_time * 0.9 + drift * 1.7) * ARM_SWAY * gait.arm_sway + float(gait.arm_out[side]))
+	if arm_motion:
+		run_x -= float(arm_motion.lift[side]) * 0.35
+		walk_z = s * clampf(s * walk_z + float(arm_motion.out[side]), -0.1, ARM_OUT_MAX)
+	var run_z := s * gait.run_arm_out
+	var x := maxf(lerpf(walk_x, run_x, _run) - reach * ARM_RAISE, -ARM_RAISE_MAX)
+	var z := lerpf(walk_z, run_z, _run) * (1.0 - reach)
+	if _off_balance > 0.0:
+		# Off balance: the arms fly out to the sides and wave to catch it.
+		var flail := sin(_time * 7.0 + drift) * BALANCE_ARM_FLAIL
+		x = lerpf(x, -BALANCE_ARM_UP + flail, _off_balance)
+		z = lerpf(z, s * (BALANCE_ARM_OUT + flail * 0.5), _off_balance)
+	var walk_f := minf(-FOREARM_FLEX * (0.5 + 0.5 * sin(_time * 1.7 + drift)) + float(gait.elbow[side])
+			+ (float(arm_motion.elbow[side]) if arm_motion else 0.0), 0.0)
+	walk_f = maxf(walk_f, ELBOW_MAX)   # a bent elbow on a raised arm would point the hand at the sky
+	return Vector3(x, z, lerpf(walk_f, -RUN_ELBOW * gait.run_elbow, _run) * (1.0 - reach))
 
 
 ## Two-bone IK in the leg's forward/up plane: (hip flexion, knee bend) in
@@ -999,33 +1210,8 @@ func _slack_share(chain: String) -> float:
 ## Sets a joint's angular springs, skipping it if nothing changed much. The
 ## target eases toward where it's asked to go (TARGET_EASE per physics frame),
 ## so a new pose (a hand planting, a get-up stage) blends in rather than snaps.
-func _spring(j: Generic6DOFJoint3D, muscle: Array, tone: float, target: Vector3) -> void:
-	var eased: Vector3 = _eased_target.get(j, target)
-	eased = eased.lerp(target, TARGET_EASE)
-	_eased_target[j] = eased
-	target = eased
-	var k: float = muscle[0] * tone
-	var c: float = muscle[1] * maxf(tone, 0.25)
-	var last: Array = _set_springs.get(j, [])
-	if not last.is_empty() and absf(last[0] - k) <= 0.02 * muscle[0] and absf(last[1] - c) <= 0.02 * muscle[1] \
-			and (last[2] as Vector3).is_equal_approx(target) and (k > 0.0) == (last[0] > 0.0):
-		return
-	_set_springs[j] = [k, c, target]
-	var on := k > 0.0
-	j.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_SPRING, on)
-	j.set_flag_y(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_SPRING, on)
-	j.set_flag_z(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_SPRING, on)
-	if not on:
-		return
-	j.set_param_x(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_STIFFNESS, k)
-	j.set_param_y(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_STIFFNESS, k)
-	j.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_STIFFNESS, k)
-	j.set_param_x(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_DAMPING, c)
-	j.set_param_y(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_DAMPING, c)
-	j.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_DAMPING, c)
-	j.set_param_x(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_EQUILIBRIUM_POINT, target.x)
-	j.set_param_y(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_EQUILIBRIUM_POINT, target.y)
-	j.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_EQUILIBRIUM_POINT, target.z)
+func _spring(j: Generic6DOFJoint3D, _muscle: Array, tone: float, target: Vector3) -> void:
+	(_drives[j] as Drive).drive(tone, target, _ease_share)
 
 
 # --- Locomotion ----------------------------------------------------------------
@@ -1039,7 +1225,7 @@ func _drive_root(delta: float, s: float) -> void:
 	if ground == null:
 		return
 	var ppos := pelvis.global_position
-	_root += desired_vel * delta
+	_root += desired_vel * _tick   # (what it coasted is already in)
 	# Shoved harder than a wobble: it stumbles. The hips are carried along
 	# instead of hauled back to the spot (the drive goes slack sideways for a
 	# moment) and the feet have to step to catch the body.
@@ -1107,7 +1293,8 @@ func _drive_gait(delta: float, cons: float, be: float) -> void:
 	period = lerpf(period * gait.cadence, run_period, _run)
 	if be > CATCH_LINE:
 		period *= CATCH_QUICK   # quick, short stumbling steps
-	_phase = fposmod(_phase + delta / period, 1.0)
+	_step_rate = 1.0 / period
+	_phase = fposmod(_phase + _tick * _step_rate, 1.0)
 	var dir := desired_vel.normalized() if speed > 0.05 else -pelvis.global_basis.z
 	# Each foot lands ahead of the hip by half the ground the body covers while
 	# it's planted, and leaves as far behind.
@@ -1172,6 +1359,7 @@ func _drive_gait(delta: float, cons: float, be: float) -> void:
 			tgt.y = ground_y
 			_foot_goal[side] = tgt
 			_drive_foot(leg, tgt, cons)
+			_foot_hold[side] = [tgt, Vector3.ZERO, FOOT_KP, FOOT_KD, cons]
 		_was_swinging[side] = swinging
 		if not swinging:
 			_swing_prev.erase(side)
@@ -1188,6 +1376,7 @@ func _drive_swing_foot(side: String, target: Vector3, scale: float, delta: float
 	_swing_prev[side] = target
 	var f := (target - foot.global_position) * FOOT_KP - (foot.linear_velocity - goal_vel) * FOOT_KD
 	foot.apply_central_force(f.limit_length(FOOT_FORCE_MAX) * scale)
+	_foot_hold[side] = [target, goal_vel, FOOT_KP, FOOT_KD, scale]
 
 
 ## How dazed it is, 0..1: full for most of it, easing off over the last second.
@@ -1220,14 +1409,15 @@ func _snagged_on(side: String):
 		for nm in bodies:
 			if is_instance_valid(bodies[nm]):
 				_own_rids.append((bodies[nm] as RigidBody3D).get_rid())
-	var q := PhysicsShapeQueryParameters3D.new()
-	var ball := SphereShape3D.new()
-	ball.radius = TRIP_PROBE
-	q.shape = ball
-	q.transform = Transform3D(Basis.IDENTITY, foot.global_position)
-	q.collision_mask = Combat.LAYER_RAGDOLL
-	q.exclude = _own_rids
-	for hit in get_world_3d().direct_space_state.intersect_shape(q, 4):
+	if _trip_query == null:
+		var ball := SphereShape3D.new()
+		ball.radius = TRIP_PROBE
+		_trip_query = PhysicsShapeQueryParameters3D.new()
+		_trip_query.shape = ball
+		_trip_query.collision_mask = Combat.LAYER_RAGDOLL
+		_trip_query.exclude = _own_rids
+	_trip_query.transform = Transform3D(Basis.IDENTITY, foot.global_position)
+	for hit in get_world_3d().direct_space_state.intersect_shape(_trip_query, 4):
 		var other := hit.collider as RigidBody3D
 		if other == null:
 			continue
@@ -1748,15 +1938,23 @@ func _total_mass() -> float:
 
 
 func _center_of_mass() -> Vector3:
+	var frame := Engine.get_physics_frames()
+	if frame == _com_frame:
+		return _com
 	var c := Vector3.ZERO
-	var m := 0.0
-	for nm in bodies:
-		if severed.has(nm):
-			continue
-		var b: RigidBody3D = bodies[nm]
-		c += b.global_position * b.mass
-		m += b.mass
-	return c / m
+	for i in _mass_parts.size():
+		c += _mass_parts[i].global_position * _masses[i]
+	_com = c / _mass_total
+	_com_frame = frame
+	return _com
+
+
+static var _gravity := -1.0
+
+func _g() -> float:
+	if _gravity < 0.0:
+		_gravity = super._g()
+	return _gravity
 
 
 ## Plugin entry point for its own weapons: route them through the game's damage path.
@@ -2086,7 +2284,7 @@ func sever_arm(hit_region: int) -> Array:
 	var top: String = chain[0]
 	if not joints.has(top):
 		return []
-	_set_springs.erase(joints[top])
+	_drives.erase(joints[top])
 	(joints[top] as Node).queue_free()
 	joints.erase(top)
 	var parts := []
@@ -2124,7 +2322,7 @@ func discard(parts: Array) -> void:
 			continue
 		var nm := _body_name(b)
 		if joints.has(nm):
-			_set_springs.erase(joints[nm])
+			_drives.erase(joints[nm])
 			(joints[nm] as Node).queue_free()
 			joints.erase(nm)
 		b.queue_free()
@@ -2133,6 +2331,7 @@ func discard(parts: Array) -> void:
 ## Something moved the zombie node (spawned by hand, a dev tool, look_at):
 ## carry every part, the anchor and the foot plants along with it.
 func teleport(by: Transform3D) -> void:
+	_com_frame = -1
 	for nm in bodies:
 		if not is_instance_valid(bodies[nm]):
 			continue
@@ -2185,9 +2384,15 @@ func is_lying_still() -> bool:
 
 func _update_mass() -> void:
 	_mass_total = 0.0
+	_mass_parts.clear()
+	_masses.clear()
+	_com_frame = -1
 	for nm in bodies:
 		if not severed.has(nm):
-			_mass_total += (bodies[nm] as RigidBody3D).mass
+			var b: RigidBody3D = bodies[nm]
+			_mass_total += b.mass
+			_mass_parts.append(b)
+			_masses.append(b.mass)
 
 
 func _gore_node() -> Gore:

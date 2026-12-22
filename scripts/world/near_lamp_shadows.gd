@@ -47,5 +47,7 @@ func _process(delta: float) -> void:
 	for i in mini(COUNT, near.size()):
 		on[near[i][1]] = true
 	for l in _lamps:
-		if is_instance_valid(l):
+		# Only on a change: setting it again makes the renderer look up afresh what the lamp
+		# lights and draw its shadow anew, for every lamp in the casino at once.
+		if is_instance_valid(l) and l.shadow_enabled != on.has(l):
 			l.shadow_enabled = on.has(l)

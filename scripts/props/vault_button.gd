@@ -20,11 +20,13 @@ var _light: OmniLight3D
 var _sound: AudioStreamPlayer3D
 var _prompt: HudPrompt
 var _clock := 0.0
+var _glow := -1.0                  ## how bright it's lit now
 var _message_t := 0.0
 
 
 func _ready() -> void:
 	add_to_group("vault_button")
+	want_sounds(["vault_button"])
 	add_interact_key()
 	var gold := _mat(HudStyle.GOLD, 0.6, 0.3)
 	var dark := _mat(Color("0b0708"), 0.5)
@@ -61,11 +63,15 @@ func _color(c: Color) -> void:
 func _process(delta: float) -> void:
 	_clock += delta
 	_message_t -= delta
-	var glow := 1.0 if pressed else 0.55 + 0.45 * sin(_clock * 3.0)
-	_cap_mat.emission_energy_multiplier = 0.4 + 1.2 * glow
-	_light.light_energy = 0.15 + 0.35 * glow
-	_cap.position.z = move_toward(_cap.position.z, CAP_IN if pressed else CAP_OUT, delta * 0.4)
 	var player := get_tree().get_first_node_in_group("player") as Node3D
+	var glow := 1.0 if pressed else 0.55 + 0.45 * sin(_clock * 3.0)
+	if glow != _glow:
+		_glow = glow
+		_cap_mat.emission_energy_multiplier = 0.4 + 1.2 * glow
+		_light.light_energy = 0.15 + 0.35 * glow
+	var cap_z := CAP_IN if pressed else CAP_OUT
+	if not is_equal_approx(_cap.position.z, cap_z):
+		_cap.position.z = move_toward(_cap.position.z, cap_z, delta * 0.4)
 	var near := not pressed and player != null and can_use(player)
 	if near and Input.is_action_just_pressed("interact"):
 		hit()

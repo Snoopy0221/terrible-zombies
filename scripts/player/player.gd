@@ -114,6 +114,7 @@ var _flash_time := 0.0
 var _swing := -1.0   # 0..1 while the knife is slashing, -1 when idle
 var _ads := 0.0      # 0 = hip, 1 = fully aimed down the sights
 var _base_fov := 80.0
+const EffectWarmup := preload("res://scripts/weapons/effect_warmup.gd")
 const PistolReload := preload("res://scripts/weapons/pistol_reload.gd")
 var _pistol_reload := PistolReload.new()   # its magazine change (the other guns' are in their views)
 var _slide := 0.0    # 0..1 back
@@ -250,6 +251,7 @@ func _ready() -> void:
 	_magazines.resize(weapons.size())
 	_reserves.resize(weapons.size())
 	_build_views()
+	add_child(EffectWarmup.new())
 	carried.clear()
 	for i in weapons.size():
 		if weapons[i] != null and (Config.player_carries_all_guns or carried.is_empty()):

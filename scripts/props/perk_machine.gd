@@ -39,11 +39,13 @@ var _spin := -1.0                  ## seconds since the lever was pulled, < 0 = 
 var _deny := ""
 var _deny_t := 0.0
 var _clock := 0.0
+var _bulbs_on := -1                ## what the bulbs show now, so they're only set when that changes
 var _info: Dictionary
 
 
 func _ready() -> void:
 	add_to_group("perk_machine")
+	want_sounds(["perk_spin", "perk_deny", "perk_win_" + perk, "pill_rattle", "pill_cap", "pill_pour", "pill_gulp"])   # PillView plays the last four
 	add_interact_key()
 	_info = PerkCard.PERKS[perk]
 	_build_cabinet()
@@ -215,9 +217,12 @@ func _animate(delta: float) -> void:
 	var busy := _spin >= 0.0
 	var step := int(_clock / BULB_STEP)
 	var won: bool = busy and _spin > SPIN_TIMES[2]
-	for k in 3:
-		var lit := step % 2 == 0 if won else posmod(step, 3) == k
-		_bulbs[k].emission_energy_multiplier = 2.2 if lit else 0.15
+	var show := (3 + step % 2) if won else posmod(step, 3)
+	if show != _bulbs_on:   # only when they change: each write sends the material to the graphics card again
+		_bulbs_on = show
+		for k in 3:
+			var lit := step % 2 == 0 if won else show == k
+			_bulbs[k].emission_energy_multiplier = 2.2 if lit else 0.15
 	_light.light_energy = 0.8 + 0.08 * sin(_clock * 2.1) + (0.7 if won and step % 2 == 0 else 0.0)
 	if not busy:
 		return

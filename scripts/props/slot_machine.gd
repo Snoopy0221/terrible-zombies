@@ -15,7 +15,7 @@ extends StaticBody3D
 
 const GROUP := "slot_machine"
 const LURE_GROUP := "zombie_lure"
-const SOUND := "res://assets/audio/jackpot.wav"   # loaded on use: scripts still work before its first import
+const SOUND := "jackpot"       ## in assets/audio
 const SOUND_NEAR := 3.0        ## metres: full volume here, fading from here on
 const SOUND_RANGE := 90.0      ## metres: silent past this
 const SOUND_PANNING := 1.6     ## how far it leans to one ear (1 = Godot's usual)
@@ -65,6 +65,7 @@ var _base_energy := {}         # surface -> its normal glow
 func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
+	CasinoCabinet.want_sounds([SOUND])
 	add_to_group(GROUP)
 	Jackpots.ensure(self)
 
@@ -260,7 +261,7 @@ func _build_effects() -> void:
 
 	_bus()   # it has to exist before the player is pointed at it
 	_sound = AudioStreamPlayer3D.new()
-	var loop: AudioStreamWAV = load(SOUND).duplicate()
+	var loop: AudioStreamWAV = CasinoCabinet.stream(SOUND).duplicate()
 	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	loop.loop_end = roundi(loop.get_length() * loop.mix_rate)
 	_sound.stream = loop

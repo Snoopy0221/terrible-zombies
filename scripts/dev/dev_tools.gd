@@ -19,10 +19,12 @@ extends CanvasLayer
 ## hotkeys are off, so players can't skip rounds or spawn zombies.
 
 const MAX_ZOMBIE_LINES := 8
+const REFRESH_MS := 200          ## the readout's text is laid out again on every change: a few times a second will do
 
 var ai_frozen := false
 
 var _label: Label
+var _next_refresh := 0     # ms: real time, whatever the slow motion
 var _last_hit := "-"
 var _marks := 0
 var _last_mark := ""
@@ -59,8 +61,9 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	_apply_launch_options()
-	if not visible:
+	if not visible or Time.get_ticks_msec() < _next_refresh:
 		return
+	_next_refresh = Time.get_ticks_msec() + REFRESH_MS
 	var lines := PackedStringArray()
 	lines.append("FPS %d   time x%.2f%s   ragdolls %d/%d" % [Engine.get_frames_per_second(),
 			Engine.time_scale, "   AI FROZEN" if ai_frozen else "",
@@ -103,6 +106,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			mark_spot()
 		KEY_F12:
 			visible = not visible
+			_next_refresh = 0
 
 
 func spawn_zombie() -> Node3D:

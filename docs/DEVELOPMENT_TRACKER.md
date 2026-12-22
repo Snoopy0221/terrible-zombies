@@ -885,6 +885,15 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - The three entries above ("The vault is locked", "Stairs up to the high rollers", "The dead") came from main and were made on the old layout. They now move with their rooms: the stairs with the main floor, the vault door with the vault, each button and corpse with the room it's in. `VAULT_BUTTONS` and the lists in `casino_corpses.gd` are still written in plan coordinates, like `BOX_SPOTS`.
 - `lounge_stairs_check.gd` and `vault_check.gd`: only the positions changed (17 m further north).
 
+## 2026-12-22: Performance
+- 1080p on an RTX 3060, average fps before and after: rooms 56 to 117, exploring 55 to 105, 24 zombies 21 to 78, constant kills 13 to 63. Measure with `scripts/dev/perf_bench.gd`.
+- `jackpots.gd`: one Jackpots node instead of one per slot machine (145). (Random jackpots have since gone altogether.)
+- Zombies: `_share_detail` in `zombie.gd` keeps the nearest 10 on screen at full rate; others on screen update every 2nd tick, off screen every 3rd. Step rhythm and anchors still advance every tick, or heads shake. Settled corpses sleep.
+- Map: `static_shadows.gd` merges still objects into shadow-only meshes at load. Anything static in Props, Decor or Corpses that is later made to move would leave its shadow behind. A new indoor ceiling needs "Ceiling" in its node name.
+- `effect_warmup.gd` prepares weapon effects at load, so first shots don't hitch. The mystery box, vault button and first hit taken still have a small bump.
+- `weapons_check.gd` and `movement_check.gd` each failed once and passed on a rerun. The weapon misses also happen on the old code; the movement one (gun jerk in a jump) is unexplained.
+- Not tried in a real two-player game.
+
 ## 2026-12-21: The hotel, off the garage stairs
 - West of the garage, two floors, in by the garage stair core: its west wall now has a door on P2 (hotel lobby) and one on P3 (rooms). The grand stair inside joins the two floors, so it's a loop with two ways in and out.
   - **Lobby floor (4.25 m):** reception with its key rack, the grand stair under a chandelier, payphones and three slot machines behind it, the Last Call bar (piano, another slot machine) and the laundry.
@@ -907,4 +916,3 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 ## 2026-12-22: The hotel and the hallways together
 - The hotel stands with the garage, which the hallway layout left in place; the casino moved north, away from it. Its north side used the casino's old south wall at street level, so it has its own there now.
 - Random jackpots, and their `Config.slot_bait_random_*` settings, are gone for good: see "Jackpots are bought, never random".
-- `corpses_check.gd` fails "bleeds when shot" with `--fixed-fps 60` and passes without it. It did before this merge too.

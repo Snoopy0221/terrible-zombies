@@ -34,6 +34,7 @@ var state := State.IDLE
 var _mine := false                 ## it's this player's gun in there, not a teammate's
 var _t := 0.0
 var _clock := 0.0
+var _bulbs_on := -1                ## what the bulbs show now, so they're only set when that changes
 var _gun: WeaponDef                ## the gun as it went in
 var _shown: Node3D
 var _from := Vector3.ZERO          ## where it left the player's hands (local)
@@ -53,6 +54,7 @@ var _deny_t := 0.0
 
 func _ready() -> void:
 	add_to_group("pack_a_punch")
+	want_sounds(["pack_work", "pack_ready", "perk_deny"])
 	add_interact_key()
 	_build_cabinet()
 	_build_gears()
@@ -264,13 +266,13 @@ func _finish() -> void:
 func _animate(delta: float) -> void:
 	var working := state == State.WORK
 	var step := int(_clock / BULB_STEP)
-	for k in 3:
-		var lit := posmod(step, 3) == k
-		if working:
-			lit = posmod(int(_clock / 0.07), 3) == k
-		elif state == State.READY:
-			lit = step % 2 == 0
-		_bulbs[k].emission_energy_multiplier = 2.2 if lit else 0.15
+	var show := posmod(int(_clock / 0.07) if working else step, 3)   # which set is lit
+	if state == State.READY:
+		show = 3 + step % 2   # 3 = all of them, 4 = none
+	if show != _bulbs_on:
+		_bulbs_on = show
+		for k in 3:
+			_bulbs[k].emission_energy_multiplier = 2.2 if show == k or show == 3 else 0.15
 	# The shutter: down as the work starts, up again as it ends.
 	var open := 1.0
 	if working:
