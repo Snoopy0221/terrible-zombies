@@ -1,8 +1,12 @@
 extends SceneTree
 ## Sound bait: rigs a slot machine in the casino with zombies around it and
 ## the player further off, and checks that they go to it, that a shot one turns
-## on the player, and that they go back to the player when it stops.
+## on the player, and that they go back to the player when it stops. Also that
+## only the marked machines sell jackpots, only so many a round, and none goes off
+## by itself.
 ##   godot --headless --fixed-fps 60 --path . --script res://scripts/dev/sound_bait_check.gd -- [screenshot_dir]
+## With "quiet" after -- it plays a round nobody pays in instead, and checks that
+## none goes off by itself; the two can run side by side.
 ## (screenshots need a window: leave out --headless). Exits with code 1 on a failure.
 
 const MACHINE := "Slot30"
@@ -34,7 +38,10 @@ func _run() -> void:
 	change_scene_to_file("res://scenes/casino.tscn")
 	await _frames(120)
 	var jackpots: Node = get_first_node_in_group("jackpots")
-	_check(jackpots != null, "the slot machines added the jackpots node")
+	if args.has("quiet"):
+		await _quiet(jackpots, config)
+		return
+	_check(get_nodes_in_group("jackpots").size() == 1, "the slot machines added one jackpots node (%d)" % get_nodes_in_group("jackpots").size())
 	var all: Array = jackpots.machines()
 	var index := -1
 	for i in all.size():
@@ -112,12 +119,52 @@ func _run() -> void:
 	var moved := zombies.filter(func(z: Node3D) -> bool: return z.global_position.distance_to(before[z]) > 1.5).size()
 	_check(moved >= COUNT - 1, "%d of %d left the machine" % [moved, COUNT])
 
-	# One going off by itself, away from the player.
-	jackpots._ring_random()
-	var r: Node3D = jackpots.ringing()
-	_check(r != null and r != m, "one goes off by itself")
-	if r:
-		print("  %.0f m from the player" % r.global_position.distance_to(player.global_position))
-		_check(not jackpots.start(index), "only one rings at a time")
+	# Which machines, and how many a round.
+	var names: Array = load("res://scripts/dev/build_casino_map.gd").JACKPOT_SLOTS
+	var selling := all.filter(func(s: Node) -> bool: return s.sells_jackpots)
+	_check(selling.size() == names.size() and selling.all(func(s: Node) -> bool: return String(s.name) in names),
+			"%d of %d machines sell jackpots, the builder's list" % [selling.size(), all.size()])
+	var plain: int = all.find(all.filter(func(s: Node) -> bool: return not s.sells_jackpots and s.is_upright())[0])
+	points.total = 10000
+	jackpots._use(plain)
+	_check(jackpots.ringing() == null and points.total == 10000 and not jackpots.start(plain), "the others can't be rigged, and cost nothing")
+	var others := selling.filter(func(s: Node) -> bool: return s != m)
+	var rung := 1   # the one above
+	for s: Node in others:
+		var was: int = points.total
+		jackpots._use(all.find(s))
+		if not s.is_ringing():
+			_check(points.total == was, "a refused jackpot costs nothing")
+			break
+		rung += 1
+		_check(not jackpots.start(all.find(others[-1])), "only one rings at a time")
+		s.stop()
+	_check(rung == config.slot_bait_per_round and jackpots.left() == 0, "%d jackpots in a round, then no more" % rung)
+	for i in 3:
+		await process_frame
+	_check(not others[-1]._sign_lit, "the signs go dark when they're used up")
+	root.get_node("/root/Events").round_started.emit(2, 6)
+	for i in 3:
+		await process_frame
+	_check(jackpots.left() == config.slot_bait_per_round and others[-1]._sign_lit, "a new round brings them back")
+
+	print("all passed" if _failures == 0 else "%d failed" % _failures)
+	quit(1 if _failures else 0)
+
+
+## 140 s of a real round (they used to go off every 70 to 130), the zombies held still.
+func _quiet(jackpots: Node, config: Node) -> void:
+	root.get_node("/root/DevTools").ai_frozen = true
+	config.rounds_autostart = true
+	var rounds := root.get_node("/root/RoundManager")
+	rounds.begin(current_scene)
+	var rang := false
+	var busy := 0
+	for i in 140 * 60:
+		await physics_frame
+		rang = rang or jackpots.ringing() != null
+		busy += int(rounds.alive_count() > 0)
+	_check(busy > 130 * 60, "a round was on, with zombies, for %d s" % (busy / 60))
+	_check(not rang, "no machine went off by itself")
 	print("all passed" if _failures == 0 else "%d failed" % _failures)
 	quit(1 if _failures else 0)

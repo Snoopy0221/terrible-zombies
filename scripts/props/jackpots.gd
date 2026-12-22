@@ -1,9 +1,10 @@
 class_name Jackpots
 extends Node
 ## Sound bait: runs every SlotMachine's jackpots. One machine rings at a time.
-##  - A player facing a machine presses E and pays Config.slot_bait_cost to rig
-##    it, drawing the zombies away from everyone.
-##  - During a round one goes off by itself now and then, somewhere near.
+## None goes off by itself: a player facing a machine that sells jackpots
+## (SlotMachine.sells_jackpots) presses E and pays Config.slot_bait_cost to rig
+## it, drawing the zombies away from everyone for Config.slot_bait_time. There
+## are Config.slot_bait_per_round a round, shared by all the players.
 ## In co-op the host decides; Net tells the others, and guests ask it.
 ## One per scene, added by the first slot machine (ensure()).
 
@@ -11,8 +12,10 @@ const GROUP := "jackpots"
 const USE_DISTANCE := 1.7      ## metres from the machine's middle
 const DENY_TIME := 1.6
 
+static var _scene: Node        # the scene that has its Jackpots
+
 var _ringing: SlotMachine
-var _next_random := 0.0        # seconds of round time until one goes off by itself
+var _used := 0                 # jackpots so far this round, everyone's
 var _deny := ""
 var _deny_t := 0.0
 var _prompt: HudPrompt
@@ -20,16 +23,17 @@ var _prompt: HudPrompt
 
 static func ensure(from: Node) -> void:
 	var scene := from.get_tree().current_scene
-	if scene == null or from.get_tree().get_first_node_in_group(GROUP) != null:
+	if scene == null or (is_instance_valid(_scene) and _scene == scene):
 		return
+	_scene = scene   # not a group lookup: that misses a node that isn't in the tree yet
 	var node := Jackpots.new()
 	node.name = "Jackpots"
-	node.add_to_group(GROUP)   # now, so the next machine sees it
+	node.add_to_group(GROUP)
 	scene.add_child.call_deferred(node)
 
 
 func _ready() -> void:
-	_next_random = _random_gap()
+	Events.round_started.connect(func(_n: int, _c: int) -> void: _used = 0)
 	if not InputMap.has_action("interact"):
 		InputMap.add_action("interact")
 		var key := InputEventKey.new()
@@ -50,12 +54,20 @@ func machines() -> Array[Node]:
 ## Offline or host: sets a machine off for everyone. False if it can't ring now.
 func start(index: int) -> bool:
 	var all := machines()
-	if index < 0 or index >= all.size() or ringing() != null \
-			or not (all[index] as SlotMachine).is_ready_to_ring():
+	if index < 0 or index >= all.size() or not can_start(all[index]):
 		return false
 	play(index, Config.slot_bait_time)
 	Net.send_jackpot(index, Config.slot_bait_time)
 	return true
+
+
+## Jackpots left to buy this round.
+func left() -> int:
+	return maxi(Config.slot_bait_per_round - _used, 0)
+
+
+func can_start(m: SlotMachine) -> bool:
+	return m.sells_jackpots and left() > 0 and ringing() == null and m.is_ready_to_ring()
 
 
 ## Rings a machine on this computer only (guests: the host said so).
@@ -65,41 +77,9 @@ func play(index: int, seconds: float) -> void:
 		return
 	if ringing():
 		_ringing.stop()
+	_used += 1
 	_ringing = all[index]
 	_ringing.ring(seconds)
-
-
-func _physics_process(delta: float) -> void:
-	if Net.is_client() or RoundManager.alive_count() == 0 or ringing():
-		return
-	_next_random -= delta
-	if _next_random <= 0.0:
-		_next_random = _random_gap()
-		_ring_random()
-
-
-func _random_gap() -> float:
-	return randf_range(Config.slot_bait_random_min, Config.slot_bait_random_max)
-
-
-## A machine near enough to a player to hear well, but not right beside anyone.
-func _ring_random() -> void:
-	var players := get_tree().get_nodes_in_group("player")
-	if players.is_empty():
-		return
-	var all := machines()
-	var choices: Array[int] = []
-	for i in all.size():
-		var m: SlotMachine = all[i]
-		if not m.is_ready_to_ring():
-			continue
-		var nearest := INF
-		for p: Node3D in players:
-			nearest = minf(nearest, p.global_position.distance_to(m.global_position))
-		if nearest >= Config.slot_bait_random_near and nearest <= Config.slot_bait_random_far:
-			choices.append(i)
-	if not choices.is_empty():
-		start(choices.pick_random())
 
 
 func _process(delta: float) -> void:
@@ -113,14 +93,24 @@ func _process(delta: float) -> void:
 			_use(index)
 		if _deny_t > 0.0:
 			text = _deny
-		elif ringing() == null and m.is_ready_to_ring():
-			text = "Press E to rig the jackpot [Cost: %d]" % Config.slot_bait_cost
+		elif can_start(m):
+			text = "Press E to rig the jackpot (%d left this round) [Cost: %d]" % [left(), Config.slot_bait_cost]
+		elif left() == 0 and ringing() == null:
+			text = "No more jackpots this round"
 	_prompt.text = text
+	for m: SlotMachine in machines():
+		if m.sells_jackpots:
+			m.light_sign(can_start(m) or m.is_ringing())
 
 
 func _use(index: int) -> void:
+	if not (machines()[index] as SlotMachine).sells_jackpots:
+		return
 	if ringing():
 		_say_no("One is already ringing")
+		return
+	if left() == 0:
+		_say_no("No more jackpots this round")
 		return
 	if not (machines()[index] as SlotMachine).is_ready_to_ring():
 		_say_no("This one is empty for now")
@@ -140,7 +130,8 @@ func _say_no(text: String) -> void:
 	_deny_t = DENY_TIME
 
 
-## The nearest upright machine the player is standing in front of and facing (-1: none).
+## The nearest machine selling jackpots that the player is standing in front of and
+## facing (-1: none).
 func _machine_in_front(player: Node3D) -> int:
 	if player == null or (player.has_method("is_alive") and not player.is_alive()):
 		return -1
@@ -158,7 +149,7 @@ func _machine_in_front(player: Node3D) -> int:
 			continue
 		to.y = 0.0
 		var d := to.length()
-		if d >= best_d or not m.is_upright() or facing.dot(to) < 0.6 * d \
+		if d >= best_d or not m.sells_jackpots or not m.is_upright() or facing.dot(to) < 0.6 * d \
 				or m.global_transform.basis.z.dot(to) > 0.0:   # behind it
 			continue
 		best = i
