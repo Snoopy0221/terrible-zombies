@@ -780,6 +780,33 @@ func _perk(id: String, owned: bool) -> void:
 		theirs.erase(StringName(id))
 
 
+## This player bought from a perk machine: its reels spin on everyone's screen.
+func send_perk_spin(perk: StringName) -> void:
+	if is_host():
+		_perk_spin.rpc(String(perk))
+	elif is_client() and multiplayer.multiplayer_peer.get_connection_status() \
+			== MultiplayerPeer.CONNECTION_CONNECTED:
+		_perk_spun.rpc_id(1, String(perk))
+
+
+@rpc("any_peer", "reliable")
+func _perk_spun(perk: String) -> void:
+	if not is_host():
+		return
+	var from := multiplayer.get_remote_sender_id()
+	_perk_spin(perk)
+	for id in multiplayer.get_peers():
+		if id != from:
+			_perk_spin.rpc_id(id, perk)
+
+
+@rpc("authority", "reliable")
+func _perk_spin(perk: String) -> void:
+	for m: PerkMachine in get_tree().get_nodes_in_group("perk_machine"):
+		if m.perk == StringName(perk):
+			m.spin()
+
+
 ## Host: what a guest's hits are multiplied by (Loaded Dice).
 func peer_damage_scale(peer: int) -> float:
 	return Config.perk_damage_scale if _peer_perks.get(peer, {}).has(&"loaded_dice") else 1.0

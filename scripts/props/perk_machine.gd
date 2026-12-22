@@ -7,7 +7,7 @@ extends Node3D
 ## pill (Player.take_pill); the perk starts when you swallow it. The front
 ## (where the player stands) is local +Z, its back is against the wall at -Z.
 ##
-## Each player buys their own (PlayerPerks); in co-op nothing here is shared.
+## Each player buys their own (PlayerPerks); in co-op only the show is shared (spin).
 ## Like the mystery box it's outside the navigation region, against a wall.
 
 const USE_DISTANCE := 1.9          ## metres from its origin
@@ -26,10 +26,15 @@ const SUITS := ["heart", "spade", "club", "diamond"]
 const SPIN_TIMES := [0.9, 1.25, 1.6]   ## when each reel stops
 const LEVER_TIME := 0.8
 const BULB_STEP := 0.16            ## seconds per step of the running lights
+const SOUNDS := "res://assets/audio/"   ## made by tools/make_perk_sounds.gd, timed to SPIN_TIMES and LEVER_TIME
+const SOUND_NEAR := 3.5            ## metres: full volume here, half as loud each time that doubles
+const SOUND_RANGE := 30.0          ## metres: silent past this
 
 @export var perk := &"full_house"
 
 var _light: OmniLight3D
+var _sound: AudioStreamPlayer3D
+var _jingle: AudioStreamPlayer3D   ## its own, or it would cut off the last reel
 var _prompt: HudPrompt
 var _reels: Array[Node3D] = []
 var _lever: Node3D
@@ -58,6 +63,8 @@ func _ready() -> void:
 	_light.omni_range = 3.4
 	_light.position = Vector3(0, 1.2, 1.2)
 	add_child(_light)
+	_sound = _speaker()
+	_jingle = _speaker()
 	_prompt = HudPrompt.create(self)
 
 
@@ -328,7 +335,10 @@ func _animate(delta: float) -> void:
 	_light.light_energy = 0.8 + 0.08 * sin(_clock * 2.1) + (0.7 if won and step % 2 == 0 else 0.0)
 	if not busy:
 		return
+	var before := _spin
 	_spin += delta
+	if before <= SPIN_TIMES[2] and _spin > SPIN_TIMES[2]:
+		_play(_jingle, "perk_win_" + perk)
 	_lever.rotation.x = 1.9 * sin(clampf(_spin / LEVER_TIME, 0.0, 1.0) * PI)
 	for i in 3:
 		var left := 1.0 - clampf(_spin / SPIN_TIMES[i], 0.0, 1.0)
@@ -356,17 +366,39 @@ func can_use(player: Node3D) -> bool:
 
 
 func use(player: Node3D) -> void:
-	if player.perks.has(perk):
+	if player.perks.has(perk) or player.is_taking_pill():
 		return
 	var points := Points.find(get_tree())
 	if points == null or not points.spend(cost(), &"perk"):
 		_deny = "Not enough points"
 		_deny_t = DENY_TIME
+		_play(_sound, "perk_deny")
 		return
 	if not player.take_pill(perk, cost()):
 		points.add(cost(), &"perk_refund")
 		return
+	spin()
+	Net.send_perk_spin(perk)
+
+
+## The lever, the reels and their sounds. In co-op everyone sees and hears it.
+func spin() -> void:
 	_spin = 0.0
+	_play(_sound, "perk_spin")
+
+
+func _speaker() -> AudioStreamPlayer3D:
+	var s := AudioStreamPlayer3D.new()
+	s.unit_size = SOUND_NEAR
+	s.max_distance = SOUND_RANGE
+	s.position = Vector3(0, 1.2, FRONT)
+	add_child(s)
+	return s
+
+
+func _play(speaker: AudioStreamPlayer3D, sound: String) -> void:
+	speaker.stream = load(SOUNDS + sound + ".wav")
+	speaker.play()
 
 
 func _prompt_text(player: Node3D) -> String:

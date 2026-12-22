@@ -44,6 +44,10 @@ func _run() -> void:
 	quit(1 if _failures else 0)
 
 
+func _heard(sound: Node) -> String:
+	return sound.stream.resource_path.get_file().get_basename() if sound.stream else ""
+
+
 func _stand_at(machine: Node3D) -> void:
 	_player.global_position = machine.global_position + machine.global_basis.z * 1.45
 	_player.rotation.y = machine.global_rotation.y
@@ -83,6 +87,7 @@ func _check_perks(machines: Array) -> void:
 		points.total = m.cost() - 1
 		m.use(_player)
 		_check(not _player.is_taking_pill() and points.total == m.cost() - 1, "%s: not without the points" % m.perk)
+		_check(_heard(m._sound) == "perk_deny" and m._sound.playing, "%s: buzzes at you" % m.perk)
 
 	# Going down before swallowing gives the points back... checked on the real
 	# player without letting the map restart: only the pill is cancelled.
@@ -103,12 +108,20 @@ func _check_perks(machines: Array) -> void:
 		_stand_at(m)
 		await _frames(5)
 		points.total = m.cost() + 70
+		for p: Node in [m._sound, m._jingle] + _player._pill._sounds:
+			p.stream = null
 		m.use(_player)
 		_check(points.total == 70 and _player.is_taking_pill(), "%s: paid %d, taking the pill" % [id, m.cost()])
 		_check(not _player.perks.has(id), "%s: not before it's swallowed" % id)
 		m.use(_player)
 		_check(points.total == 70, "%s: can't be bought twice at once" % id)
-		await _frames(180)
+		var heard: Array[String] = []
+		for i in 180:
+			await physics_frame
+			for p: Node in [m._sound, m._jingle] + _player._pill._sounds:
+				if p.stream and not heard.has(_heard(p)):
+					heard.append(_heard(p))
+		_check(heard == ["perk_spin", "pill_rattle", "pill_cap", "pill_pour", "perk_win_" + id, "pill_gulp"], "%s: sounds %s" % [id, heard])
 		_check(_player.perks.has(id) and not _player.is_taking_pill(), "%s: swallowed, and hands free again" % id)
 		points.total = 9999
 		m.use(_player)
@@ -154,6 +167,7 @@ func _check_perks(machines: Array) -> void:
 	by_id[&"rebuy"].use(_player)
 	await _frames(30)
 	_check(_player._pill.cancel(), "a pill can be interrupted")
+	_check(not _player._pill._sounds.any(func(s: Node) -> bool: return s.playing), "which also stops its sounds")
 	await _frames(180)
 	_check(not _player.perks.has(&"rebuy"), "and then there's no perk")
 

@@ -13,6 +13,11 @@ const CAP_OFF := 0.27
 const POUR := 0.47                  ## the pill leaves the bottle
 const LAND := 0.54                  ## ...and is in the palm
 const SWALLOW := 0.8
+## What's heard and when. Where the sounds come from: assets/audio/SOURCES.md.
+const SOUNDS := "res://assets/audio/"
+const CAP_LEAD := 0.2                ## seconds of the sound before the cap pops
+const POUR_LEAD := 0.26              ## ...and of pills moving before one leaves the bottle
+const CUES := [[0.07, "pill_rattle"], [CAP_OFF - CAP_LEAD / TIME, "pill_cap"], [POUR - POUR_LEAD / TIME, "pill_pour"], [SWALLOW, "pill_gulp"]]
 
 const BOTTLE_HEIGHT := 0.115
 const PILL_LENGTH := 0.02
@@ -36,6 +41,8 @@ var _bottle: PillBottle
 var _pill: MeshInstance3D
 var _light: OmniLight3D
 var _flash: ColorRect
+var _sounds: Array[AudioStreamPlayer] = []   ## two, taking turns: a new sound stops its player's last
+var _cue := 0                       ## the next of CUES
 
 
 func _ready() -> void:
@@ -59,12 +66,17 @@ func _ready() -> void:
 	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_flash.visible = false
 	layer.add_child(_flash)
+	for i in 2:
+		var s := AudioStreamPlayer.new()
+		add_child(s)
+		_sounds.append(s)
 
 
 func start(id: StringName) -> void:
 	_clear()
 	_id = id
 	_t = 0.0
+	_cue = 0
 	_done = false
 	_bottle = PillBottle.make(id, BOTTLE_HEIGHT, 40)
 	_bottle.position.y = -BOTTLE_HEIGHT * 0.2   # held low, so the label shows above the fist
@@ -81,6 +93,8 @@ func start(id: StringName) -> void:
 func cancel() -> bool:
 	var was := is_active() and not _done
 	_t = -1.0
+	for s in _sounds:
+		s.stop()
 	visible = false
 	_clear()
 	return was
@@ -104,6 +118,11 @@ func _process(delta: float) -> void:
 	if _t < 0.0:
 		return
 	_t += delta / TIME
+	if _cue < CUES.size() and _t >= CUES[_cue][0]:
+		var s := _sounds[_cue % 2]
+		s.stream = load(SOUNDS + CUES[_cue][1] + ".wav")
+		s.play()
+		_cue += 1
 	if _t >= SWALLOW and not _done:
 		_done = true
 		_flash.color = Color(PerkCard.PERKS[_id].glow, 0.3)
