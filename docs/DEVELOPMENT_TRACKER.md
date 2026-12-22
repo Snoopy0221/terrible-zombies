@@ -786,3 +786,9 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - `slot_machine.gd`: ten times a second a ringing machine casts five lines from above the player's head to above itself (2.4 m up, so slot machines, tables and people don't count). The share that walls block sets a low-pass filter, from 20 kHz (open) down to 900 Hz (`WALL_CUTOFF`), on the jackpot's own audio bus "Jackpot", made when one first rings.
 - Measured in the casino: stepping from one side of a wall to the other (21 to 24 m) takes it from -37 to -45 dB and dulls it. A row of slots in between changes nothing, a clear line through a doorway is unmuffled, and beside the doorway it's partly muffled.
 - Each player hears it from their own spot in co-op. Sound bait check and a host and guest on one PC pass.
+
+## 2026-12-21: Mystery box spots fixed, ten of them now
+- The six spots were all 3.5 m east and 5 m north of where they were meant to be, most of them outside the building or inside solid floor: `_mystery_box()` in `build_casino_map.gd` ran with the last roulette table's group shift still on. It clears the shift now. GarageP3 also moved 35 cm out of its wall.
+- Four new spots: garage P2 (east side), lobby, slot hall and kitchen. The box still starts on a random spot and moves to a random other one.
+- `casino.tscn`: only the spot markers and the box's own position were edited, the map wasn't rebuilt.
+- New check `scripts/dev/mystery_box_spots_check.gd` (about 6 s): every spot is clear, against a wall and reachable from the start, and the picks use all ten. Give it a folder after `--` for screenshots.

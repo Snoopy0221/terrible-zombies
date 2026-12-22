@@ -658,13 +658,18 @@ const BOX_SPOTS := [
 	["Buffet", -12.8, -2.4, 0.0, Vector2(-1, 0)],
 	["Security", 37.5, -20.2, 0.0, Vector2(0, 1)],
 	["Lounge", 14.2, 36.0, LOUNGE_Z, Vector2(-1, 0)],
-	["GarageP3", 4.0, -21.55, 8.5, Vector2(0, -1)],
+	["GarageP3", 4.0, -21.9, 8.5, Vector2(0, -1)],
+	["GarageP2", 23.1, -30.0, 4.25, Vector2(-1, 0)],
+	["Lobby", -8.0, -20.1, 0.0, Vector2(0, 1)],
+	["SlotHall", -44.1, 8.0, 0.0, Vector2(1, 0)],
+	["Kitchen", -37.0, -0.9, 0.0, Vector2(0, -1)],
 ]
 
 
 ## The mystery box and its spots. The box is outside the navmesh region (it
 ## moves, so it mustn't be baked in): zombies just bump around it.
 func _mystery_box() -> void:
+	_g0()   # BOX_SPOTS are final positions: drop the last furniture group's shift
 	var spots := Node3D.new()
 	spots.name = "MysteryBoxSpots"
 	_add(_root, spots)

@@ -5686,25 +5686,37 @@ mesh = ExtResource("74_d76uw")
 [node name="MysteryBoxSpots" type="Node3D" parent="." unique_id=1972638801]
 
 [node name="MainFloor" type="Marker3D" parent="MysteryBoxSpots" unique_id=516458906 groups=["mystery_box_spot"]]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 0, -34.1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.5, 0, -29.1)
 
 [node name="Pit" type="Marker3D" parent="MysteryBoxSpots" unique_id=376022566 groups=["mystery_box_spot"]]
-transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 47.7, 0, -23.75)
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 44.2, 0, -18.75)
 
 [node name="Buffet" type="Marker3D" parent="MysteryBoxSpots" unique_id=61584545 groups=["mystery_box_spot"]]
-transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -9.3, 0, -2.6)
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -12.8, 0, 2.4)
 
 [node name="Security" type="Marker3D" parent="MysteryBoxSpots" unique_id=1541493727 groups=["mystery_box_spot"]]
-transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 41, 0, 15.2)
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 37.5, 0, 20.2)
 
 [node name="Lounge" type="Marker3D" parent="MysteryBoxSpots" unique_id=271834769 groups=["mystery_box_spot"]]
-transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 17.7, 3, -41)
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 14.2, 3, -36)
 
 [node name="GarageP3" type="Marker3D" parent="MysteryBoxSpots" unique_id=1226410437 groups=["mystery_box_spot"]]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.5, 8.5, 16.55)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 8.5, 21.9)
+
+[node name="GarageP2" type="Marker3D" parent="MysteryBoxSpots" unique_id=1700000001 groups=["mystery_box_spot"]]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 23.1, 4.25, 30)
+
+[node name="Lobby" type="Marker3D" parent="MysteryBoxSpots" unique_id=1700000002 groups=["mystery_box_spot"]]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -8, 0, 20.1)
+
+[node name="SlotHall" type="Marker3D" parent="MysteryBoxSpots" unique_id=1700000003 groups=["mystery_box_spot"]]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -44.1, 0, -8)
+
+[node name="Kitchen" type="Marker3D" parent="MysteryBoxSpots" unique_id=1700000004 groups=["mystery_box_spot"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -37, 0, 0.9)
 
 [node name="MysteryBox" type="Node3D" parent="." unique_id=1660743908 instance=ExtResource("75_c4jp5")]
-transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 47.7, 0, -23.75)
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 44.2, 0, -18.75)
 script = ExtResource("76_5t8sr")
 
 [node name="CasinoLamps" type="Node3D" parent="." unique_id=1453756748]
