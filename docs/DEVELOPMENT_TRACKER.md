@@ -782,13 +782,37 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - Sound: `assets/audio/jackpot.wav`, the game's first sound file, made by `tools/make_jackpot_sound.py`. It comes from the machine: about 7 dB quieter each time the distance doubles, silent past 90 m, and 14 dB louder in the ear on its side (`SOUND_NEAR`, `SOUND_RANGE`, `SOUND_PANNING` in `slot_machine.gd`).
 - New check `scripts/dev/sound_bait_check.gd`: 10 of 10 round-1 walkers reach the machine and leave when it stops. Ragdoll, crawl snag, round curves and weapons checks pass. The weapons check needs a window: headless it can't capture the mouse and fails 88 checks.
 
+## 2026-12-21: Casino HUD
+- The HUD now matches the main menu's casino look (same gold, cream and red, same fonts). `scripts/ui/hud_style.gd` (HudStyle) holds the colours, fonts and shapes (plaque, chip, card, suits, marquee bulbs); everything is drawn in code, no image files.
+- **Round:** a poker chip with the round number. The gold ring around it is the zombies left in the round, or the time left before the next one. It spins when a round starts.
+- **Points:** slot-machine reels that roll to each new total; popups are gold (earned) or red (spent).
+- **Ammo:** the magazine count on a playing card, a spade normally and a red diamond at 2 or fewer. It flips over on a reload or gun switch. The plaque beside it has the gun's name and spare rounds.
+- **Round start and end:** a marquee sign with running bulbs.
+- **Use prompts** (roulette box, slot machines): `HudPrompt.create(self)`, then set `text`. "Press E to ... [Cost: N]" is drawn as a gold key, the action and the price. Use it for anything new the player can interact with.
+- Same scenes and signals as before, so the map needed no changes. Unchanged: the crosshair dot, blood overlay, hit arrows, co-op status line and dev readout.
+- Checked in the casino map with screenshots at 1280x720 and 1920x800 (round 1 to 104, magazines 0 to 100, limited and unlimited ammo); the sound bait check passes.
+
+## 2026-12-21: Perk cards (art and HUD only)
+- The four perk logos are now playing cards, each the ace of its own suit: Full House (hearts), Quick Deal (spades), Rebuy (clubs), Loaded Dice (diamonds). `scripts/ui/perk_card.gd` (PerkCard) has the list of perks and draws the cards; the emblems are `assets/ui/perks/*.svg`.
+- `scenes/ui/perk_hud.tscn` (PerkHud): a row of face-down cards above the round chip. `Events.perk_gained(id)` lifts that card, flips it to show the perk with its name and effect, and puts it back face up; several at once take turns. `Events.perk_lost(id)` turns it face down again.
+- **Not in the maps yet:** nothing sells perks and they have no effects. When that's built, add `perk_hud.tscn` to the maps and emit those two signals.
+- Try it: `godot --path . --script res://scripts/dev/perk_logo_preview.gd`, walk up to a card and press E to get it or give it back.
+- Every face-down card (perks, and the deck under the ammo card) uses `assets/ui/card_back.svg`, an original red-and-white design, drawn by `HudStyle.card()`.
+
 ## 2026-12-21: Walls muffle the jackpot
 - `slot_machine.gd`: ten times a second a ringing machine casts five lines from above the player's head to above itself (2.4 m up, so slot machines, tables and people don't count). The share that walls block sets a low-pass filter, from 20 kHz (open) down to 900 Hz (`WALL_CUTOFF`), on the jackpot's own audio bus "Jackpot", made when one first rings.
 - Measured in the casino: stepping from one side of a wall to the other (21 to 24 m) takes it from -37 to -45 dB and dulls it. A row of slots in between changes nothing, a clear line through a doorway is unmuffled, and beside the doorway it's partly muffled.
 - Each player hears it from their own spot in co-op. Sound bait check and a host and guest on one PC pass.
 
-## 2026-12-21: Mystery box spots fixed, ten of them now
-- The six spots were all 3.5 m east and 5 m north of where they were meant to be, most of them outside the building or inside solid floor: `_mystery_box()` in `build_casino_map.gd` ran with the last roulette table's group shift still on. It clears the shift now. GarageP3 also moved 35 cm out of its wall.
-- Four new spots: garage P2 (east side), lobby, slot hall and kitchen. The box still starts on a random spot and moves to a random other one.
-- `casino.tscn`: only the spot markers and the box's own position were edited, the map wasn't rebuilt.
+## 2026-12-21: Perk machines
+- Four casino machines sell the perks (`scenes/props/perk_machine.tscn`, PerkMachine): Full House in the lobby (2500), Quick Deal in security (3000), Rebuy in the buffet (1500), Loaded Dice in the high rollers' pit (2000). Press E, and you take a pill in first person (`scripts/player/pill_view.gd`, 2.7 s, hands busy); the perk starts when it's swallowed. Going down before that gives the points back.
+- What they do (`scripts/player/player_perks.gd`; numbers in Config under Perks): Full House, 5 zombie hits to go down instead of 3. Quick Deal, reloads take half the time. Loaded Dice, 1.5x damage to zombies (Combat.apply_hit). Rebuy, you go down for 4 s, then get back up where you fell with full health, nearby zombies thrown back and 2.5 s of mercy.
+- Going down takes every perk, Rebuy included. Without Rebuy, dying is as before.
+- Co-op: everyone buys their own; the guest tells the host its perks so Loaded Dice counts there. Rebuy is a self-revive in co-op too. There's still no reviving a teammate.
+- The machine (`scripts/props/perk_machine.gd`) is a cabinet in the perk's colour, built in code: its card in the window, running marquee bulbs, a lever, and three reels that spin and land on the perk's suit when you buy. The bottle in your hand is `scripts/props/pill_bottle.gd`. Placed in `casino.tscn` and in `build_casino_map.gd` (PERK_SPOTS), so a rebuild keeps them.
+- New check `scripts/dev/perks_check.gd` (replaces the perk card preview). New launch option `--points=N`, e.g. `godot --path . res://scenes/casino.tscn -- --points=20000`.
+- Fixed: the roulette table's six spots (`MysteryBoxSpots` in `casino.tscn`) were all 3.5 m / 5 m off, four of them in or behind walls. `build_casino_map.gd` now resets its origin before placing them, and the garage P3 spot is 25 cm further from its wall.
+
+## 2026-12-21: Four more mystery box spots, ten in all
+- Garage P2 (east side), lobby, slot hall and kitchen join the six. The box still starts on a random spot and moves to a random other one. Spots are in `BOX_SPOTS` (`build_casino_map.gd`) and `casino.tscn`; the map wasn't rebuilt.
 - New check `scripts/dev/mystery_box_spots_check.gd` (about 6 s): every spot is clear, against a wall and reachable from the start, and the picks use all ten. Give it a folder after `--` for screenshots.

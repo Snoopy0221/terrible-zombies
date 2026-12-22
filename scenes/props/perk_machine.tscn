@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/props/perk_machine.gd" id="1_perk"]
+
+[sub_resource type="BoxShape3D" id="Box_cabinet"]
+size = Vector3(1, 2.2, 0.72)
+
+[node name="PerkMachine" type="Node3D"]
+script = ExtResource("1_perk")
+
+[node name="Body" type="StaticBody3D" parent="."]
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, -0.25)
+shape = SubResource("Box_cabinet")

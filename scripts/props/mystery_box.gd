@@ -47,7 +47,7 @@ var _next_spot := -1    # where the box goes once the white ball has shown
 @onready var _wheel: Node3D = find_child("Wheel", true, false)
 var _anchor: Node3D
 var _light: OmniLight3D
-var _prompt: Label
+var _prompt: HudPrompt
 
 
 func _ready() -> void:
@@ -66,28 +66,8 @@ func _ready() -> void:
 	_light.light_energy = 0.0
 	_light.position = SHOW_POINT + Vector3(0.0, 0.25, 0.3)
 	add_child(_light)
-	_build_prompt()
+	_prompt = HudPrompt.create(self)
 	_pick_start_spot.call_deferred()
-
-
-func _build_prompt() -> void:
-	var layer := CanvasLayer.new()
-	layer.layer = 5
-	add_child(layer)
-	_prompt = Label.new()
-	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_prompt.offset_left = -400.0
-	_prompt.offset_right = 400.0
-	_prompt.offset_top = -190.0
-	_prompt.offset_bottom = -150.0
-	var settings := LabelSettings.new()
-	settings.font_size = 24
-	settings.outline_size = 6
-	settings.outline_color = Color(0, 0, 0, 0.85)
-	_prompt.label_settings = settings
-	_prompt.visible = false
-	layer.add_child(_prompt)
 
 
 func _process(delta: float) -> void:
@@ -283,7 +263,6 @@ func _update_prompt(player: Node3D, near: bool) -> void:
 		if _deny_t > 0.0:
 			text = _deny
 	_prompt.text = text
-	_prompt.visible = text != ""
 
 
 # --- The white ball: the box moves --------------------------------------------

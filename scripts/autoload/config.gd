@@ -149,3 +149,12 @@ var slot_bait_random_min := 70.0    ## seconds of round between jackpots nobody 
 var slot_bait_random_max := 130.0
 var slot_bait_random_near := 9.0    ## those ring at least this far from every player...
 var slot_bait_random_far := 35.0    ## ...and within this of one
+
+# --- Perks (sold by the perk machines, scripts/props/perk_machine.gd) ------------------
+var perk_costs := {&"full_house": 2500, &"quick_deal": 3000, &"rebuy": 1500, &"loaded_dice": 2000}
+var perk_full_house_hits := 5       ## zombie hits to go down with Full House (player_hits_to_die without)
+var perk_reload_scale := 0.5        ## Quick Deal: reload time multiplier
+var perk_damage_scale := 1.5        ## Loaded Dice: damage multiplier against zombies
+var perk_rebuy_time := 4.0          ## Rebuy: seconds down before you get back up
+var perk_rebuy_mercy := 2.5         ## ...seconds nothing can hurt you after that
+var perk_rebuy_push_radius := 4.0   ## ...and zombies this near are thrown back as you do

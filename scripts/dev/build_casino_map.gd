@@ -334,7 +334,9 @@ func _main_floor() -> void:
 		_cyl("RouletteFelt", t[0], t[1], 0.9, 1.5, 0.03, felt, 1.6, 0.9)
 		_cyl("RouletteWheel", t[0] - 1.6, t[1], 0.9, 0.6, 0.15, wheel)
 	# The cashier is built in casino_overhaul.gd.
+	_g0()   # the roulette tables above moved the origin; the spots are map coordinates
 	_mystery_box()
+	_perk_machines()
 
 
 ## Where the slot machines stand along each row (scaled y): two runs of 12 with
@@ -555,6 +557,9 @@ func _add_game_nodes() -> void:
 	var phud: Node = load("res://scenes/ui/points_hud.tscn").instantiate()
 	phud.name = "PointsHud"
 	_add(_root, phud)
+	var perk_hud: Node = load("res://scenes/ui/perk_hud.tscn").instantiate()
+	perk_hud.name = "PerkHud"
+	_add(_root, perk_hud)
 
 
 ## A Zombies-style window at each WINDOWS spot: the wall below the sill and
@@ -658,7 +663,7 @@ const BOX_SPOTS := [
 	["Buffet", -12.8, -2.4, 0.0, Vector2(-1, 0)],
 	["Security", 37.5, -20.2, 0.0, Vector2(0, 1)],
 	["Lounge", 14.2, 36.0, LOUNGE_Z, Vector2(-1, 0)],
-	["GarageP3", 4.0, -21.9, 8.5, Vector2(0, -1)],
+	["GarageP3", 4.0, -21.8, 8.5, Vector2(0, -1)],
 	["GarageP2", 23.1, -30.0, 4.25, Vector2(-1, 0)],
 	["Lobby", -8.0, -20.1, 0.0, Vector2(0, 1)],
 	["SlotHall", -44.1, 8.0, 0.0, Vector2(1, 0)],
@@ -666,10 +671,34 @@ const BOX_SPOTS := [
 ]
 
 
+## The perk machines: map position, the way the front faces.
+## Against walls, one to a room. Outside the navmesh region like the box, so
+## zombies just brush past.
+const PERK_SPOTS := {
+	&"full_house": [Vector3(11.23, 0, 4.0), Vector3.LEFT],      # lobby
+	&"quick_deal": [Vector3(29.23, 0, 12.0), Vector3.LEFT],     # security
+	&"rebuy": [Vector3(-29.23, 0, 14.0), Vector3.RIGHT],        # buffet
+	&"loaded_dice": [Vector3(30.0, 0, -29.23), Vector3.BACK],   # high rollers
+}
+
+
+func _perk_machines() -> void:
+	var all := Node3D.new()
+	all.name = "PerkMachines"
+	_add(_root, all)
+	for id: StringName in PERK_SPOTS:
+		var m: Node3D = (load("res://scenes/props/perk_machine.tscn") as PackedScene).instantiate()
+		m.name = String(id).to_pascal_case()
+		m.set("perk", id)
+		m.position = PERK_SPOTS[id][0]
+		var d: Vector3 = PERK_SPOTS[id][1]
+		m.rotation.y = atan2(d.x, d.z)
+		_add(all, m)
+
+
 ## The mystery box and its spots. The box is outside the navmesh region (it
 ## moves, so it mustn't be baked in): zombies just bump around it.
 func _mystery_box() -> void:
-	_g0()   # BOX_SPOTS are final positions: drop the last furniture group's shift
 	var spots := Node3D.new()
 	spots.name = "MysteryBoxSpots"
 	_add(_root, spots)

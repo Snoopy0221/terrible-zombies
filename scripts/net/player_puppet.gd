@@ -152,6 +152,11 @@ func take_hit(hit: Hit) -> void:
 	Net.hurt_peer(peer_id, hit)
 
 
+## On the host: that player has Loaded Dice (Combat.apply_hit asks).
+func damage_scale() -> float:
+	return Net.peer_damage_scale(peer_id)
+
+
 ## A shot was fired from here (seen on the host).
 func flash() -> void:
 	_flash_t = 0.06

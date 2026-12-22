@@ -37,3 +37,12 @@ func heal(amount: float) -> void:
 		return
 	current = minf(current + amount, max_health)
 	changed.emit(current, max_health)
+
+
+## A new maximum: a higher one adds the difference, a lower one caps what's left.
+func set_maximum(maximum: float) -> void:
+	var extra := maximum - max_health
+	max_health = maximum
+	if not is_dead:
+		current = clampf(current + maxf(extra, 0.0), 0.0, max_health)
+	changed.emit(current, max_health)

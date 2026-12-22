@@ -15,7 +15,7 @@ var _ringing: SlotMachine
 var _next_random := 0.0        # seconds of round time until one goes off by itself
 var _deny := ""
 var _deny_t := 0.0
-var _prompt: Label
+var _prompt: HudPrompt
 
 
 static func ensure(from: Node) -> void:
@@ -35,7 +35,7 @@ func _ready() -> void:
 		var key := InputEventKey.new()
 		key.physical_keycode = KEY_E
 		InputMap.action_add_event("interact", key)
-	_build_prompt()
+	_prompt = HudPrompt.create(self)
 
 
 func ringing() -> SlotMachine:
@@ -116,7 +116,6 @@ func _process(delta: float) -> void:
 		elif ringing() == null and m.is_ready_to_ring():
 			text = "Press E to rig the jackpot [Cost: %d]" % Config.slot_bait_cost
 	_prompt.text = text
-	_prompt.visible = text != ""
 
 
 func _use(index: int) -> void:
@@ -165,23 +164,3 @@ func _machine_in_front(player: Node3D) -> int:
 		best = i
 		best_d = d
 	return best
-
-
-func _build_prompt() -> void:
-	var layer := CanvasLayer.new()
-	layer.layer = 5
-	add_child(layer)
-	_prompt = Label.new()
-	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_prompt.offset_left = -400.0
-	_prompt.offset_right = 400.0
-	_prompt.offset_top = -190.0
-	_prompt.offset_bottom = -150.0
-	var settings := LabelSettings.new()
-	settings.font_size = 24
-	settings.outline_size = 6
-	settings.outline_color = Color(0, 0, 0, 0.85)
-	_prompt.label_settings = settings
-	_prompt.visible = false
-	layer.add_child(_prompt)

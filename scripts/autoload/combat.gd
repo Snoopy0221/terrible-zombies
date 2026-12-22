@@ -18,6 +18,9 @@ const MASK_ATTACK := LAYER_WORLD | LAYER_HITBOX | LAYER_RAGDOLL | LAYER_PROPS
 func apply_hit(target: Node, hit: Hit) -> void:
 	if target == null or not is_instance_valid(target):
 		return
+	# Loaded Dice: the player who made the hit (or, in co-op, their puppet).
+	if target is Zombie and is_instance_valid(hit.attacker) and hit.attacker.has_method("damage_scale"):
+		hit.damage *= hit.attacker.damage_scale()
 	if target.has_method("take_hit"):
 		target.take_hit(hit)
 	Events.hit_applied.emit(target, hit)

@@ -31,3 +31,8 @@ signal noise_emitted(position: Vector3, radius: float, source: Node)
 # Points
 ## The player's points changed. delta > 0 earned, < 0 spent; reason for the HUD.
 signal points_changed(total: int, delta: int, reason: StringName)
+
+# Perks
+## The player got or lost a perk (an id from PerkCard.PERKS). For the HUD.
+signal perk_gained(id: StringName)
+signal perk_lost(id: StringName)
