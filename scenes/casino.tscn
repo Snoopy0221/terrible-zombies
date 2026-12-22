@@ -5705,6 +5705,18 @@ transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 14.2
 [node name="GarageP3" type="Marker3D" parent="MysteryBoxSpots" unique_id=1226410437 groups=["mystery_box_spot"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 8.5, 21.8)
 
+[node name="GarageP2" type="Marker3D" parent="MysteryBoxSpots" unique_id=1700000001 groups=["mystery_box_spot"]]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 23.1, 4.25, 30)
+
+[node name="Lobby" type="Marker3D" parent="MysteryBoxSpots" unique_id=1700000002 groups=["mystery_box_spot"]]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -8, 0, 20.1)
+
+[node name="SlotHall" type="Marker3D" parent="MysteryBoxSpots" unique_id=1700000003 groups=["mystery_box_spot"]]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -44.1, 0, -8)
+
+[node name="Kitchen" type="Marker3D" parent="MysteryBoxSpots" unique_id=1700000004 groups=["mystery_box_spot"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -37, 0, 0.9)
+
 [node name="MysteryBox" type="Node3D" parent="." unique_id=1660743908 instance=ExtResource("75_c4jp5")]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 44.2, 0, -18.75)
 script = ExtResource("76_5t8sr")

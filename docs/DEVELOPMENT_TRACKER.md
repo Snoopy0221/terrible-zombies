@@ -813,3 +813,7 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - New check `scripts/dev/perks_check.gd` (replaces the perk card preview). New launch option `--points=N`, e.g. `godot --path . res://scenes/casino.tscn -- --points=20000`.
 - Fixed: the roulette table's six spots (`MysteryBoxSpots` in `casino.tscn`) were all 3.5 m / 5 m off, four of them in or behind walls. `build_casino_map.gd` now resets its origin before placing them, and the garage P3 spot is 25 cm further from its wall.
 - Sounds: the lever and reels, a jingle for each perk, a buzz without the points (from the machine, silent past 30 m), and the pill rattle, cap, pour and gulp (only you hear those). The cap, pour and gulp are CC0 recordings from Freesound (`assets/audio/SOURCES.md`); the rest are made by `tools/make_perk_sounds.gd`, which must match `SPIN_TIMES` in `perk_machine.gd`. In co-op everyone sees and hears a machine spin (`Net.send_perk_spin`). They don't draw zombies.
+
+## 2026-12-21: Four more mystery box spots, ten in all
+- Garage P2 (east side), lobby, slot hall and kitchen join the six. The box still starts on a random spot and moves to a random other one. Spots are in `BOX_SPOTS` (`build_casino_map.gd`) and `casino.tscn`; the map wasn't rebuilt.
+- New check `scripts/dev/mystery_box_spots_check.gd` (about 6 s): every spot is clear, against a wall and reachable from the start, and the picks use all ten. Give it a folder after `--` for screenshots.
