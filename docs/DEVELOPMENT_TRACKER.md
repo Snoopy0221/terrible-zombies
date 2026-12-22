@@ -812,3 +812,7 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - The machine (`scripts/props/perk_machine.gd`) is a cabinet in the perk's colour, built in code: its card in the window, running marquee bulbs, a lever, and three reels that spin and land on the perk's suit when you buy. The bottle in your hand is `scripts/props/pill_bottle.gd`. Placed in `casino.tscn` and in `build_casino_map.gd` (PERK_SPOTS), so a rebuild keeps them.
 - New check `scripts/dev/perks_check.gd` (replaces the perk card preview). New launch option `--points=N`, e.g. `godot --path . res://scenes/casino.tscn -- --points=20000`.
 - Fixed: the roulette table's six spots (`MysteryBoxSpots` in `casino.tscn`) were all 3.5 m / 5 m off, four of them in or behind walls. `build_casino_map.gd` now resets its origin before placing them, and the garage P3 spot is 25 cm further from its wall.
+
+## 2026-12-21: Four more mystery box spots, ten in all
+- Garage P2 (east side), lobby, slot hall and kitchen join the six. The box still starts on a random spot and moves to a random other one. Spots are in `BOX_SPOTS` (`build_casino_map.gd`) and `casino.tscn`; the map wasn't rebuilt.
+- New check `scripts/dev/mystery_box_spots_check.gd` (about 6 s): every spot is clear, against a wall and reachable from the start, and the picks use all ten. Give it a folder after `--` for screenshots.

@@ -664,6 +664,10 @@ const BOX_SPOTS := [
 	["Security", 37.5, -20.2, 0.0, Vector2(0, 1)],
 	["Lounge", 14.2, 36.0, LOUNGE_Z, Vector2(-1, 0)],
 	["GarageP3", 4.0, -21.8, 8.5, Vector2(0, -1)],
+	["GarageP2", 23.1, -30.0, 4.25, Vector2(-1, 0)],
+	["Lobby", -8.0, -20.1, 0.0, Vector2(0, 1)],
+	["SlotHall", -44.1, 8.0, 0.0, Vector2(1, 0)],
+	["Kitchen", -37.0, -0.9, 0.0, Vector2(0, -1)],
 ]
 
 
