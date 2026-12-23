@@ -4,8 +4,10 @@ extends StaticBody3D
 ## reels and coins pouring out. While it rings it's in the group "zombie_lure",
 ## and zombies in earshot go for it instead of the player (Zombie._find_lure).
 ##
-## Jackpots (scripts/props/jackpots.gd) decides when: a player pays to rig one,
-## or one goes off by itself. The first machine in a scene adds that node.
+## Jackpots (scripts/props/jackpots.gd) decides when: a player pays to rig one.
+## Only the few it picked for this game can be, from those with `slots_room`; they
+## have a JACKPOT sign on top, lit while one is to be had. The first machine in a
+## scene adds that node.
 ## A machine lying on its side is broken and never rings.
 ##
 ## Anything else that should draw zombies can do the same: join "zombie_lure"
@@ -36,6 +38,16 @@ const REEL_SPEED := 2.3        ## reel strips a second
 const LIGHT_ENERGY := 1.8
 const LIT := ["slot_sign", "slot_buttons", "slot_reel_glass"]   ## materials that flash
 
+const SIGN_HEIGHT := 1.72      ## metres: the foot of the JACKPOT sign
+
+@export var slots_room := false   ## one of those Jackpots can pick (the map builder sets it)
+
+var sells_jackpots := false       ## picked for this game
+var _sign: Node3D
+
+var _sign_face: StandardMaterial3D
+var _sign_text: Label3D
+var _sign_lit := true
 var _left := 0.0               # seconds of jackpot to go
 var _t := 0.0
 var _rest_until := 0.0         # ms: can't be rigged again before this
@@ -56,6 +68,59 @@ func _ready() -> void:
 	CasinoCabinet.want_sounds([SOUND])
 	add_to_group(GROUP)
 	Jackpots.ensure(self)
+
+
+## Picked to sell jackpots this game, or not: puts up the sign or takes it down.
+func set_sells_jackpots(on: bool) -> void:
+	if on == sells_jackpots:
+		return
+	sells_jackpots = on
+	if on:
+		_build_sign()
+	else:
+		_sign.queue_free()
+		_sign = null
+		_sign_face = null
+		_sign_text = null
+
+
+## The sign on a machine that sells jackpots: red in a gold frame.
+func _build_sign() -> void:
+	_sign = Node3D.new()
+	add_child(_sign)
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color(0.85, 0.65, 0.28)
+	gold.roughness = 0.3
+	_sign_face = StandardMaterial3D.new()
+	_sign_face.albedo_color = Color(0.45, 0.03, 0.05)
+	_sign_face.emission_enabled = true
+	_sign_face.emission = Color(1.0, 0.1, 0.12)
+	for part: Array in [[Vector3(0.62, 0.24, 0.1), 0.0, gold], [Vector3(0.57, 0.19, 0.012), 0.052, _sign_face]]:
+		var box := BoxMesh.new()
+		box.size = part[0]
+		box.material = part[2]
+		var mi := MeshInstance3D.new()
+		mi.mesh = box
+		mi.position = Vector3(0.0, SIGN_HEIGHT + 0.12, part[1])
+		_sign.add_child(mi)
+	_sign_text = Label3D.new()
+	_sign_text.text = "JACKPOT"
+	_sign_text.font_size = 64
+	_sign_text.pixel_size = 0.0019
+	_sign_text.outline_size = 0
+	_sign_text.double_sided = false
+	_sign_text.position = Vector3(0.0, SIGN_HEIGHT + 0.12, 0.062)
+	_sign.add_child(_sign_text)
+	_sign_lit = false
+	light_sign(true)
+
+
+func light_sign(on: bool) -> void:
+	if on == _sign_lit or _sign_face == null:
+		return
+	_sign_lit = on
+	_sign_face.emission_energy_multiplier = 0.9 if on else 0.0
+	_sign_text.modulate = Color(1.0, 0.88, 0.5) if on else Color(0.2, 0.15, 0.1)
 
 
 func is_ringing() -> bool:

@@ -864,7 +864,6 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - **Layout:** the casino's rooms no longer share walls. Each room is moved as one piece (`SHIFT`, `shift_at()` in `build_casino_map.gd`) and joined by ten halls and passages (`casino_hallways.gd`): Arrivals, Gallery, BuffetHall, SecurityHall, SlotsHall, PitHall, two bent service corridors (buffet + kitchen to slots, security + offices to pit), KitchenPass, OfficePass. The garage hasn't moved. Shifts in metres (east, north): lobby 0,8; main floor, lounge and vault 0,17; buffet -7,8; kitchen -11,8; security 7,8; offices 11,8; slots -9,17; pit 8,17. **Anything placed by hand at old casino coordinates has to move with its room.**
 - **Light:** ceilings now block the moon, which was the blue haze indoors. Indoor fog and exposure are set in `scripts/casino_map.gd`; if it's too bright, lower `tonemap_exposure` there first. `LIGHT` in `casino_hallways.gd` scales every hall lamp.
 - **Dressing** (`casino_dressing.gd`): columns, seating, rugs, craps table, prize car, wallpaper panels, inlaid thresholds. Paintings are original, made by `make_casino_art.gd`.
-- Random jackpots ring within 45 m of a player, was 35 (`Config.slot_bait_random_far`): the slots are further from the main floor.
 - Frame time is level with before (about 16.5-17 ms over 30 views); the GPU does 0.3-0.5 ms more.
 - New check `hallways_check.gd` (about 25 s): paths, floors, ceilings, clear width, a player walking every hall both ways, signs visible.
 - Rough: the craps corner and the slot hall's east aisle are dim, the prize car is blocky. Zombies still spawn only at the garage, so they walk further to the far rooms.
@@ -888,9 +887,32 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 
 ## 2026-12-22: Performance
 - 1080p on an RTX 3060, average fps before and after: rooms 56 to 117, exploring 55 to 105, 24 zombies 21 to 78, constant kills 13 to 63. Measure with `scripts/dev/perf_bench.gd`.
-- `jackpots.gd`: one Jackpots node instead of one per slot machine (145). Random jackpots now ring at the configured rate (one per 70-130 s), so they are rarer than before.
+- `jackpots.gd`: one Jackpots node instead of one per slot machine (145). (Random jackpots have since gone altogether.)
 - Zombies: `_share_detail` in `zombie.gd` keeps the nearest 10 on screen at full rate; others on screen update every 2nd tick, off screen every 3rd. Step rhythm and anchors still advance every tick, or heads shake. Settled corpses sleep.
 - Map: `static_shadows.gd` merges still objects into shadow-only meshes at load. Anything static in Props, Decor or Corpses that is later made to move would leave its shadow behind. A new indoor ceiling needs "Ceiling" in its node name.
 - `effect_warmup.gd` prepares weapon effects at load, so first shots don't hitch. The mystery box, vault button and first hit taken still have a small bump.
 - `weapons_check.gd` and `movement_check.gd` each failed once and passed on a rerun. The weapon misses also happen on the old code; the movement one (gun jerk in a jump) is unexplained.
 - Not tried in a real two-player game.
+
+## 2026-12-21: The hotel, off the garage stairs
+- West of the garage, two floors, in by the garage stair core: its west wall now has a door on P2 (hotel lobby) and one on P3 (rooms). The grand stair inside joins the two floors, so it's a loop with two ways in and out.
+  - **Lobby floor (4.25 m):** reception with its key rack, the grand stair under a chandelier, payphones and three slot machines behind it, the Last Call bar (piano, another slot machine) and the laundry.
+  - **Room floor (8.5 m):** a gallery round the stairwell, rooms 301 (smashed through into 302), 302 (television still on, bathroom), 303 (red alarm light, "DON'T OPEN 303") and the high roller suite. Only 302's bathroom is a dead end.
+  - **Outside:** the street floor is boarded up; canopy, lit and boarded windows, and a neon HOTEL sign you can see from the garage decks.
+- Built by the new pass `scripts/dev/casino_hotel.gd`, run by `build_casino_map.gd` after the garage decks. Same materials, trim and helpers as the casino. Meshes are `OvHotel*.res`, `HotelRoof.res` and `HotelStairSteps.res`.
+- Four new zombie windows with scaffolds (bar, laundry, 301, suite), spawns `Hotel1` to `Hotel4`: 12 spawns in all. Two new mystery box spots (lobby, suite): 12 in all, and `mystery_box_spots_check.gd` expects 12.
+- Shared scripts: `casino_garage_levels.gd` (the two doors, and the deck numbers moved over them), `build_casino_map.gd` (one line and the box spots), `casino_overhaul.gd` (`_sofa()`'s armrests stuck out behind it; the lounge's sofas are fixed too).
+- `casino.tscn` is rebuilt. If it clashes in a merge, merge the scripts and rebuild instead of merging the scene.
+- Navmesh 3884 polygons, with the hallways. Frame rate in the hotel is in the same range as the rest of the map.
+- New check `scripts/dev/hotel_check.gd`: `-- nav walk climb`, or `-- shots=<folder>`. The parts can run side by side.
+- Not done: no corpses, perk machine or buyable doors in the hotel yet.
+
+## 2026-12-21: Jackpots are bought, never random
+- **Bug fixed:** every slot machine added its own Jackpots node (149 of them), each with its own random timer, so jackpots went off constantly and could overlap. There's one now.
+- No slot machine goes off by itself any more. A player pays for each jackpot (250 points, `Config.slot_bait_cost`) and it lasts 14 s (`Config.slot_bait_time`).
+- Four machines in the slots room sell them (`Config.slot_bait_machines`), picked at random at the start of each game from its 144 upright ones (`slots_room`, set by the map builder). In co-op the host picks and tells the guests. They have a JACKPOT sign on top, lit while one is to be had. The rest are scenery.
+- Two a round, shared by everyone (`Config.slot_bait_per_round`). The prompt says how many are left. The host keeps count in co-op; everyone must be on the same build.
+
+## 2026-12-22: The hotel and the hallways together
+- The hotel stands with the garage, which the hallway layout left in place; the casino moved north, away from it. Its north side used the casino's old south wall at street level, so it has its own there now.
+- Random jackpots, and their `Config.slot_bait_random_*` settings, are gone for good: see "Jackpots are bought, never random".

@@ -156,6 +156,7 @@ func _run() -> void:
 	_zombie_spawns()
 	_windows()
 	load("res://scripts/dev/casino_garage_levels.gd").new(self).build()   # garage decks P2 and P3, stairs, outside
+	load("res://scripts/dev/casino_hotel.gd").new(self).build()   # the hotel, off the garage stairs
 	load("res://scripts/dev/casino_vault.gd").new(self).build()   # the vault behind the lounge
 	load("res://scripts/dev/casino_lounge_stairs.gd").new(self).build()   # the steps up to the lounge
 	load("res://scripts/dev/casino_hallways.gd").new(self).build()   # the hallways between the rooms
@@ -468,14 +469,15 @@ const SLOTS_PER_RUN := 12
 func _slot_hall() -> void:
 	# Rows of real slot machines, back to back, facing the aisles: the rows sit
 	# K times further apart and run the length of the bigger hall, in two runs.
+	# Jackpots picks a few of them each game to sell jackpots (slots_room).
 	var n := 0
 	for x in [-27.0, -22.5, -18.0]:
 		_g(x, 0)
 		for y0 in SLOT_YS:
 			for i in SLOTS_PER_RUN:
 				var y: float = y0 + i * 0.8
-				_prop("slot_machine", "Slot%d" % n, x + 0.31, y, 0.0, PI * 0.5)
-				_prop("slot_machine", "Slot%d" % (n + 1), x - 0.31, y, 0.0, -PI * 0.5)
+				_prop("slot_machine", "Slot%d" % n, x + 0.31, y, 0.0, PI * 0.5).set("slots_room", true)
+				_prop("slot_machine", "Slot%d" % (n + 1), x - 0.31, y, 0.0, -PI * 0.5).set("slots_room", true)
 				n += 2
 	# One toppled machine by the door to the main floor.
 	_g(-14.0, 6.0)
@@ -792,6 +794,8 @@ const BOX_SPOTS := [
 	["Lobby", -8.0, -20.1, 0.0, Vector2(0, 1)],
 	["SlotHall", -44.1, 8.0, 0.0, Vector2(1, 0)],
 	["Kitchen", -37.0, -0.9, 0.0, Vector2(0, -1)],
+	["HotelLobby", -49.0, -32.2, 4.25, Vector2(0, 1)],
+	["HotelSuite", -46.3, -39.4, 8.5, Vector2(-1, 0)],
 ]
 
 
