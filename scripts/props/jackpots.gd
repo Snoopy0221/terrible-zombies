@@ -17,6 +17,7 @@ var _used := 0                 # jackpots so far this round, everyone's
 var _deny := ""
 var _deny_t := 0.0
 var _prompt: HudPrompt
+var _sellers: Array[SlotMachine] = []   # the machines that sell, so the other hundred-odd aren't asked every frame
 
 
 static func ensure(from: Node) -> void:
@@ -75,8 +76,12 @@ func used() -> int:
 func set_selling(indices: PackedInt32Array, used_up: int) -> void:
 	_used = used_up
 	var all := machines()
+	_sellers.clear()
 	for i in all.size():
-		(all[i] as SlotMachine).set_sells_jackpots(indices.has(i))
+		var m: SlotMachine = all[i]
+		m.set_sells_jackpots(indices.has(i))
+		if m.sells_jackpots:
+			_sellers.append(m)
 
 
 func ringing() -> SlotMachine:
@@ -135,8 +140,8 @@ func _process(delta: float) -> void:
 		elif left() == 0 and ringing() == null:
 			text = "No more jackpots this round"
 	_prompt.text = text
-	for m: SlotMachine in machines():
-		if m.sells_jackpots:
+	for m in _sellers:
+		if is_instance_valid(m):
 			m.light_sign(can_start(m) or m.is_ringing())
 
 
@@ -176,19 +181,19 @@ func _machine_in_front(player: Node3D) -> int:
 	if box and box._can_use(player):
 		return -1   # E is for the box here
 	var facing := -player.global_transform.basis.z
-	var best := -1
+	var best: SlotMachine = null
 	var best_d := USE_DISTANCE
-	var all := machines()
-	for i in all.size():
-		var m: SlotMachine = all[i]
+	for m in _sellers:
+		if not is_instance_valid(m):
+			continue
 		var to := m.global_position - player.global_position
 		if absf(to.y) > 1.5:
 			continue
 		to.y = 0.0
 		var d := to.length()
-		if d >= best_d or not m.sells_jackpots or not m.is_upright() or facing.dot(to) < 0.6 * d \
+		if d >= best_d or not m.is_upright() or facing.dot(to) < 0.6 * d \
 				or m.global_transform.basis.z.dot(to) > 0.0:   # behind it
 			continue
-		best = i
+		best = m
 		best_d = d
-	return best
+	return machines().find(best) if best else -1

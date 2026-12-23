@@ -40,7 +40,18 @@ var out := {"l": 0.0, "r": 0.0}
 var elbow := {"l": 0.0, "r": 0.0}
 var tone := {"l": 1.0, "r": 1.0}
 
-var _arms := {}   ## side -> {act, t, dur, pos: Vector3, vel: Vector3, goal: Vector3, kick: Vector3, seed}
+var _arms := {}   ## side -> Arm
+
+
+## Where one arm is in its string of motions.
+class Arm:
+	var act: Act = Act.HOLD
+	var t := 0.0                   ## seconds into it
+	var dur := 1.0                 ## and how long it lasts
+	var pos := Vector3.ZERO        ## (lift, out, elbow), sprung toward the motion's goal
+	var vel := Vector3.ZERO
+	var kick := Vector3.ZERO       ## a twitch still to be added to vel
+	var salt := randf() * 10.0
 
 
 static func pick(walk: int, temper := -1) -> ZombieArmMotion:
@@ -76,9 +87,9 @@ static func pick(walk: int, temper := -1) -> ZombieArmMotion:
 			m.weights = {Act.HOLD: 1.0, Act.DROP: 3.0, Act.RAISE: 0.3, Act.CLAW: 0.2, Act.SWING: 3.5, Act.TWITCH: 0.4}
 			m.hold_time = Vector2(2.0, 5.0)
 	for side in ["l", "r"]:
-		m._arms[side] = {"act": Act.HOLD, "t": 0.0, "dur": randf_range(0.3, 2.0),
-				"pos": Vector3.ZERO, "vel": Vector3.ZERO, "goal": Vector3.ZERO, "kick": Vector3.ZERO,
-				"seed": randf() * 10.0}
+		var arm := Arm.new()
+		arm.dur = randf_range(0.3, 2.0)
+		m._arms[side] = arm
 	return m
 
 
@@ -87,13 +98,13 @@ static func pick(walk: int, temper := -1) -> ZombieArmMotion:
 func tick(delta: float, phase: float, near: float, walking: float) -> void:
 	var close := near < NEAR
 	for side: String in _arms:
-		var a: Dictionary = _arms[side]
-		a.t = float(a.t) + delta
-		if float(a.t) >= float(a.dur) or (close and int(a.act) in [Act.HOLD, Act.DROP, Act.SWING] and randf() < delta * 1.5):
+		var a: Arm = _arms[side]
+		a.t += delta
+		if a.t >= a.dur or (close and (a.act == Act.HOLD or a.act == Act.DROP or a.act == Act.SWING) and randf() < delta * 1.5):
 			_next(a, close)
-		var act: int = a.act
-		var k := float(a.t)
-		var sd := float(a.seed)
+		var act := a.act
+		var k := a.t
+		var sd := a.salt
 		var opp := 0.0 if side == "l" else 0.5
 		var goal: Vector3   # (lift, out, elbow)
 		var arm_tone := 1.0
@@ -119,12 +130,12 @@ func tick(delta: float, phase: float, near: float, walking: float) -> void:
 			Act.TWITCH:
 				goal = Vector3.ZERO
 		# Spring toward the goal (with any twitch kick), a little under damped.
-		var pos: Vector3 = a.pos
-		var vel: Vector3 = a.vel
+		var pos := a.pos
+		var vel := a.vel
 		var w := sqrt(stiffness)
 		var acc := (goal - pos) * stiffness - vel * (2.0 * damping_ratio * w)
 		vel += acc * delta
-		vel += a.kick as Vector3
+		vel += a.kick
 		a.kick = Vector3.ZERO
 		pos += vel * delta
 		a.pos = pos
@@ -135,7 +146,7 @@ func tick(delta: float, phase: float, near: float, walking: float) -> void:
 		tone[side] = move_toward(float(tone[side]), arm_tone, delta * 2.0)
 
 
-func _next(a: Dictionary, close: bool) -> void:
+func _next(a: Arm, close: bool) -> void:
 	var w := weights.duplicate()
 	if close:   # the player's right there: grab for them
 		w[Act.CLAW] = float(w[Act.CLAW]) * 3.0 + 4.0

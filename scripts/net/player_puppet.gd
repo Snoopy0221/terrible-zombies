@@ -82,6 +82,7 @@ var _rise := 0.0              ## smoothed speed upwards (m/s)
 var _air := 0.0               ## 0..1 into the jumping pose (off the ground)
 var _crouch := 0.0            ## metres the hips sink after a landing, easing back
 const LEG := 0.85              ## m, hip to ankle
+var _posed := []              ## shadow_only: what the last pose was worked out from
 const STEP_CLEAR := 0.35      ## m of nothing under the feet before it counts as a jump, not a stair
 
 
@@ -197,8 +198,26 @@ func _process(delta: float) -> void:
 		_lamp.visible = alive
 	_flash_t -= delta
 	_flash.light_energy = 3.0 if _flash_t > 0.0 else 0.0
-	if _sk:
+	if _sk and not _pose_is_same():
 		_pose_body()
+
+
+## Your own shadow while you stand still: the pose is what it was, so there's nothing
+## to work out (or for the graphics card to bend again).
+func _pose_is_same() -> bool:
+	if not shadow_only:
+		return false
+	var now := [_phase, _speed, _pitch, _air, _rise * _air, sqrt(_crouch)]   # the knees bend by the root of it
+	if _posed.size() == now.size():
+		var same := true
+		for i in now.size():
+			if absf(float(now[i]) - float(_posed[i])) > 0.0005:
+				same = false
+				break
+		if same:
+			return true
+	_posed = now
+	return false
 
 
 ## Off the ground (nothing just under the feet): into the jumping pose, and a
@@ -225,6 +244,7 @@ func _build_model(index: int) -> void:
 		_model = null
 	_sk = null
 	_gun = null
+	_posed.clear()
 	var scene: PackedScene = load("res://assets/models/humans/%s.glb" % LOOKS[index])
 	_model = scene.instantiate()
 	_body.add_child(_model)
@@ -389,16 +409,16 @@ func _pose_body() -> void:
 	rot["Neck"] = Basis(Vector3.RIGHT, 0.6 * _pitch)
 	rot["Head"] = Basis(Vector3.RIGHT, 0.9 * _pitch)
 	var bob := -0.025 * walk * (1.0 - cos(2.0 * _phase)) * (1.0 - _air) - _crouch / _model.scale.x
-	_solve(rot, bob)
-
 	# The gun at the shoulder, pitched with the aim; hands on it.
-	var uc: int = _b["UpperChest"]
-	var pivot := _g[uc] * (_rest_g[uc].affine_inverse() * _shoulders)
 	var aim := Basis(Vector3.RIGHT, _pitch)
 	var unit := 1.0 / _model.scale.x
-	var at := GUN_AT if GUN_LENGTH.has(_weapon_key()) else PISTOL_AT
-	var gun_xf := Transform3D(aim, pivot + aim * (at * unit))
+	var gun_xf := Transform3D.IDENTITY
 	if _gun:
+		_solve(rot, bob)   # where the shoulders are
+		var uc: int = _b["UpperChest"]
+		var pivot := _g[uc] * (_rest_g[uc].affine_inverse() * _shoulders)
+		var at := GUN_AT if GUN_LENGTH.has(_weapon_key()) else PISTOL_AT
+		gun_xf = Transform3D(aim, pivot + aim * (at * unit))
 		_gun.transform = gun_xf
 	if alive and _gun:
 		_hold(rot, "Right", gun_xf * _grip_r, aim * HAND_R.normalized(), POLE_R)

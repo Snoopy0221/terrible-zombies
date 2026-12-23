@@ -115,6 +115,11 @@ func animate(delta: float) -> void:
 	bolt = mix(&"bolt", b)
 
 
+## Nothing going on: no reload, and nothing still easing back after one.
+func is_idle() -> bool:
+	return state == IDLE and not falling and not held and not blending()
+
+
 ## 1 while an empty gun's slide is still locked back.
 func slide_locked() -> bool:
 	return state != RELOAD or not _way.at.has("slide") or _u < float(_way.at.slide)

@@ -39,6 +39,9 @@ const FOG_GRID := 96
 ## Input action for the flashlight, added on F unless project.godot has it.
 const FLASHLIGHT_ACTION := "flashlight"
 const FLASHLIGHT_KEY := KEY_F
+## m the cameras see (Godot's default is 4000). The renderer sorts lamps into 32 steps of this
+## distance: with shorter steps, walls aren't lit pixel by pixel by lamps far behind them.
+const VIEW_FAR := 200.0
 ## Switching on, it stutters for this long before it holds steady.
 const FLASHLIGHT_WARMUP := 0.18
 
@@ -164,6 +167,7 @@ func _update_flashlight(delta: float) -> void:
 		return
 	if cam != _camera:
 		_camera = cam
+		_camera.far = minf(_camera.far, VIEW_FAR)
 		if _flashlight == null:
 			_flashlight = SpotLight3D.new()
 			_flashlight.name = "Flashlight"

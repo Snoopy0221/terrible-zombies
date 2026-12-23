@@ -59,6 +59,12 @@ const SPRINT_ROTATION := Vector3(-0.1, 0.55, 0.5)
 var pose_offset := Vector3.ZERO
 var pose_rotation := Vector3.ZERO
 
+## Seconds after it's put away that a gun stops: long enough for its springs, glow
+## and drips to settle, so it's found as it would have been.
+const SLEEP_AFTER := 2.0
+var _put_away := 0.0
+var _slept_at := Transform3D.IDENTITY
+
 var _hand_r: MeshInstance3D
 var _hand_l: MeshInstance3D
 
@@ -96,6 +102,30 @@ func _model_to(node: Node, model: Node) -> Transform3D:
 			t = (node as Node3D).transform * t
 		node = node.get_parent()
 	return t
+
+
+## The player, every frame this gun isn't in hand: after a while it stops animating,
+## and stops being carried along by the camera (its dozens of parts were moved with
+## it several times a frame).
+func rest(delta: float) -> void:
+	if not is_processing():
+		return
+	_put_away += delta
+	if _put_away > SLEEP_AFTER:
+		set_process(false)
+		_slept_at = transform
+		top_level = true
+
+
+## The player, before this gun is used or its ammo changes. True if it was asleep.
+func wake() -> bool:
+	_put_away = 0.0
+	if not top_level:
+		return false
+	top_level = false
+	transform = _slept_at
+	set_process(true)
+	return true
 
 
 ## Called when this gun becomes the current weapon / stops being it.

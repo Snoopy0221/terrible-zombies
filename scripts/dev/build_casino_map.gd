@@ -98,6 +98,8 @@ const SIGN_COLORS := {
 	"OFFICES": Color(0.4, 1.0, 0.5), "SLOTS": Color(1.0, 0.3, 0.8), "BLACKJACK": Color(0.3, 1.0, 0.6),
 }
 
+const OCCLUDER_GAP := 0.02   ## m: how much smaller the walls are for hiding things than for drawing
+
 var _root: Node3D
 var _nav: NavigationRegion3D
 var _geo: CSGCombiner3D
@@ -164,6 +166,7 @@ func _run() -> void:
 	load("res://scripts/dev/casino_hallways.gd").new(self).build()   # the hallways between the rooms
 	load("res://scripts/dev/casino_dressing.gd").new(self).build()   # more in the big rooms
 	_in("Garage")
+	_occluder()
 
 	# Bake the navmesh now, so the map loads with it.
 	root.add_child(_root)
@@ -182,6 +185,41 @@ func _run() -> void:
 	print("[casino] saved %s: %s" % [OUT, error_string(err)])
 	_root.free()
 	quit(0 if err == OK else 1)
+
+
+## What the walls and floors hide isn't drawn: one shape of all the plain solid boxes, a touch
+## smaller than they are so nothing standing against them goes missing. Boxes with a hole cut
+## in them (the vault's doorway) and the unseen slopes under the stairs hide nothing.
+## casino_map.gd turns it on.
+func _occluder() -> void:
+	var vertices := PackedVector3Array()
+	var order := PackedInt32Array()
+	for n in _geo.get_children():
+		var b := n as CSGBox3D
+		if b == null or b.operation != CSGShape3D.OPERATION_UNION:
+			continue
+		var m := b.material as BaseMaterial3D
+		if m and m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+			continue
+		var s := b.size
+		var sides := [s.x, s.y, s.z]
+		sides.sort()
+		if sides[1] < 1.0 or sides[2] < 1.5 or sides[0] < 0.1:
+			continue   # too small to hide anything
+		var first := vertices.size()
+		var box := BoxMesh.new()
+		box.size = s - Vector3.ONE * OCCLUDER_GAP * 2.0
+		var a := box.get_mesh_arrays()
+		for v: Vector3 in a[Mesh.ARRAY_VERTEX]:
+			vertices.append(b.transform * v)
+		for i: int in a[Mesh.ARRAY_INDEX]:
+			order.append(first + i)
+	var shape := ArrayOccluder3D.new()
+	shape.set_arrays(vertices, order)
+	var o := OccluderInstance3D.new()
+	o.name = "WallOccluder"
+	o.occluder = shape
+	_add(_root, o)
 
 
 # --- Scene helpers -------------------------------------------------------------

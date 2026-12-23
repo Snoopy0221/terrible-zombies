@@ -25,6 +25,7 @@ const GLOW_LIFE := 0.06
 ## Made once and kept: building them took 7 ms of every shot.
 static var _ring_mesh: ArrayMesh
 static var _glow_texture: GradientTexture2D
+static var _streak_mesh: BoxMesh
 static var _kept: Array[Material] = []   ## one of each kind, or the engine drops their shaders between shots
 
 var _rings: Array = []       # [node, material, born]
@@ -56,12 +57,10 @@ func _build(length: float, radius: float) -> void:
 		var r := radius * 0.9
 		var start := BUILD_LENGTH
 		var span := (length - BUILD_LENGTH) * (0.6 + 0.4 * float((i * 7) % 5) / 4.0)
-		var box := BoxMesh.new()
-		box.size = Vector3(STREAK_WIDTH, STREAK_WIDTH, 1.0)
 		var mat := _material(false)
-		box.material = mat
 		var m := MeshInstance3D.new()
-		m.mesh = box
+		m.mesh = _streak_mesh
+		m.material_override = mat
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		m.position = Vector3(cos(a) * r, sin(a) * r, -start)
 		m.scale = Vector3(1.0, 1.0, 0.001)
@@ -130,6 +129,8 @@ static func _make_shared() -> void:
 	if not _kept.is_empty():
 		return
 	_ring_mesh = _make_ring_mesh()
+	_streak_mesh = BoxMesh.new()
+	_streak_mesh.size = Vector3(STREAK_WIDTH, STREAK_WIDTH, 1.0)
 	var grad := Gradient.new()
 	grad.set_color(0, Color(1, 1, 1, 1))
 	grad.set_color(1, Color(1, 1, 1, 0))
@@ -146,7 +147,7 @@ static func _make_shared() -> void:
 ## What EffectWarmup shows the engine at load: [mesh, material] of everything here.
 static func samples() -> Array:
 	_make_shared()
-	return [[_ring_mesh, _kept[0]], [BoxMesh.new(), _kept[1]], [QuadMesh.new(), _kept[2]]]
+	return [[_ring_mesh, _kept[0]], [_streak_mesh, _kept[1]], [QuadMesh.new(), _kept[2]]]
 
 
 static func _glow_material() -> StandardMaterial3D:

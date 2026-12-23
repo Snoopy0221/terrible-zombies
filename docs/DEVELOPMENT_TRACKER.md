@@ -925,3 +925,18 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - `hotel_check.gd` waits for the path map, covers the new floor, and has `crowd`: eight zombies chasing up the spiral.
 - Dev launch option `--freeze`: start with the zombies frozen.
 - Cost: about 6% fewer fps in the hotel's hallways than before, 10% outside its front (empty map, 1080p).
+
+## 2026-12-22: Performance, second pass
+Average fps at 1080p, before and after (two alternated runs each, `scripts/dev/perf_bench.gd`): rooms 98 to 110, exploring 90 to 98,
+hotel 83 to 92, 24 zombies 78 to 91, 42 zombies 55 to 80, 64 zombies 25 to 61, constant kills 62 to 78, 24 on the hotel's top floor 62 to 78.
+- **Zombies** (`zombie.gd`, `zombie_body.gd`, `zombie_rig.gd`, `zombie_arm_motion.gd`): plain walking has its own one-pass update, `_walk()`.
+  It repeats the sums of `_drive_root`, `_drive_gait`, `_place_anchors`, `_drive_muscles` and `_tick_grip`: change one, change it there too.
+  Path lookups wait in line (3 per physics tick). The nearest 8 in view update every tick, the rest every 2nd to 4th. Out-of-view
+  zombies in a crowd don't move arms, head or fingers; that is off when there is more than one player.
+- **Map** (`build_casino_map.gd`, `casino_map.gd`): `WallOccluder`, built from the solid walls and floors, hides what's behind them.
+  It doesn't move: a wall that becomes a door or breakable must be left out of `_occluder()`. Moon shadow map 2048, 3 SDFGI cascades.
+- **Cameras** see 200 m (`world_lighting.gd`, `VIEW_FAR`).
+- **Player and weapons**: guns put away for 2 s stop processing (call `view.wake()` before animating one); the Acid Spitter's stream is
+  warmed up at load (its first shot ever froze for about 170 ms); jackpots only look at the machines that sell them.
+- `perf_bench.gd` now also covers the hotel (`hotel`, `hotel24`) and opens on the first monitor.
+- Left: SDFGI rebuilds a cascade as the player moves, which still gives short dips while walking. Not tried in a real two-player game.

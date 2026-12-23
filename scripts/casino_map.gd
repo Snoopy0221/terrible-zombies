@@ -9,6 +9,8 @@ extends "res://scripts/map.gd"
 
 ## North of this (the main floor and beyond) the moon is switched off.
 const MOON_UNTIL_Z := -18.0
+## The moon's shadow map (Godot's default is 4096). Its patches are few and soft-edged.
+const MOON_SHADOW_SIZE := 2048
 const StaticShadows := preload("res://scripts/world/static_shadows.gd")
 
 var _moon: DirectionalLight3D
@@ -42,16 +44,21 @@ func _ready() -> void:
 			env.volumetric_fog_albedo = Color(0.72, 0.68, 0.64)
 			env.sdfgi_bounce_feedback = 0.75
 			env.sdfgi_energy = 1.6
+			# The fourth, widest ring of bounced light starts 50 m out: nothing you can see is lit by it.
+			env.sdfgi_cascades = 3
 			env.tonemap_exposure = 2.0
 			we.environment = env
 	super()
 	_draw_less()
 
 
-## The same picture for less work: see StaticShadows and the moon's switch below.
+## The same picture for less work: walls that hide what's behind them, a moon whose
+## shadows are drawn at the size they show at, StaticShadows, and the moon's switch below.
 func _draw_less() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
+	get_viewport().use_occlusion_culling = true   # by WallOccluder, from build_casino_map.gd
+	RenderingServer.directional_shadow_atlas_set_size(MOON_SHADOW_SIZE, true)
 	# The walls (CSG) build their mesh, and the corpses take their poses, in the first frames.
 	await get_tree().process_frame
 	await get_tree().process_frame
