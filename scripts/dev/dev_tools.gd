@@ -14,6 +14,7 @@ extends CanvasLayer
 ##   --gun=NAME  start holding that gun (its file name, e.g. ak74u, mpl)
 ##   --all-guns  start carrying every gun (keys 1-7)
 ##   --points=N  start with N points
+##   --freeze    start with zombie AI frozen (F2 unfreezes)
 ## e.g. godot --path . res://scenes/casino.tscn -- --round=30 --gun=ak74u
 ## In release builds (exported without debug) the overlay starts hidden and the
 ## hotkeys are off, so players can't skip rounds or spawn zombies.
@@ -47,6 +48,8 @@ func _ready() -> void:
 				_start_gun = arg.get_slice("=", 1).to_lower()
 			elif arg.begins_with("--points="):
 				_start_points = arg.get_slice("=", 1).to_int()
+			elif arg == "--freeze":
+				ai_frozen = true
 			elif arg == "--all-guns":
 				Config.player_carries_all_guns = true
 	_label = Label.new()

@@ -157,6 +157,8 @@ func _run() -> void:
 	_windows()
 	load("res://scripts/dev/casino_garage_levels.gd").new(self).build()   # garage decks P2 and P3, stairs, outside
 	load("res://scripts/dev/casino_hotel.gd").new(self).build()   # the hotel, off the garage stairs
+	load("res://scripts/dev/casino_hotel_top.gd").new(self).build()   # its top floor and the spiral stair
+	load("res://scripts/dev/casino_hotel_detail.gd").new(self).build()   # more in its older rooms
 	load("res://scripts/dev/casino_vault.gd").new(self).build()   # the vault behind the lounge
 	load("res://scripts/dev/casino_lounge_stairs.gd").new(self).build()   # the steps up to the lounge
 	load("res://scripts/dev/casino_hallways.gd").new(self).build()   # the hallways between the rooms
@@ -796,6 +798,7 @@ const BOX_SPOTS := [
 	["Kitchen", -37.0, -0.9, 0.0, Vector2(0, -1)],
 	["HotelLobby", -49.0, -32.2, 4.25, Vector2(0, 1)],
 	["HotelSuite", -46.3, -39.4, 8.5, Vector2(-1, 0)],
+	["HotelTop", -57.2, -21.8, 12.75, Vector2(0, -1)],
 ]
 
 

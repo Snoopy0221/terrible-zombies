@@ -28,11 +28,19 @@ const ROOM_H := 3.1       ## ceiling in the rooms, the bar and the laundry
 ## The grand stair, rising west, and the opening over it.
 const STAIR := [-47.0, -55.5]
 const STAIR_W := [-28.8, -25.2]
-const WELL := [-55.5, -44.0, -30.2, -23.8]   ## x0, x1, y0, y1
+const WELL := [-55.5, -46.6, -29.0, -25.0]   ## x0, x1, y0, y1: no wider than the stair, so the gallery round it is
 const GRAND_STEPS := 18
+## The top floor (casino_hotel_top.gd) and the roof over it. The spiral stair up to it
+## stands in a round tower on the west wall, through an arch off the gallery; the
+## service stair is on the north side.
+const F4 := 12.75
+const HROOF := 16.75         ## underside of the roof
+const SKYLIGHT := [-56.0, -50.0, -38.4, -34.0]   ## x0, x1, y0, y1
+const ARCH := [-28.85, -24.15, 3.4]            ## in the west wall, on both floors
+const SERVICE_DOOR := [-52.6, -51.1, 2.3]    ## in the gallery's north wall
 const SILL := 0.7
 ## Walls the mystery box can stand against (BOX_SPOTS): nothing hangs off them.
-const BOX_WALLS := [Vector3(-49.0, -32.85, F2), Vector3(-45.65, -39.4, F3)]
+const BOX_WALLS := [Vector3(-49.0, -32.85, F2), Vector3(-45.65, -39.4, F3), Vector3(-57.2, -21.15, F4)]
 const WINDOW_HEAD := 2.7
 ## Windows zombies climb in through, off scaffolds: x, y on the wall line,
 ## outward normal, floor.
@@ -309,7 +317,7 @@ func _boarded(x: float, y: float, z: float, yaw: float, w := 1.5, h := 1.9, lit 
 
 func _shell() -> void:
 	var wall: Material = b._pbr("painted_concrete")
-	var top := ROOF + SLAB
+	var top := HROOF + SLAB
 	# The street floor: solid walls, nothing inside.
 	gbox("HotelBaseS", HX0 - T, HY0 - T, -0.1, HX1 + T, HY0 + T, F2, wall)
 	gbox("HotelBaseW", HX0 - T, HY0 - T, -0.1, HX0 + T, HY1 + T, F2, wall)
@@ -337,15 +345,18 @@ func _shell() -> void:
 	_kits.append([roof, b._decor, true])
 	var c := Vector2((HX0 + HX1) * 0.5, (HY0 + HY1) * 0.5)
 	_lz = 0.0
-	box(roof, slab_m(), c.x - 0.15, c.y, ROOF, HX1 - HX0 + 0.3, HY1 - HY0 + 0.6, SLAB + 0.15)
-	box(roof, deck_conc(), c.x - 0.15, HY0 - 0.2, ROOF + 0.4, HX1 - HX0 + 0.3, 0.2, 0.7)
-	box(roof, deck_conc(), HX0 - 0.2, c.y, ROOF + 0.4, 0.2, HY1 - HY0 + 0.6, 0.7)
-	roof.solid(X(c.x, c.y, ROOF + 0.2), Vector3(HX1 - HX0, 0.4, HY1 - HY0))
-	assert(top > ROOF)
+	# With a hole for the ballroom's skylight.
+	var k := SKYLIGHT
+	for r in [[HX0 - 0.3, HY0 - 0.3, k[0], HY1 + 0.3], [k[1], HY0 - 0.3, HX1, HY1 + 0.3], [k[0], HY0 - 0.3, k[1], k[2]], [k[0], k[3], k[1], HY1 + 0.3]]:
+		box(roof, slab_m(), (r[0] + r[2]) * 0.5, (r[1] + r[3]) * 0.5, HROOF, r[2] - r[0], r[3] - r[1], SLAB + 0.15)
+	box(roof, deck_conc(), c.x - 0.15, HY0 - 0.2, HROOF + 0.4, HX1 - HX0 + 0.3, 0.2, 0.7)
+	box(roof, deck_conc(), HX0 - 0.2, c.y, HROOF + 0.4, 0.2, HY1 - HY0 + 0.6, 0.7)
+	roof.solid(X(c.x, c.y, HROOF + 0.2), Vector3(HX1 - HX0, 0.4, HY1 - HY0))
+	assert(top > HROOF)
 
 
-func _window_gap(i: int) -> Array:
-	var s: Array = HOTEL_SPAWNS[i]
+func _window_gap(i: int, list := HOTEL_SPAWNS) -> Array:
+	var s: Array = list[i]
 	var c: float = s[0] if absf((s[2] as Vector2).y) > 0.5 else s[1]
 	return [c - 0.8, c + 0.8, WINDOW_HEAD, SILL]
 
@@ -372,7 +383,7 @@ func _lobby_floor_walls() -> void:
 	use("HotelBar")
 	hwall("HotelBarS", true, HY0, BAR_X, HX1, F2, h, [_window_gap(0)], "", "Bar", ROOM_H)
 	hwall("HotelBarE", false, HX1, HY0, MID, F2, h, [], "Bar", "", ROOM_H)
-	hwall("HotelBarW", false, BAR_X, HY0, MID, F2, h, [[-39.0, -36.5, 2.5]], "", "Bar", ROOM_H)
+	hwall("HotelBarW", false, BAR_X, HY0, MID, F2, h - SLAB, [[-39.0, -36.5, 2.5]], "", "Bar", ROOM_H)
 	_face_x("Bar", MID - T, -1.0, [[BAR_X + T, -41.75], [-35.75, HX1 - T]], ROOM_H)
 	_frame(false, BAR_X, -39.0, -36.5, 2.5, walnut())
 	use("HotelLaundry")
@@ -385,16 +396,16 @@ func _lobby_floor_walls() -> void:
 func _room_floor_walls() -> void:
 	var h := ROOF - F3
 	use("HotelGallery")
-	hwall("Hotel3W", false, HX0, MID, HY1, F3, h, [], "", "Hall")
-	hwall("Hotel3N", true, HY1, HX0, R303[0], F3, h, [], "Hall", "")
-	hwall("Hotel3E", false, HX1, MID, AY0 - T, F3, h, [], "Hall", "")
+	hwall("Hotel3W", false, HX0, MID, HY1, F3, h, [ARCH], "", "Hall", DECK_H)
+	hwall("Hotel3N", true, HY1, HX0, R303[0], F3, h, [SERVICE_DOOR], "Hall", "", DECK_H)
+	hwall("Hotel3E", false, HX1, MID, AY0 - T, F3, h, [], "Hall", "", DECK_H)
 	_core_face("Hall", F3)
 	var doors := [[-58.7, -57.0, 2.4], [-49.0, -47.3, 2.4], [-42.5, -41.0, 2.3], [-35.0, -33.5, 2.3]]
-	hwall("Hotel3Mid", true, MID, HX0 + T, HX1 - T, F3, h, doors, "", "Hall")
+	hwall("Hotel3Mid", true, MID, HX0 + T, HX1 - T, F3, h, doors, "", "Hall", DECK_H)
 	for i in 4:
 		_frame(true, MID, doors[i][0], doors[i][1], doors[i][2], gold() if i < 2 else walnut())
-	hwall("Room303S", true, R303[1], R303[0] - T, HX1 - T, F3, h, [[-36.5, -35.0, 2.3]], "Hall", "")
-	hwall("Room303W", false, R303[0], R303[1], HY1, F3, h, [[-24.2, -22.7, 2.3]], "Hall", "")
+	hwall("Room303S", true, R303[1], R303[0] - T, HX1 - T, F3, h, [[-36.5, -35.0, 2.3]], "Hall", "", DECK_H)
+	hwall("Room303W", false, R303[0], R303[1], HY1, F3, h, [[-24.2, -22.7, 2.3]], "Hall", "", DECK_H)
 	_frame(true, R303[1], -36.5, -35.0, 2.3, walnut())
 	_frame(false, R303[0], -24.2, -22.7, 2.3, walnut())
 	# 303's inside, papered to its lower ceiling.
@@ -819,10 +830,73 @@ func _laundry() -> void:
 
 # --- Room floor -----------------------------------------------------------------------------------
 
+## A wall lamp, its back at (x, y), facing `yaw`.
+func _sconce(x: float, y: float, z: float, yaw: float, on := true) -> void:
+	var f := X(x, y, z, yaw)
+	lbox(_items, gold(), f, Vector3(0, 0, -0.02), Vector3(0.12, 0.34, 0.04))
+	lbox(_items, gold(), f, Vector3(0, -0.08, -0.1), Vector3(0.03, 0.03, 0.16))
+	_items.cyl(gold(), f.translated_local(Vector3(0, -0.07, -0.17)), 0.05, 0.07, 0.04, 10)
+	_items.cyl(bulb(on), f.translated_local(Vector3(0, -0.03, -0.17)), 0.06, 0.085, 0.17, 10)
+	_items.cyl(gold(), f.translated_local(Vector3(0, 0.14, -0.17)), 0.09, 0.075, 0.02, 10)
+
+
+## A flat half pillar on a wall, `h` tall, its back at (x, y).
+func _pilaster(x: float, y: float, yaw: float, h: float) -> void:
+	var f := X(x, y, 0.0, yaw)
+	lbox(_furn, walnut(), f, Vector3(0, h * 0.5, -0.05), Vector3(0.36, h, 0.1))
+	lbox(_furn, base_c(), f, Vector3(0, 0.15, -0.07), Vector3(0.44, 0.3, 0.14))
+	for z in [0.34, h - 0.5]:
+		lbox(_furn, gold(), f, Vector3(0, z, -0.06), Vector3(0.42, 0.05, 0.13))
+	lbox(_furn, crown_c(), f, Vector3(0, h - 0.24, -0.08), Vector3(0.48, 0.46, 0.16))
+	for e in [-0.09, 0.0, 0.09]:
+		lbox(_furn, dark_wood(), f, Vector3(e, h * 0.5 - 0.05, -0.103), Vector3(0.035, h - 1.2, 0.01))
+
+
+## A bench with a buttoned seat against a wall.
+func _bench(x: float, y: float, yaw: float, w := 1.5) -> void:
+	var f := X(x, y, 0.0, yaw)
+	lbox(_furn, velvet(), f, Vector3(0, 0.42, 0), Vector3(w, 0.12, 0.42))
+	lbox(_furn, gold(), f, Vector3(0, 0.34, 0), Vector3(w + 0.03, 0.04, 0.45))
+	for e in [-1.0, 1.0]:
+		for d in [-0.16, 0.16]:
+			lbox(_furn, dark_wood(), f, Vector3(e * (w * 0.5 - 0.08), 0.16, d), Vector3(0.06, 0.32, 0.06))
+	_furn.solid(f.translated_local(Vector3(0, 0.25, 0)), Vector3(w, 0.5, 0.45))
+
+
+## The wide hallways round the well: pillars and lamps along the walls, a medallion
+## where they meet, benches in the corners.
+func _gallery_dressing() -> void:
+	var s := MID + T
+	var n := HY1 - T
+	var i := 0
+	for x in [-60.0, -54.6, -50.4, -46.3, -43.6, -36.8]:
+		_pilaster(x, s, 0.0, DECK_H)
+		_sconce(x, s + 0.1, 1.95, 0.0, i != 2)
+		i += 1
+	for x in [-60.0, -57.2, -53.4, -46.8, -43.2]:
+		_pilaster(x, n, PI, DECK_H)
+		_sconce(x, n - 0.1, 1.95, PI, i != 7)
+		i += 1
+	# The medallion on the east landing, set in the carpet: the four suits' colours round a star.
+	var c := Vector2(-44.1, -27.0)
+	cyl(_items, gold(), c.x, c.y, 0.0, 1.75, 0.006, 40)
+	cyl(_items, dark_marble(), c.x, c.y, 0.0, 1.68, 0.009, 40)
+	cyl(_items, gold(), c.x, c.y, 0.0, 1.2, 0.011, 40)
+	cyl(_items, M("HotelMedallion", Color(0.32, 0.03, 0.05), 0.4, 0.0, true), c.x, c.y, 0.0, 1.14, 0.013, 40)
+	for k in 4:
+		box(_items, gold() if k < 2 else marble(), c.x, c.y, 0.0, 0.16, 2.1 if k < 2 else 1.4, 0.015 + k * 0.001, k * PI * 0.5 if k < 2 else PI * 0.25 + k * PI * 0.5)
+	_bench(-44.9, n - 0.3, 0.0)
+	_bench(-52.0, s + 0.3, 0.0, 1.3)
+	table(-56.45, n - 0.28, 0.9, 0.36, 0.8, walnut(), brass())
+	cyl(_items, brass(), -56.45, n - 0.28, 0.8, 0.07, 0.3, 12, 0.03)
+
+
 func _gallery() -> void:
 	_lz = F3
 	use("HotelGallery")
-	_runner_x(-31.0, -59.8, -31.6, 1.5)
+	_runner_x(-31.0, -59.8, -31.1, 2.2)
+	_runner_x(-42.2, -59.8, -22.9, 2.2)
+	_gallery_dressing()
 	box(_furn, walnut(), R303[0] - T, R303[1] - T, 0.0, 0.14, 0.14, DECK_H)   # the corner of 303
 	_number("301", -32.9, MID + T)
 	_number("302", -40.4, MID + T)
@@ -864,8 +938,8 @@ func _gallery() -> void:
 	painting(-53.0, MID + T + 0.02, 2.0, 0.0, 1.5, 1.0, Color(0.5, 0.35, 0.2), 0.12)
 	painting(-45.0, MID + T + 0.02, 2.0, 0.0, 1.2, 0.9, Color(0.3, 0.25, 0.45))
 	painting(-49.0, HY1 - T - 0.02, 2.0, PI, 1.9, 1.2, Color(0.4, 0.2, 0.2))
-	painting(-55.5, HY1 - T - 0.02, 2.0, PI, 1.4, 1.0, Color(0.25, 0.4, 0.4), -0.25)
-	painting(HX0 + T + 0.02, -27.0, 2.1, -PI * 0.5, 2.4, 1.5, Color(0.55, 0.35, 0.2))
+	painting(-55.2, HY1 - T - 0.02, 2.0, PI, 1.4, 1.0, Color(0.25, 0.4, 0.4), -0.25)
+	painting(HX0 + T + 0.02, -31.2, 2.1, -PI * 0.5, 2.2, 1.4, Color(0.55, 0.35, 0.2))
 	for s in [[-37.4, -28.0, 0.7, 2, false], [-44.0 + 1.2, -26.7, 1.9, 0, true], [-58.8, -30.5, 0.3, 1, false]]:
 		_suitcase(s[0], s[1], s[2], s[3], s[4])
 	for y in [-32.0, -31.0]:
@@ -1115,18 +1189,18 @@ func _front() -> void:
 
 ## The windows they come in by: a frame with the boards torn off, a pane only
 ## the player bumps into, a scaffold outside and the spawn (as on the decks).
-func _hotel_spawns() -> void:
+func _hotel_spawns(list := HOTEL_SPAWNS, first := 1) -> void:
 	var spawns: Node = b._root.get_node("ZombieSpawns")
 	var plank_m := M("Scaffold", Color(0.45, 0.33, 0.18), 0.8, 0.0, true)
 	var pipe := M("ScaffoldPipe", Color(0.55, 0.56, 0.58), 0.4)
-	for i in HOTEL_SPAWNS.size():
-		var s: Array = HOTEL_SPAWNS[i]
+	for i in list.size():
+		var s: Array = list[i]
 		var c := Vector2(s[0], s[1])
 		var n: Vector2 = s[2]
 		var f: float = s[3]
 		var along := Vector2(-n.y, n.x)
 		var half := Vector2(absf(along.x) * 0.8 + absf(n.x) * T, absf(along.y) * 0.8 + absf(n.y) * T)
-		pane("HotelPane%d" % i, c.x - half.x, c.y - half.y, f + SILL, c.x + half.x, c.y + half.y, f + WINDOW_HEAD)
+		pane("HotelPane%d" % (i + first - 1), c.x - half.x, c.y - half.y, f + SILL, c.x + half.x, c.y + half.y, f + WINDOW_HEAD)
 		_lz = f
 		use("HotelFront")
 		for side in [-1.0, 1.0]:
@@ -1148,7 +1222,7 @@ func _hotel_spawns() -> void:
 		_lz = 0.0
 		var lc := c + n * 1.25
 		var ext := Vector2(absf(n.x) * 1.1 + absf(along.x) * 1.3, absf(n.y) * 1.1 + absf(along.y) * 1.3)
-		gbox("HotelScaffold%d" % i, lc.x - ext.x, lc.y - ext.y, f - 0.3, lc.x + ext.x, lc.y + ext.y, f, plank_m)
+		gbox("HotelScaffold%d" % (i + first - 1), lc.x - ext.x, lc.y - ext.y, f - 0.3, lc.x + ext.x, lc.y + ext.y, f, plank_m)
 		for e in [-1.25, 1.25]:
 			for o in [0.25, 2.25]:
 				var p := c + along * float(e) + n * float(o)
@@ -1159,7 +1233,7 @@ func _hotel_spawns() -> void:
 				var p1 := c + along * 1.25 + n * float(o)
 				seg(_items, pipe, Vector3(p0.x, p0.y, z), Vector3(p1.x, p1.y, z), 0.05, 0.05)
 		var m := Marker3D.new()
-		m.name = "Hotel%d" % (i + 1)
+		m.name = "Hotel%d" % (i + first)
 		var out := c + n * 1.3
 		var land := c - n * 1.1
 		m.position = b._p(out.x, out.y, f)

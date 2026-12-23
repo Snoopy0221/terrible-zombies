@@ -916,3 +916,12 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 ## 2026-12-22: The hotel and the hallways together
 - The hotel stands with the garage, which the hallway layout left in place; the casino moved north, away from it. Its north side used the casino's old south wall at street level, so it has its own there now.
 - Random jackpots, and their `Config.slot_bait_random_*` settings, are gone for good: see "Jackpots are bought, never random".
+
+## 2026-12-22: Wider hotel hallways, a spiral stair and a top floor
+- The gallery's hallways are 3.7 m wide (were 2.5) and its east landing 4.8 m; the stairwell is smaller, the rooms are where they were.
+- `scripts/dev/casino_hotel_top.gd`: a round tower on the west side with a real spiral stair, 4.7 m wide like the casino's hallways, up to a new floor: sky lounge, ballroom, the owner's office and bedroom. A service stair is the second way up. Two more zombie windows (Hotel5, Hotel6) and a mystery box spot (13 now).
+- `scripts/dev/casino_hotel_detail.gd`: more in the older rooms (lobby, bar, laundry, 301-303, suite). Both run after `casino_hotel.gd`, with their own random numbers.
+- `scripts/world/hotel_floor_lamps.gd` switches off the lamps on hotel floors the camera can't see. A new lamp in a hotel room should be added to `_floor_lamps()` in casino_hotel_detail.gd.
+- `hotel_check.gd` waits for the path map, covers the new floor, and has `crowd`: eight zombies chasing up the spiral.
+- Dev launch option `--freeze`: start with the zombies frozen.
+- Cost: about 6% fewer fps in the hotel's hallways than before, 10% outside its front (empty map, 1080p).

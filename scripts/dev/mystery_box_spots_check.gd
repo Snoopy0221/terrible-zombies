@@ -1,6 +1,6 @@
 extends SceneTree
 ## Checks the mystery box's spots in casino.tscn (BOX_SPOTS in build_casino_map.gd):
-##   - twelve of them, and the scene matches the builder's list;
+##   - thirteen of them, and the scene matches the builder's list;
 ##   - at each, the table and the player's side of it are clear (collision and
 ##     visible meshes), there's a floor and a wall behind, and the player can
 ##     walk there from the start;
@@ -8,7 +8,7 @@ extends SceneTree
 ## With a folder after --, saves a screenshot of the box at each spot instead.
 ##   godot --path . --script res://scripts/dev/mystery_box_spots_check.gd [-- <shots dir>]
 
-const COUNT := 12
+const COUNT := 13
 const TABLE := AABB(Vector3(-1.3, 0.15, -0.575), Vector3(2.6, 1.9, 1.15))
 const FRONT := AABB(Vector3(-1.1, 0.2, 0.65), Vector3(2.2, 1.7, 1.4))
 const START := Vector3(0.0, 0.0, 32.25)
