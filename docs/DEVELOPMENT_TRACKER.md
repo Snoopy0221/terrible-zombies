@@ -940,3 +940,12 @@ hotel 83 to 92, 24 zombies 78 to 91, 42 zombies 55 to 80, 64 zombies 25 to 61, c
   warmed up at load (its first shot ever froze for about 170 ms); jackpots only look at the machines that sell them.
 - `perf_bench.gd` now also covers the hotel (`hotel`, `hotel24`) and opens on the first monitor.
 - Left: SDFGI rebuilds a cascade as the player moves, which still gives short dips while walking. Not tried in a real two-player game.
+
+## 2026-12-23: Graphics settings in the main menu
+- SETTINGS has an FPS limit (60, 90, 120, None; starts at 90) and Graphics (Low, Medium, High; starts at High, the look so far).
+  Kept in `user://settings.cfg` by `game_settings.gd`. The limit applies at once, the quality when a map loads (`world_lighting.gd`).
+- Medium: no SSIL or reflections, fog grid 64, picture at 85% with FSR. Low: also no SDFGI, volumetric fog, mist, dust or TAA, picture at 75%.
+- WorldLighting changes its own copy of the environment, so one game's quality doesn't stick to the next.
+- 1080p, RTX 3060, no limit, average fps High / Medium / Low: rooms 126 / 182 / 261, hotel 105 / 150 / 244, 24 zombies 100 / 115 / 113.
+  Graphics card on High, standing on the main floor: no limit 98% and 169 W, 90 fps 72% and 148 W, 60 fps 45% and 119 W.
+- `perf_bench.gd` takes `--quality=0..2` and measures High unless told otherwise.

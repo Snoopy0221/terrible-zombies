@@ -7,13 +7,14 @@ extends Node3D
 ## Everything lives in this scene (scenes/world_lighting.tscn) and
 ## resources/environment/; the map just instances it.
 ##
-## quality: HIGH is everything; LOW drops SDFGI, volumetric fog, mist, dust,
-## SSIL and reflections for weaker GPUs (also set by the "lighting_low"
-## feature tag).
+## quality, from the main menu's settings: HIGH is everything. MEDIUM keeps the
+## bounced light and the fog but drops SSIL and reflections, with coarser fog and
+## a slightly smaller picture, sharpened back up. LOW also drops SDFGI, volumetric
+## fog, mist and dust, for weaker GPUs (also set by the "lighting_low" feature tag).
 
-enum Quality { LOW, HIGH }
+enum Quality { LOW, MEDIUM, HIGH }
 
-@export var quality := Quality.HIGH
+var quality := Quality.HIGH
 ## The flashlight's state; F (the "flashlight" input action) toggles it.
 @export var flashlight_enabled := true
 
@@ -36,6 +37,9 @@ const FLASHLIGHT_AHEAD := 0.06   ## m past the muzzle, so the gun doesn't shade 
 const MIST_DRIFT := 3.0
 ## Volumetric fog cells across the screen and in depth (Godot's default is 64).
 const FOG_GRID := 96
+const FOG_GRID_MEDIUM := 64
+## How much of the screen's height and width the 3D picture is drawn at, by quality.
+const PICTURE_SCALE: Array[float] = [0.75, 0.85, 1.0]
 ## Input action for the flashlight, added on F unless project.godot has it.
 const FLASHLIGHT_ACTION := "flashlight"
 const FLASHLIGHT_KEY := KEY_F
@@ -59,26 +63,33 @@ var _flash_warmup := 0.0
 
 func _ready() -> void:
 	process_priority = 100   # after the player has placed its camera this frame, so the flashlight is on it
+	quality = GameSettings.quality as Quality
 	if OS.has_feature("lighting_low"):
 		quality = Quality.LOW
-	var env: Environment = ($WorldEnvironment as WorldEnvironment).environment
+	var we := $WorldEnvironment as WorldEnvironment
+	var env := we.environment.duplicate() as Environment   # a copy: the next map may be played at another quality
+	we.environment = env
+	if quality != Quality.HIGH:
+		env.ssil_enabled = false
+		env.ssr_enabled = false
 	if quality == Quality.LOW:
 		env.sdfgi_enabled = false
 		env.volumetric_fog_enabled = false
-		env.ssil_enabled = false
-		env.ssr_enabled = false
 		_mist.visible = false
 		_dust.emitting = false
 		_dust.visible = false
 	# Temporal AA smooths the noise in SDFGI, fog and reflections and the
 	# shimmer on thin geometry; FXAA catches the rest.
 	var vp := get_viewport()
-	vp.use_taa = quality == Quality.HIGH
+	vp.use_taa = quality != Quality.LOW
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if quality == Quality.HIGH else Viewport.SCALING_3D_MODE_FSR
+	vp.scaling_3d_scale = PICTURE_SCALE[quality]
 	_mist_home = _mist.position
-	if quality == Quality.HIGH:
+	if quality != Quality.LOW:
 		# Finer fog cells, blurred together: smooth fog instead of a blotchy grid.
-		RenderingServer.environment_set_volumetric_fog_volume_size(FOG_GRID, FOG_GRID)
+		var grid := FOG_GRID if quality == Quality.HIGH else FOG_GRID_MEDIUM
+		RenderingServer.environment_set_volumetric_fog_volume_size(grid, grid)
 		RenderingServer.environment_set_volumetric_fog_filter_active(true)
 		# Bounced light worked out at half the size and fitted back to the edges: soft as it
 		# is, it looks the same and costs about half a millisecond less.

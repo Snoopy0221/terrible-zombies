@@ -55,12 +55,16 @@ func _run() -> void:
 	seed(7)
 	var args := OS.get_cmdline_user_args()
 	var size := Vector2i(1920, 1080)
+	var quality := 2   # not what this PC's menu is set to
 	for a in args:
+		if a.begins_with("--quality="):
+			quality = int(a.get_slice("=", 1))
 		if a.begins_with("--size="):
 			var p := a.get_slice("=", 1).split("x")
 			size = Vector2i(int(p[0]), int(p[1]))
 	_config = root.get_node("/root/Config")
 	_config.rounds_autostart = false
+	root.get_node("/root/GameSettings").quality = quality
 	_config.player_carries_all_guns = true
 	change_scene_to_file("res://scenes/casino.tscn")
 	await process_frame
