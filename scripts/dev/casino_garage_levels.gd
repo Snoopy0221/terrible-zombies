@@ -215,7 +215,7 @@ func oil(x: float, y: float, r: float) -> void:
 # --- Structure ---------------------------------------------------------------------------
 
 func _structure() -> void:
-	var wall: Material = b._pbr("painted_concrete")
+	var wall: Material = b._pbr("painted_wall")
 	var conc := deck_conc()
 	for f in [F2, F3]:
 		var hole: Array = HOLE_A if f == F2 else HOLE_B
@@ -546,7 +546,7 @@ func _deck_p2() -> void:
 	_stalls([-2.0, 1.0, 4.0, 7.0, 10.0])
 	_deck_label(2)
 	_lifts(0.0, false)
-	var paints := [M("OvCarWhite", Color(0.75, 0.75, 0.75), 0.35), M("OvCarBlue", Color(0.12, 0.18, 0.45), 0.35),
+	var paints := [M("OvCarWhite", Color(0.5, 0.5, 0.48), 0.35), M("OvCarBlue", Color(0.12, 0.18, 0.45), 0.35),
 			M("OvCarRed", Color(0.55, 0.08, 0.08), 0.35), M("CarBlack", Color(0.03, 0.03, 0.035), 0.3),
 			M("CarGreen", Color(0.1, 0.25, 0.16), 0.35), M("CarSilver", Color(0.55, 0.57, 0.6), 0.3)]
 	_car(-19.5, -39.3, PI, paints[0])
@@ -625,7 +625,7 @@ func _deck_p3() -> void:
 	var char_m := M("Charred", Color(0.045, 0.04, 0.035), 0.95, 0.0, true)
 	_car(14.5, -23.9, 0.0, gold_m)
 	_car(20.5, -23.9, 0.0, black_m)
-	_car(17.5, -39.3, PI, M("OvCarWhite", Color(0.75, 0.75, 0.75), 0.35))
+	_car(17.5, -39.3, PI, M("OvCarWhite", Color(0.5, 0.5, 0.48), 0.35))
 	_car(-14.0, -39.3, PI, M("CarSilver", Color(0.55, 0.57, 0.6), 0.3))
 	# "Reserved" signs at the north stalls.
 	for x in [11.5, 17.5, 23.0]:
@@ -641,7 +641,7 @@ func _deck_p3() -> void:
 	_camp()
 	_cave_in(12.0, -30.0)
 	# The roof leaks: puddles, stains overhead.
-	var water := M("Puddle", Color(0.03, 0.035, 0.04), 0.04)
+	var water := puddle()
 	for pz in [[0.0, -33.5, 1.4], [-9.0, -29.5, 0.9], [18.0, -34.0, 1.1], [9.0, -37.0, 0.7]]:
 		cyl(_items, water, pz[0], pz[1], 0.0, pz[2], 0.006, 16)
 		box(_ceil, M("RoofStain", Color(0.07, 0.065, 0.05), 0.9), pz[0], pz[1], DECK_H - 0.035, pz[2] * 1.6, pz[2] * 1.3, 0.02)
@@ -651,14 +651,14 @@ func _deck_p3() -> void:
 	for s in [[14.5, -24.0, 0.4], [-14.0, -39.0, 0.5], [6.0, -38.0, 0.6]]:
 		oil(s[0], s[1], s[2])
 	litter(14, -16.0, -41.0, 22.0, -25.0)
-	lamp("DeckP3W", -10.0, -33.0, 3.4, Color(1.0, 0.55, 0.2), 2.3, 13.0, "dying_lamp")
-	lamp("DeckP3E", 15.0, -31.0, 3.4, Color(1.0, 0.55, 0.2), 2.6, 13.0)
+	lamp("DeckP3W", -10.0, -33.0, 3.4, Color(1.0, 0.68, 0.38), 3.2, 14.0, "dying_lamp")
+	lamp("DeckP3E", 15.0, -31.0, 3.4, Color(1.0, 0.68, 0.38), 3.4, 14.0)
 	_lz = 0.0
 
 
 func _ambulance(x: float, y: float, yaw: float) -> void:
 	var f := X(x, y, 0.0, yaw)
-	var white := M("AmbWhite", Color(0.82, 0.82, 0.8), 0.4, 0.0, true)
+	var white := M("AmbWhite", Color(0.5, 0.5, 0.48), 0.4, 0.0, true)
 	var red := M("AmbRed", Color(0.7, 0.06, 0.05), 0.4)
 	lbox(_furn, white, f, Vector3(0, 1.45, 0.6), Vector3(2.1, 2.2, 3.6))      # box body
 	lbox(_furn, white, f, Vector3(0, 0.95, -1.75), Vector3(2.0, 1.3, 1.5))    # cab

@@ -117,6 +117,7 @@ func move(target: Transform3D, cam: Transform3D, carrying := false) -> void:
 		cup.global_transform = (cam * pose * CUP_TO_FIST.affine_inverse()).scaled_local(Vector3.ONE * _scale)
 	else:
 		fist.global_transform = (cam * pose).scaled_local(Vector3.ONE * _scale)
+		FPHands.reach(fist.hand, cam, FPHands.ELBOW_L)   # as the cup's does, so one can turn into the other
 
 
 ## Back on the gun, exactly where it rests.

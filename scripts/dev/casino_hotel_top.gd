@@ -149,7 +149,7 @@ func _tower() -> void:
 	use("HotelTower")
 	var stone := M("HotelTowerStone", Color(0.46, 0.43, 0.38), 0.9, 0.0, true)
 	var wall_m := M("HotelTowerWall", Color(0.13, 0.05, 0.12), 0.85, 0.0, true)
-	var stripe := M("HotelTowerStripe", Color(0.24, 0.11, 0.2), 0.75, 0.0, true)
+	var stripe := M("HotelTowerStripe", Color(0.18, 0.085, 0.16), 0.78, 0.0, true)
 	# The drum: solid from the street to the gallery's floor, hollow above.
 	_arc(_ceil, stone, RIM + 0.05, WALL_R, 27.0, 333.0, -0.1, -0.1, HROOF + 0.4, HROOF + 0.4, true, 6.5)
 	for z in [0.0, F2 - 0.15, F3 - 0.15, F4 - 0.15, HROOF - 0.1]:
@@ -375,8 +375,8 @@ func _wishing_pool() -> void:
 # --- The service stair ------------------------------------------------------------------------------
 
 func _service_stair() -> void:
-	var wall: Material = b._pbr("painted_concrete")
-	var bare: Material = b._pbr("concrete_block")
+	var wall: Material = b._pbr("painted_wall")
+	var bare: Material = b._pbr("staff_floor")
 	var y0 := HY1 + T
 	var y1 := SY - T
 	gbox("ServiceBase", SX[0] - T, y0, -0.1, SX[1] + T, SY + T, F3, wall)
@@ -427,7 +427,7 @@ func _service_stair() -> void:
 
 func _top_walls() -> void:
 	# The outer walls across the floor's edge.
-	var edge: Material = b._pbr("painted_concrete")
+	var edge: Material = b._pbr("painted_wall")
 	for r in [[HX0 - T, HY0 - T, HX0, HY1 + T], [HX1, HY0 - T, HX1 + T, HY1 + T], [HX0 - T, HY0 - T, HX1 + T, HY0], [HX0 - T, HY1, HX1 + T, HY1 + T]]:
 		gbox("Hotel4Edge", r[0], r[1], F4 - SLAB, r[2], r[3], F4, edge)
 	gbox("Hotel4Floor", HX0, MID4, F4 - SLAB, HX1, HY1, F4, b._pbr("casino_carpet"))

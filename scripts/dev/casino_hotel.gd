@@ -98,11 +98,11 @@ func plank() -> Material: return M("HotelBoard", Color(0.36, 0.24, 0.13), 0.85, 
 ## The wallpaper of each kind of room: [ground, stripe].
 func _wallpaper(style: String) -> Array:
 	match style:
-		"Bar": return [M("PaperBar", Color(0.05, 0.12, 0.1), 0.8, 0.0, true), M("PaperBarS", Color(0.08, 0.18, 0.14), 0.7, 0.0, true)]
-		"Hall": return [M("PaperHall", Color(0.26, 0.07, 0.08), 0.85, 0.0, true), M("PaperHallS", Color(0.34, 0.12, 0.1), 0.8, 0.0, true)]
-		"Room": return [M("PaperRoom", Color(0.3, 0.25, 0.16), 0.9, 0.0, true), M("PaperRoomS", Color(0.37, 0.3, 0.19), 0.85, 0.0, true)]
-		"Suite": return [M("PaperSuite", Color(0.14, 0.05, 0.13), 0.8, 0.0, true), M("PaperSuiteS", Color(0.22, 0.09, 0.18), 0.7, 0.0, true)]
-	return [M("PaperLobby", Color(0.24, 0.05, 0.06), 0.85, 0.0, true), M("PaperLobbyS", Color(0.32, 0.09, 0.08), 0.8, 0.0, true)]
+		"Bar": return [M("PaperBar", Color(0.05, 0.12, 0.1), 0.8, 0.0, true), M("PaperBarS", Color(0.06, 0.14, 0.115), 0.75, 0.0, true)]
+		"Hall": return [M("PaperHall", Color(0.26, 0.07, 0.08), 0.85, 0.0, true), M("PaperHallS", Color(0.29, 0.085, 0.085), 0.8, 0.0, true)]
+		"Room": return [M("PaperRoom", Color(0.3, 0.25, 0.16), 0.9, 0.0, true), M("PaperRoomS", Color(0.325, 0.268, 0.17), 0.85, 0.0, true)]
+		"Suite": return [M("PaperSuite", Color(0.14, 0.05, 0.13), 0.8, 0.0, true), M("PaperSuiteS", Color(0.165, 0.063, 0.145), 0.75, 0.0, true)]
+	return [M("PaperLobby", Color(0.24, 0.05, 0.06), 0.85, 0.0, true), M("PaperLobbyS", Color(0.265, 0.062, 0.066), 0.8, 0.0, true)]
 
 
 ## Dressing on one stretch of wall face, `length` long round `fc`: wainscot and
@@ -154,7 +154,7 @@ func _dress(style: String, fc: Vector2, nrm: Vector2, length: float, h: float) -
 ## towards south/west and north/east; `hh` the height each is dressed to.
 func hwall(name: String, along_x: bool, line: float, a0: float, a1: float, f: float, h: float, gaps: Array, neg: String, pos: String, hh := 0.0) -> void:
 	_lz = f
-	var wall: Material = b._pbr("painted_concrete")
+	var wall: Material = b._pbr("painted_wall")
 	var top := hh if hh > 0.0 else h
 	var at := a0
 	for g: Array in gaps + [[a1, a1, 0.0]]:
@@ -316,7 +316,7 @@ func _boarded(x: float, y: float, z: float, yaw: float, w := 1.5, h := 1.9, lit 
 # --- Structure -------------------------------------------------------------------------------
 
 func _shell() -> void:
-	var wall: Material = b._pbr("painted_concrete")
+	var wall: Material = b._pbr("painted_wall")
 	var top := HROOF + SLAB
 	# The street floor: solid walls, nothing inside.
 	gbox("HotelBaseS", HX0 - T, HY0 - T, -0.1, HX1 + T, HY0 + T, F2, wall)
@@ -327,7 +327,7 @@ func _shell() -> void:
 	# Floors: carpet, the bar's planks, the laundry's concrete.
 	var carpet: Material = b._pbr("casino_carpet")
 	var planks: Material = b._pbr("dark_planks")
-	var bare: Material = b._pbr("concrete_block")
+	var bare: Material = b._pbr("staff_floor")
 	gbox("HotelFloor", HX0, MID, F2 - SLAB, HX1 - T, HY1, F2, carpet)
 	gbox("HotelFloorBar", BAR_X, HY0, F2 - SLAB, HX1, MID, F2, planks)
 	gbox("HotelFloorLaundry", HX0, HY0, F2 - SLAB, BAR_X, MID, F2, bare)
@@ -575,7 +575,10 @@ func _hotel_ceilings() -> void:
 		# Damp coming through.
 		for i in 3:
 			var s := rng.randf_range(0.25, 0.7)
-			cyl(_ceil, M("HotelDamp", m.albedo_color.darkened(0.35), 0.95, 0.0, true) if r[0].begins_with("Hotel30") else M("RoofStain", Color(0.07, 0.065, 0.05), 0.9), cx + rng.randf_range(-0.35, 0.35) * w, cy + rng.randf_range(-0.35, 0.35) * d, ROOM_H - 0.004, s, 0.004, 12)
+			var at := Vector2(cx + rng.randf_range(-0.35, 0.35) * w, cy + rng.randf_range(-0.35, 0.35) * d)
+			for k in 4:   # tide marks, each a little darker than the ceiling
+				cyl(_ceil, M("%sDamp%d" % [m.resource_name.trim_prefix("Detail"), k], m.albedo_color.darkened(0.05 + 0.05 * k), 0.95, 0.0, true),
+						at.x + 0.07 * s * k, at.y - 0.05 * s * k, ROOM_H - 0.004 - 0.001 * k, s * (1.0 - 0.19 * k), 0.004, 26)
 	_lz = F3
 	use("HotelGallery")
 	box(_ceil, ceiling_c(), (HX0 + HX1) * 0.5, (MID + HY1) * 0.5, z - 0.02, HX1 - HX0, HY1 - MID, 0.02)
@@ -818,7 +821,7 @@ func _laundry() -> void:
 	# Pipes, a leak.
 	for y in [-41.4, -40.9]:
 		seg(_ceil, M("Conduit", Color(0.5, 0.52, 0.5), 0.4), Vector3(HX0 + 0.2, y, 2.85), Vector3(BAR_X - 0.2, y, 2.85), 0.12, 0.12)
-	cyl(_items, M("Puddle", Color(0.03, 0.035, 0.04), 0.04), -49.4, -38.9, 0.0, 0.9, 0.005, 16)
+	cyl(_items, puddle(), -49.4, -38.9, 0.0, 0.9, 0.005, 16)
 	for t in [[-56.0, -37.6, true], [-50.0, -37.6, false]]:
 		box(_ceil, M("OvFixture", Color(0.6, 0.6, 0.62), 0.5), t[0], t[1], ROOM_H - 0.1, 0.25, 1.3, 0.1)
 		box(_items, tube(t[2]), t[0], t[1], ROOM_H - 0.14, 0.1, 1.2, 0.05)
@@ -1017,7 +1020,7 @@ func _room_302() -> void:
 	box(_furn, ceramic(), -44.9, -40.9, 0.0, 0.85, 1.8, 0.55)
 	box(_items, blood(), -44.9, -40.9, 0.545, 0.65, 1.55, 0.012)
 	solid(-44.9, -40.9, 0.0, 0.85, 1.8, 0.55)
-	cyl(_items, M("Puddle", Color(0.03, 0.035, 0.04), 0.04), -43.7, -40.4, 0.012, 0.95, 0.004, 16)
+	cyl(_items, puddle(), -43.7, -40.4, 0.012, 0.95, 0.004, 16)
 	box(_furn, ceramic(), -43.6, -39.45, 0.75, 0.6, 0.45, 0.16)
 	cyl(_furn, ceramic(), -43.6, -39.45, 0.0, 0.08, 0.75, 10)
 	box(_items, M("HotelMirror", Color(0.25, 0.27, 0.28), 0.05), -43.6, -39.18, 1.3, 0.7, 0.02, 0.9)

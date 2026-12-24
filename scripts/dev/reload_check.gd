@@ -518,7 +518,10 @@ func _at_rest() -> void:
 		elif is_at.origin.distance_to(rest.origin) > REST or not is_at.basis.is_equal_approx(rest.basis):
 			_problem("%s isn't back at rest (%.2f mm off)" % [part.name, is_at.origin.distance_to(rest.origin) * 1000.0])
 	var rig := _rig()
-	if rig.fist.is_visible_in_tree():
+	if rig.get("support") != null and rig.support > 0.99:
+		var on: Transform3D = rig.home(_p.camera.global_transform.affine_inverse())
+		if rig.pose.origin.distance_to(on.origin) > 0.004: _problem("the left hand isn't back on the grip (%.1f mm)" % (rig.pose.origin.distance_to(on.origin) * 1000.0))
+	elif rig.fist.is_visible_in_tree():
 		_problem("the reload hand is still out")
 	if rig.cup and (not rig.cup.visible or not rig.cup.transform.is_equal_approx(rig._cup_rest)):
 		_problem("the hand isn't back on the gun")

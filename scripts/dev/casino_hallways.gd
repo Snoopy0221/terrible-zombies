@@ -13,7 +13,7 @@ extends "res://scripts/dev/casino_overhaul.gd"
 ## 2 m is clear everywhere (hallways_check.gd walks them).
 
 const T := 0.3            ## wall thickness
-const LIGHT := 1.7        ## every hall lamp, brighter or dimmer together
+const LIGHT := 1.25       ## every hall lamp, brighter or dimmer together
 
 ## name: rectangles [x0, y0, x1, y1], ceiling height, style, doorways it joins
 ## [room, index of the doorway among that room's], start, direction.
@@ -90,7 +90,7 @@ func _hall(name: String, floor_m: Material, style: Dictionary, org: Vector2, dir
 		_ceil.solid(X(cx, cy, _h + size.y * 0.5), size)
 	var doors := _doors()
 	var edges := _outline(rects)
-	var wall: Material = b._pbr("painted_concrete")
+	var wall: Material = b._pbr("painted_wall")
 	for e: Array in edges:
 		var p0: Vector2 = e[0]
 		var p1: Vector2 = e[1]
@@ -539,7 +539,7 @@ func _bucket_and_mop(a: float, side: float) -> void:
 	var mf := f * Transform3D(Basis(Vector3.RIGHT, 0.14), Vector3(0.0, 0.1, -0.06))
 	_furn.cyl(wood(), mf, 0.014, 0.014, 1.5, 6)
 	_furn.solid(f.translated_local(Vector3(0, 0.3, 0)), Vector3(0.42, 0.6, 0.42))
-	_floor.cyl(M("Puddle", Color(0.03, 0.035, 0.04), 0.04), f.translated_local(Vector3(0.3, 0.001, -0.35)), 0.45, 0.45, 0.004, 14)
+	_floor.cyl(puddle(), f.translated_local(Vector3(0.3, 0.001, -0.35)), 0.45, 0.45, 0.004, 14)
 
 
 ## Pipes along a wall just under the ceiling, brackets every metre and a half.
@@ -729,7 +729,7 @@ func _buffet_hall() -> void:
 
 
 func _security_hall() -> void:
-	_hall("SecurityHall", b._pbr("concrete_block"), staff_style(Color(0.16, 0.2, 0.19), Color(0.42, 0.44, 0.4)), Vector2(12, -1.75), Vector2(1, 0), 1.9)
+	_hall("SecurityHall", b._pbr("staff_floor"), staff_style(Color(0.16, 0.2, 0.19), Color(0.42, 0.44, 0.4)), Vector2(12, -1.75), Vector2(1, 0), 1.9)
 	_tile_ceiling([[13.8, -1.8, true, false], [17.4, -1.8, false, false], [15.8, 0.75, true, false]], [[16.2, -2.7]])
 	# The checkpoint: a scanner arch wall to wall, the guard's counter in the alcove.
 	var arch := M("HallArch", Color(0.28, 0.3, 0.32), 0.4, 0.0, true)
@@ -989,7 +989,7 @@ func _fire_point(a: float, side: float) -> void:
 
 
 func _service_east() -> void:
-	_hall("ServiceEast", b._pbr("concrete_block"), staff_style(Color(0.13, 0.21, 0.2), Color(0.47, 0.48, 0.42)), Vector2(32.9, 11.8), Vector2(1, 0), 1.6)
+	_hall("ServiceEast", b._pbr("staff_floor"), staff_style(Color(0.13, 0.21, 0.2), Color(0.47, 0.48, 0.42)), Vector2(32.9, 11.8), Vector2(1, 0), 1.6)
 	_tile_ceiling([[34.5, 10.2, true, true], [38.4, 11.7, false, false], [42.6, 11.7, true, false], [38.7, 15.3, true, true]], [[36.6, 11.4]])
 	_pipes(Vector2(33.0, 13.4), Vector2(36.8, 13.4), Vector2(0, -1))
 	# Guide stripes on the floor: green to security, amber to the pit.
@@ -1070,7 +1070,7 @@ func _kitchen_pass() -> void:
 
 
 func _office_pass() -> void:
-	_hall("OfficePass", b._pbr("concrete_block"), staff_style(Color(0.13, 0.21, 0.2), Color(0.47, 0.48, 0.42)), Vector2(37, 2.75), Vector2(1, 0), 1.6)
+	_hall("OfficePass", b._pbr("staff_floor"), staff_style(Color(0.13, 0.21, 0.2), Color(0.47, 0.48, 0.42)), Vector2(37, 2.75), Vector2(1, 0), 1.6)
 	_tile_ceiling([[39.0, 2.7, true, false]], [])
 	leaf(0.35, 1.0, 1.45, 2.6, "steel", 0.05)
 	bench(2.75, 1.0, 1.4, M("HallBenchGrey", Color(0.2, 0.22, 0.23), 0.7))

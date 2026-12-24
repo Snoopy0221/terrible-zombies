@@ -43,7 +43,7 @@ func _ready() -> void:
 			env.volumetric_fog_density = 0.014
 			env.volumetric_fog_albedo = Color(0.72, 0.68, 0.64)
 			env.sdfgi_bounce_feedback = 0.75
-			env.sdfgi_energy = 1.6
+			env.sdfgi_energy = 1.9
 			# The fourth, widest ring of bounced light starts 50 m out: nothing you can see is lit by it.
 			env.sdfgi_cascades = 3
 			env.tonemap_exposure = 2.0

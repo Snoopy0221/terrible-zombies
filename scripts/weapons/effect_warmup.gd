@@ -4,13 +4,14 @@ extends Node3D
 ## build its shaders. Otherwise the first shot, burst or pill waits for them.
 ## The player adds one; it removes itself.
 
+const GunFinish := preload("res://scripts/weapons/gun_finish.gd")
 const TIME := 2.0                  ## seconds it stays
 
 
 func _ready() -> void:
 	visible = false
 	for sample: Array in Meatball.samples() + Splat.samples() + EnergyWave.samples() \
-			+ PillBottle.samples() + PackCamo.samples() + AcidStream.samples():
+			+ PillBottle.samples() + PackCamo.samples() + GunFinish.samples() + AcidStream.samples():
 		var mi := MeshInstance3D.new()
 		mi.mesh = sample[0]
 		mi.material_override = sample[1]

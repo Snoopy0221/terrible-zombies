@@ -93,11 +93,11 @@ func lamp(name: String, x: float, y: float, z: float, color: Color, energy: floa
 	var l := OmniLight3D.new()
 	l.name = name
 	l.light_color = color
-	l.light_energy = energy
+	l.light_energy = energy * b.LAMP_EVEN
 	l.omni_range = reach
-	l.omni_attenuation = 1.2
+	l.omni_attenuation = b.LAMP_FADE
 	l.light_volumetric_fog_energy = b.LAMP_FOG
-	l.light_specular = 0.2   # a full one is a white ball on every polished floor
+	l.light_specular = 0.22   # a full one is a white ball on every polished floor
 	l.position = P(x, y, z)
 	b._add(_lamps, l)
 	if group != "":
@@ -134,9 +134,9 @@ func ring(k: Kit, m: Material, cx: float, cy: float, z: float, rx: float, ry: fl
 
 # --- Materials ------------------------------------------------------------------------
 
-func marble() -> Material: return M("OvMarble", Color(0.78, 0.76, 0.72), 0.25, 0.0, true)
+func marble() -> Material: return M("OvMarble", Color(0.58, 0.56, 0.52), 0.42, 0.0, true)
 func dark_marble() -> Material: return M("OvDarkMarble", Color(0.13, 0.12, 0.12), 0.2, 0.0, true)
-func gold() -> Material: return M("OvGold", Color(0.85, 0.65, 0.28), 0.25)
+func gold() -> Material: return M("OvGold", Color(0.78, 0.6, 0.29), 0.42)
 func crown_c() -> Material: return M("OvCrown", Color(0.72, 0.6, 0.42), 0.5, 0.0, true)
 func base_c() -> Material: return M("OvBaseboard", Color(0.06, 0.04, 0.03), 0.5, 0.0, true)
 func concrete() -> Material: return M("OvConcrete", Color(0.42, 0.42, 0.41), 0.9, 0.0, true)
@@ -245,7 +245,7 @@ func _trim_face(room: String, fc: Vector2, nrm: Vector2, length: float, z0: floa
 func _wall_panels(f: Transform3D, room: String, length: float, count: int, wall_h: float) -> void:
 	var paper := M("OvPaper" + room, {"Lobby": Color(0.52, 0.39, 0.23), "Buffet": Color(0.55, 0.42, 0.2), "Slots": Color(0.32, 0.15, 0.37),
 			"Pit": Color(0.16, 0.34, 0.23), "Lounge": Color(0.4, 0.16, 0.24)}.get(room, Color(0.47, 0.14, 0.13)), 0.85, 0.0, true)
-	var stripe := M("OvPaperStripe" + room, (paper as StandardMaterial3D).albedo_color.darkened(0.22), 0.85, 0.0, true)
+	var stripe := M("OvPaperStripe" + room, (paper as StandardMaterial3D).albedo_color.darkened(0.1), 0.85, 0.0, true)
 	var n := count * 2 if count else maxi(1, int(round(length / 3.0)))
 	var pitch := length / n
 	var w := pitch - 1.15
@@ -566,14 +566,17 @@ func blood_trail(x0: float, y0: float, x1: float, y1: float, n: int, fresh := fa
 		var t := float(i) / float(maxi(n - 1, 1))
 		var x := lerpf(x0, x1, t) + rng.randf_range(-0.15, 0.15)
 		var y := lerpf(y0, y1, t) + rng.randf_range(-0.15, 0.15)
-		box(_floor, m, x, y, 0.004 + i * 0.0002, rng.randf_range(0.25, 0.5), rng.randf_range(0.12, 0.3), 0.004, atan2(y1 - y0, x1 - x0) + rng.randf_range(-0.4, 0.4))
+		var long := rng.randf_range(0.25, 0.5)
+		var wide := rng.randf_range(0.12, 0.3)
+		var yaw := atan2(y1 - y0, x1 - x0) + rng.randf_range(-0.4, 0.4)
+		_floor.cyl(m, X(x, y, 0.002 + i * 0.0002, yaw) * Transform3D(Basis.from_scale(Vector3(long * 0.75, 1.0, wide * 0.6)), Vector3.ZERO), 1.0, 0.9, 0.003, 14)
 
 
 func pool(x: float, y: float, r: float, fresh := true) -> void:
-	cyl(_floor, blood() if fresh else old_blood(), x, y, 0.003, r, 0.004, 14)
+	cyl(_floor, blood() if fresh else old_blood(), x, y, 0.003, r, 0.004, 22)
 	for i in 5:
 		var a := rng.randf() * TAU
-		cyl(_floor, blood() if fresh else old_blood(), x + cos(a) * r * 1.2, y + sin(a) * r * 1.2, 0.003, r * rng.randf_range(0.15, 0.35), 0.004, 8)
+		cyl(_floor, blood() if fresh else old_blood(), x + cos(a) * r * 1.2, y + sin(a) * r * 1.2, 0.003, r * rng.randf_range(0.15, 0.35), 0.004, 14)
 
 
 func handprint(x: float, y: float, z: float, yaw: float) -> void:
@@ -590,7 +593,7 @@ func _garage_ov() -> void:
 	use("Garage")
 	# Cars (were plain blocks): same spots, sizes and colours.
 	var paints := [M("OvCarRed", Color(0.55, 0.08, 0.08), 0.35), M("OvCarBlue", Color(0.12, 0.18, 0.45), 0.35),
-			M("OvCarWhite", Color(0.75, 0.75, 0.75), 0.35)]
+			M("OvCarWhite", Color(0.5, 0.5, 0.48), 0.35)]
 	# The last one moved south, off the ramp up to P2 (casino_garage_levels.gd).
 	var spots := [[-19.5, -37.5], [-10.5, -39.0], [10.5, -38.25], [19.5, -36.75], [-19.5, -26.25], [19.5, -29.6]]
 	for i in spots.size():
@@ -984,7 +987,9 @@ func _lounge_ov() -> void:
 	painting(14.84, 42.0, z + 2.2, PI * 0.5, 2.0, 1.3, Color(0.2, 0.4, 0.3))
 	for i in 40:
 		box(_floor, glass(), -11.5 + rng.randf_range(-1.2, 1.2), 41.0 + rng.randf_range(-3.5, 3.5), z, 0.04, 0.03, 0.006, rng.randf() * TAU)
-	cyl(_floor, M("OvChampagne", Color(0.9, 0.85, 0.5, 0.6), 0.1), -11.0, 39.0, z + 0.002, 0.6, 0.003, 14)
+	var wine: StandardMaterial3D = M("OvChampagne", Color(0.3, 0.24, 0.1, 0.35), 0.06)   # only a wet shine
+	wine.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cyl(_floor, wine, -11.0, 39.0, z + 0.002, 0.6, 0.003, 26)
 	pool(5.0, 48.0, 0.6)
 	blood_trail(5.0, 48.0, 1.5, 52.5, 12, true)
 	lamp("LoungeBalcony", 0.0, 31.0, z + 2.6, Color(1.0, 0.7, 0.35), 1.0, 8.0, "dying_lamp")
@@ -1158,7 +1163,7 @@ func _detail_pass_2() -> void:
 
 ## A sofa facing `yaw`, `length` long, standing on z.
 func _sofa(x: float, y: float, z: float, length: float, yaw: float) -> void:
-	var velvet_m := M("OvSofa", Color(0.45, 0.08, 0.35), 0.9, 0.0, true)
+	var velvet_m := M("OvSofa", Color(0.3, 0.07, 0.22), 0.9, 0.0, true)
 	var f := X(x, y, z, yaw)
 	lbox(_furn, dark_wood(), f, Vector3(0, 0.08, 0), Vector3(length, 0.08, 0.95))
 	for sx in [-1.0, 1.0]:

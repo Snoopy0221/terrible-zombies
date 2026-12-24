@@ -22,10 +22,21 @@ const SKINS := [Color(0.82, 0.64, 0.53), Color(0.78, 0.61, 0.51), Color(0.38, 0.
 ## Looks whose arms are bare (the sleeve surfaces get the skin material).
 const BARE_ARMS := [false, true, false, false]
 
+## Where each pose's wrist is and the way its forearm runs from there (measured on the mesh).
+const WRISTS := {
+	"HandL": [Vector3(-0.0168, -0.0477, 0.0483), Vector3(-0.066, -0.109, 0.2)],
+	"HandR": [Vector3(0.0246, -0.0158, 0.0476), Vector3(0.031, -0.064, 0.2)],
+	"FistL": [Vector3(-0.0246, -0.0158, 0.0476), Vector3(-0.031, -0.064, 0.2)],
+	"FistR": [Vector3(0.0246, -0.0158, 0.0476), Vector3(0.031, -0.064, 0.2)],
+}
+## The player's elbows, in the camera's space: out to the sides, below the view.
+const ELBOW_L := Vector3(-0.25, -0.44, -0.2)
+const ELBOW_R := Vector3(0.36, -0.46, 0.02)
+
 static var _meshes := {}            ## pose name -> Mesh
-static var _skin: StandardMaterial3D
+static var _skin: ShaderMaterial
 static var _nail: StandardMaterial3D
-static var _sleeve: StandardMaterial3D
+static var _sleeve: ShaderMaterial
 static var _look := -1
 
 
@@ -38,18 +49,20 @@ static func set_look(look: int) -> void:
 	_look = look
 	var i := clampi(look, 0, SKINS.size() - 1)
 	var skin: Color = SKINS[i]
-	_skin.albedo_color = skin
-	_skin.subsurf_scatter_strength = 0.35 if skin.v > 0.5 else 0.22
+	_skin.set_shader_parameter("tint", skin)
+	_skin.set_shader_parameter("scatter", 0.35 if skin.v > 0.5 else 0.22)
 	# nails: the skin lightened and cooled, more so on darker skin (paler nail beds)
 	_nail.albedo_color = skin.lerp(Color(0.93, 0.8, 0.78), 0.45 if skin.v > 0.5 else 0.38)
+	_sleeve.set_shader_parameter("cloth", not BARE_ARMS[i])
+	_sleeve.set_shader_parameter("bare", BARE_ARMS[i])
+	_skin.set_shader_parameter("bare", BARE_ARMS[i])
+	_sleeve.set_shader_parameter("over", 0.0004 if BARE_ARMS[i] else 0.0035)
 	if BARE_ARMS[i]:   # bare arms: the "sleeve" is more skin
-		_sleeve.albedo_color = skin
-		_sleeve.roughness = _skin.roughness
-		_sleeve.normal_scale = 0.1
+		_sleeve.set_shader_parameter("tint", skin)
+		_sleeve.set_shader_parameter("roughness", 0.52)
 	else:
-		_sleeve.albedo_color = PlayerPuppet.SLEEVES[i] if i < PlayerPuppet.SLEEVES.size() else Color(0.1, 0.1, 0.1)
-		_sleeve.roughness = 0.93
-		_sleeve.normal_scale = 0.5
+		_sleeve.set_shader_parameter("tint", PlayerPuppet.SLEEVES[i] if i < PlayerPuppet.SLEEVES.size() else Color(0.1, 0.1, 0.1))
+		_sleeve.set_shader_parameter("roughness", 0.9)
 
 
 ## A new hand in this pose ("HandR", "HandL", "FistR", "FistL"), its origin the
@@ -65,6 +78,14 @@ static func make(pose: String) -> MeshInstance3D:
 	mi.name = pose
 	mi.mesh = _meshes.get(pose)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var bend: Array = WRISTS.get(pose, [Vector3.ZERO, Vector3.BACK])
+	mi.set_instance_shader_parameter("wrist", bend[0])
+	mi.set_instance_shader_parameter("arm", (bend[1] as Vector3).normalized())
+	mi.set_instance_shader_parameter("toward", (bend[1] as Vector3).normalized())
+	if pose == "HandL":   # modelled with its elbow bent up; straightened, that's off the screen
+		mi.set_instance_shader_parameter("elbow", 0.237)
+		mi.set_instance_shader_parameter("upper", Vector3(-0.035, 0.078, 0.3).normalized())
+	mi.extra_cull_margin = 0.4
 	if mi.mesh == null:
 		push_warning("FPHands: no pose %s" % pose)
 		return mi
@@ -83,37 +104,35 @@ static func make(pose: String) -> MeshInstance3D:
 static func _materials() -> void:
 	if _skin:
 		return
-	_skin = StandardMaterial3D.new()
-	_skin.resource_name = "fp_skin"
-	_skin.roughness = 0.52
-	_skin.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
-	_skin.subsurf_scatter_enabled = true
-	_skin.subsurf_scatter_skin_mode = true
-	_skin.rim_enabled = true          # a soft sheen at grazing angles, as skin has
-	_skin.rim = 0.18
-	_skin.rim_tint = 0.6
-	# fine pores and creases, so the skin isn't plastic (mapped by position: the hands have no UVs)
-	_skin.uv1_triplanar = true
-	_skin.uv1_scale = Vector3(40, 40, 40)
-	_skin.normal_enabled = true
-	_skin.normal_texture = _noise_normal(0.06, 3.0)
-	_skin.normal_scale = 0.3
+	_skin = _arm_material("fp_skin", _noise_normal(0.06, 3.0))
 	_nail = StandardMaterial3D.new()
 	_nail.resource_name = "fp_nail"
 	_nail.roughness = 0.28
 	_nail.clearcoat_enabled = true
 	_nail.clearcoat = 0.4
-	_sleeve = StandardMaterial3D.new()
-	_sleeve.resource_name = "fp_sleeve"
-	_sleeve.roughness = 0.93
-	_sleeve.uv1_triplanar = true
-	_sleeve.uv1_scale = Vector3(60, 60, 60)
-	_sleeve.normal_enabled = true
-	_sleeve.normal_texture = _noise_normal(0.25, 2.0)   # cloth weave
-	_sleeve.normal_scale = 0.5
+	_sleeve = _arm_material("fp_sleeve", _noise_normal(0.25, 2.0))   # cloth weave
 	var look := _look
 	_look = -2
 	set_look(look)
+
+
+static func _arm_material(name: String, pores: Texture2D) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.resource_name = name
+	m.shader = preload("res://shaders/fp_arm.gdshader")
+	m.set_shader_parameter("pores", pores)
+	m.set_shader_parameter("patches", preload("res://resources/materials/grime_mask.tres"))
+	return m
+
+
+## Bends a hand's wrist so its forearm runs to the player's elbow. Every frame, once the gun
+## it's on is placed; `camera` is where the player's eyes are.
+static func reach(hand: MeshInstance3D, camera: Transform3D, elbow: Vector3) -> void:
+	if hand == null or not hand.is_visible_in_tree() or not WRISTS.has(String(hand.name)):
+		return
+	var at: Vector3 = WRISTS[String(hand.name)][0]
+	var to := hand.global_transform.affine_inverse() * (camera * elbow) - at
+	hand.set_instance_shader_parameter("toward", to.normalized())
 
 
 static func _noise_normal(frequency: float, bump: float) -> NoiseTexture2D:

@@ -33,9 +33,11 @@ const GRAVITY := 9.8
 ## flies that far without looking again: a third of the raycasts, and it lands on the
 ## same spot (gravity bends its path by about 3 mm meanwhile).
 const LOOK_AHEAD := 3
-const COLOR := Color(0.5, 0.01, 0.02)
+const COLOR := Color(0.27, 0.008, 0.012)
+const WET := 0.55   ## its roughness: any lower and thin marks mirror the lamps
 
 static var _textures := {}        ## kind -> [Texture2D], once drawn
+static var _wet: ImageTexture     ## how shiny blood is: the decals' ORM texture
 static var _images := {}          ## kind -> [Image], drawn on a worker thread
 static var _task := -1
 
@@ -370,6 +372,7 @@ func _next_splat(kind: String) -> Decal:
 
 func _decal(kind: String, layers: int) -> Decal:
 	var d := Decal.new()
+	d.texture_orm = _wet
 	d.texture_albedo = _pick(kind)
 	d.cull_mask = layers
 	d.albedo_mix = 1.0
@@ -397,6 +400,9 @@ func ready_to_paint() -> bool:
 		for kind: String in _images:
 			_textures[kind] = (_images[kind] as Array).map(func(img: Image) -> Texture2D: return ImageTexture.create_from_image(img))
 		_images.clear()
+		var orm := Image.create(8, 8, false, Image.FORMAT_RGBA8)
+		orm.fill(Color(1.0, WET, 0.0, 1.0))
+		_wet = ImageTexture.create_from_image(orm)
 		_keep_in_atlas()
 	return not _textures.is_empty()
 
@@ -409,6 +415,7 @@ func _keep_in_atlas() -> void:
 		for tex: Texture2D in _textures[kind]:
 			var d := Decal.new()
 			d.texture_albedo = tex
+			d.texture_orm = _wet
 			d.visible = false
 			add_child(d, false, Node.INTERNAL_MODE_BACK)
 

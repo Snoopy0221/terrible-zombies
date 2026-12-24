@@ -11,6 +11,8 @@ extends Node3D
 ## Blender names; find them with find_child(name, true, false).
 
 ## Gun position relative to the camera at the hip and fully aimed.
+const GunFinish := preload("res://scripts/weapons/gun_finish.gd")
+
 @export var hip_position := Vector3(0.2, -0.22, -0.5)
 @export var ads_position := Vector3(0.0, -0.17, -0.42)
 ## Slight inward cant at the hip (radians), straightened when aimed.
@@ -52,8 +54,8 @@ var motion_rotation := Vector3.ZERO
 
 ## Sprinting: the gun comes down and in, muzzle angled across the body and down,
 ## canted, the way it's carried running (the hands go with it).
-const SPRINT_OFFSET := Vector3(-0.05, -0.015, 0.03)
-const SPRINT_ROTATION := Vector3(-0.1, 0.55, 0.5)
+const SPRINT_OFFSET := Vector3(-0.045, -0.03, 0.045)
+const SPRINT_ROTATION := Vector3(-0.11, 0.46, 0.3)
 
 ## Set by subclasses in _animate(): extra offset on top of the hip/aim pose.
 var pose_offset := Vector3.ZERO
@@ -70,6 +72,8 @@ var _hand_l: MeshInstance3D
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_READY:
+		GunFinish.apply(self)
 	if what == NOTIFICATION_READY and hands:
 		_add_hands()
 
@@ -190,3 +194,6 @@ func _process(delta: float) -> void:
 	rotation = hip_rotation * (1.0 - a) + pose_rotation + HOLSTER_ROTATION * holster \
 			+ SPRINT_ROTATION * sprint + motion_rotation
 	_after_pose(delta)
+	var camera := (get_parent() as Node3D).global_transform
+	FPHands.reach(_hand_l, camera, FPHands.ELBOW_L)
+	FPHands.reach(_hand_r, camera, FPHands.ELBOW_R)

@@ -36,6 +36,7 @@ var stand_height := 0.92
 
 var _scene: PackedScene
 var _owner: Node3D
+var _who := randi()   ## what it looks like up close (ZombieSkin)
 var _skel_xform := Transform3D()   # skeleton space -> zombie space
 var _rest_bones := {}              # bone name -> Transform3D in zombie space (idle stance)
 var _bone_part := {}               # bone index -> part name ("" = not driven)
@@ -402,6 +403,7 @@ func _pos(bone_name: String) -> Vector3:
 func _instance(owner: Node3D) -> Node3D:
 	var node := _scene.instantiate() as Node3D
 	owner.add_child(node)
+	ZombieSkin.dress(node, _who)
 	# The renderer follows the bones for the skin's bounds; the margin covers a
 	# frame's lag. (A wide one puts every zombie in shadow maps it isn't near.)
 	for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):

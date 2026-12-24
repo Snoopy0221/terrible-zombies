@@ -956,3 +956,13 @@ hotel 83 to 92, 24 zombies 78 to 91, 42 zombies 55 to 80, 64 zombies 25 to 61, c
 - 1080p, RTX 3060, no limit, average fps High / Medium / Low: rooms 126 / 182 / 261, hotel 105 / 150 / 244, 24 zombies 100 / 115 / 113.
   Graphics card on High, standing on the main floor: no limit 98% and 169 W, 90 fps 72% and 148 W, 60 fps 45% and 119 W.
 - `perf_bench.gd` takes `--quality=0..2` and measures High unless told otherwise.
+
+## 2026-12-24: Realistic look: surfaces, light, hands, guns and zombies
+- **Surfaces:** `art/make_surfaces.py` (Blender's Python) makes the two texture sheets in `assets/textures/surfaces/`. `scripts/dev/casino_surfaces.gd` says what each material is made of (wood, marble, brass, cloth, concrete...). Props share `surface_detail`, solid boxes use `surface_box`. `scenes/casino.tscn` and `casino_details/*.res` are generated: change the builders and run `build_casino_map.gd`.
+- **Light and camera:** softer lamps, glow and shading, less vignette and lens distortion, a real flashlight beam pattern.
+- **Hands and running:** `shaders/fp_arm.gdshader` bends the arms at the elbow. Guns swing with the stride and the arms breathe, harder after a sprint. The pistol is held in two hands; the left lets go to sprint, slash, take a pill or switch guns.
+- **Guns:** `gun_finish.gd` and its shader add worn steel, paint, polymer and wood. Damage, ammo and reload times are unchanged.
+- **Zombies and corpses:** new skin, cloth and eye shaders (`zombie_skin.gd`), wet blood.
+- **Checks:** `reload_check.gd` now expects the left hand back on the pistol grip after a reload, not hidden. All checks pass. Not tested with two real co-op players.
+- **Fps (no limit, before -> now on High):** rooms 126 -> 110, hotel 105 -> 94, 24 zombies 100 -> 87. Now on Medium: rooms 160, 24 zombies 99. Now on Low: 244 and 131.
+- **Still weak:** flat blue fountain water, boxy cars, chairs and sofas, flat round blood pools, smooth zombie hair.

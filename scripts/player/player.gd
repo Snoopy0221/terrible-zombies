@@ -103,8 +103,11 @@ const KNIFE_FOREARM := Vector3(0.35, -0.9, 0.25)
 ## Weapon switch: how far the old gun dips out and the new one rises from (metres).
 const SWITCH_DIP := 0.3
 ## Sprinting with the pistol: held up near the chest, muzzle tipped up and in.
-const PISTOL_SPRINT_OFFSET := Vector3(-0.06, 0.1, 0.03)
-const PISTOL_SPRINT_ROTATION := Vector3(0.55, 0.35, 0.3)
+const PISTOL_SPRINT_OFFSET := Vector3(-0.03, 0.045, 0.05)
+const PISTOL_SPRINT_ROTATION := Vector3(0.38, 0.3, 0.26)
+## The arm with the pistol pumps as you run: this far at each end of the swing.
+const PISTOL_PUMP := Vector3(-0.022, 0.022, -0.055)
+const PISTOL_PUMP_TURN := Vector3(0.17, 0.06, 0.07)
 ## Projectiles start this far along the aim line if the gun has no muzzle node.
 const PROJECTILE_FALLBACK_OFFSET := 0.5
 ## Keys for the weapon_1..weapon_N actions, registered at runtime if missing.
@@ -115,10 +118,12 @@ var _swing := -1.0   # 0..1 while the knife is slashing, -1 when idle
 var _ads := 0.0      # 0 = hip, 1 = fully aimed down the sights
 var _base_fov := 80.0
 const EffectWarmup := preload("res://scripts/weapons/effect_warmup.gd")
+const GunFinish := preload("res://scripts/weapons/gun_finish.gd")
 const PistolReload := preload("res://scripts/weapons/pistol_reload.gd")
 var _pistol_reload := PistolReload.new()   # its magazine change (the other guns' are in their views)
 var _slide := 0.0    # 0..1 back
 var _reload_hand: ViewHand
+var _pistol_hand: MeshInstance3D
 
 # Movement feel: camera bob, the sprint pose, look sway, landing dip.
 ## Metres walked per footstep, walking and sprinting (one bob cycle = two steps).
@@ -137,6 +142,17 @@ const SPRINT_JOLT := Vector3(0.0, 0.009, 0.014)
 const SPRINT_JOLT_PITCH := 0.035
 const SPRINT_PUMP := 0.007
 const GUN_BOB_TURN := Vector2(0.012, 0.04)
+## Sprinting, the gun swings across the body with the stride (m sideways, down, back), and
+## turns with it (rad: pitch, yaw, roll) a little later: the hands lead, the barrel follows.
+const RUN_SWING := Vector3(0.021, 0.014, 0.015)
+const RUN_TURN := Vector3(0.028, 0.07, 0.065)
+## Into and out of the sprint pose the gun goes by way of a low arc.
+const SPRINT_ARC := 0.035
+## Standing still the arms breathe (m, rad) and drift; out of breath from running, more and faster.
+const BREATH := Vector2(0.0022, 0.0045)
+const BREATH_RATE := Vector2(1.5, 3.1)    ## rad/s: calm, out of breath
+const WINDED := Vector2(5.0, 7.0)         ## s of sprinting to be out of breath, and to get it back
+const WINDED_MORE := 2.4
 const SPRINT_IN := 0.3    ## s into the sprint pose
 const SPRINT_OUT := 0.18  ## s back to ready (quicker: you want to shoot)
 const SPRINT_FOV := 4.0   ## degrees wider at full sprint
@@ -149,6 +165,10 @@ var _move := 0.0          ## smoothed ground speed / walking speed
 var _phase := 0.0         ## bob phase (radians, PI per footstep)
 var _since_shot := 10.0
 var _look_sway := Vector2.ZERO
+var _stride := 0.0         ## -1..1: where the running arms are in their swing
+var _breath := 0.0         ## radians
+var _drift := 0.0          ## s, for the slow drift of a held gun
+var _winded := 0.0         ## 0 calm .. 1 out of breath
 var _was_on_floor := true
 
 # --- How the body moves (scripts/dev/movement_check.gd measures all of this) ---
@@ -231,6 +251,8 @@ func _ready() -> void:
 	_reload_hand.visible = false
 	camera.add_child(_reload_hand)
 	_pistol_reload.setup_pistol(_pistol, _magazine, _reload_hand)
+	GunFinish.apply(_pistol)
+	GunFinish.apply(_knife_pivot)
 	_add_hands()
 	health.max_health = Config.player_max_health
 	health.changed.connect(func(current: float, maximum: float) -> void:
@@ -668,10 +690,13 @@ func _process(delta: float) -> void:
 		_pistol_reload.animate(delta)
 		_pistol.position = PISTOL_REST.lerp(PISTOL_ADS, aim) \
 				+ Vector3(0.0, -dip, _recoil * 0.08 * kick) + _pistol_reload.pos \
-				+ GunView.HOLSTER_OFFSET * holster + PISTOL_SPRINT_OFFSET * sprint_pose + gun_bob[0]
+				+ GunView.HOLSTER_OFFSET * holster + PISTOL_SPRINT_OFFSET * sprint_pose + PISTOL_PUMP * _stride + gun_bob[0]
 		_pistol.rotation = Vector3(_recoil * 0.25 * kick, 0.0, 0.0) + _pistol_reload.rot \
-				+ GunView.HOLSTER_ROTATION * holster + PISTOL_SPRINT_ROTATION * sprint_pose + gun_bob[1]
+				+ GunView.HOLSTER_ROTATION * holster + PISTOL_SPRINT_ROTATION * sprint_pose + PISTOL_PUMP_TURN * _stride + gun_bob[1]
+		# The left hand lets go to run, slash or take a pill.
+		_pistol_reload.support = 1.0 - maxf(sprint_pose, minf(holster * 2.0, 1.0))
 		_pistol_reload.follow(camera.global_transform)
+		FPHands.reach(_pistol_hand, camera.global_transform, FPHands.ELBOW_R)
 	_reload_hand.visible = _reload_hand.visible and _pistol.visible
 	# Slide snaps back on the shot and returns before the kick settles. On the
 	# last round it locks back until a reload lets it run forward near the end.
@@ -775,9 +800,37 @@ func _update_motion(delta: float) -> Array:
 	var jolt := pow(0.5 + 0.5 * cos(lag * 2.0), 6.0) * run
 	offset += Vector3(0.0, -jolt * SPRINT_JOLT.y, jolt * SPRINT_JOLT.z + sin(lag) * SPRINT_PUMP * run)
 	rot.x -= jolt * SPRINT_JOLT_PITCH
+	_run_and_breathe(delta, s, w)
+	offset += _held[0]
+	rot += _held[1]
 	offset += Vector3(_gun_x.x, _gun_y.x, _gun_z.x) * calm
 	rot += Vector3(_gun_pitch.x, 0.0, _gun_roll.x) * calm
 	return [offset, rot]
+
+
+var _held := [Vector3.ZERO, Vector3.ZERO]   ## what _run_and_breathe adds to the gun: offset, rotation
+
+
+## The arms' own movement: their swing while running (`s` into the sprint, `w` how much the
+## walk counts), and breathing and a slow drift, which are all there is when you stand still.
+func _run_and_breathe(delta: float, s: float, w: float) -> void:
+	_winded = move_toward(_winded, 1.0 if _sprint > 0.5 else 0.0, delta / (WINDED.x if _sprint > 0.5 else WINDED.y))
+	_breath = fmod(_breath + delta * lerpf(BREATH_RATE.x, BREATH_RATE.y, _winded), TAU)
+	_drift = fmod(_drift + delta, 2000.0)
+	var run := s * w
+	var a := _phase - 0.7
+	_stride = sin(a) * run
+	# One side of the stride is a little stronger, as nobody runs evenly.
+	var swing := sin(a) + 0.16 * sin(a * 2.0 + 0.6)
+	var offset := Vector3(swing * RUN_SWING.x, -(0.5 - 0.5 * cos(a * 2.0)) * RUN_SWING.y, sin(a + 0.4) * RUN_SWING.z) * run
+	var rot := Vector3(cos(a * 2.0 - 0.5) * RUN_TURN.x, sin(a - 0.35) * RUN_TURN.y, sin(a - 0.2) * RUN_TURN.z) * run
+	offset.y -= sin(_sprint * PI) * SPRINT_ARC
+	var still := lerpf(1.0, 0.06, smoothstep(0.0, 1.0, _ads)) * (1.0 - 0.6 * w) * (1.0 + (WINDED_MORE - 1.0) * _winded)
+	# In quicker than out, then a pause.
+	var chest := sin(_breath + 0.45 * sin(_breath))
+	offset += Vector3(sin(_drift * 0.53) * 0.4, chest, 0.35 * chest) * BREATH.x * still
+	rot += Vector3(chest * 0.8 + 0.4 * sin(_drift * 0.71 + 1.0), 0.6 * sin(_drift * 0.43), 0.7 * sin(_drift * 0.37 + 2.0)) * BREATH.y * still
+	_held = [offset, rot]
 
 
 func take_hit(hit: Hit) -> void:
@@ -1153,6 +1206,7 @@ func _current_spread(weapon: WeaponDef) -> float:
 ## is hidden.
 func _add_hands() -> void:
 	var on_grip := FPHands.make("HandR")
+	_pistol_hand = on_grip
 	_pistol.add_child(on_grip)
 	on_grip.transform = Transform3D(Basis().scaled(Vector3.ONE * PISTOL_HAND_SCALE), PISTOL_GRIP)
 	for part in ["Fist", "KnucklePad", "Thumb", "Wrist", "Forearm"]:

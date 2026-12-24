@@ -1,0 +1,19 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/surface_box.gdshader" id="1_s"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/textures/surfaces/surface_color.png" id="2_c"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/textures/surfaces/surface_shape.png" id="3_n"]
+[ext_resource type="Texture2D" path="res://resources/materials/grime_mask.tres" id="4_g"]
+
+[resource]
+resource_name = "Surface"
+shader = ExtResource("1_s")
+shader_parameter/surface_color = ExtResource("2_c")
+shader_parameter/surface_shape = ExtResource("3_n")
+shader_parameter/grime_noise = ExtResource("4_g")
+shader_parameter/tint = Color(0.52, 0.49, 0.43, 1)
+shader_parameter/kind = 6
+shader_parameter/tile = Vector2(2.4, 2.4)
+shader_parameter/roughness = 0.75
+shader_parameter/dirt = 1.0
+shader_parameter/peel = 0.66

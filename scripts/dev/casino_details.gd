@@ -10,9 +10,10 @@ extends RefCounted
 ##   - items (plates, food, glasses, chips, papers...) and floor clutter
 ##     (fallen chairs, cones, litter): no collision, no shadows, not baked into
 ##     the navmesh.
-## Plain materials are folded into a few shared ones that take their colour from
-## the vertices (matte or shiny, grimy or clean), so each mesh is only a handful
-## of surfaces; glass and glowing parts keep their own.
+## Plain materials are folded into one shared one (shaders/surface_detail.gdshader): the
+## vertices say what colour and kind of surface each part is (casino_surfaces.gd), which
+## way its grain runs and where its edges are, so each mesh is only a handful of surfaces;
+## glass and glowing parts keep their own.
 ## Placement is fixed (a seeded RNG), so every build makes the same map.
 ##
 ## Coordinates are the builder's blockout ones: metres, x east, y north, z up.
@@ -20,6 +21,7 @@ extends RefCounted
 ## moves everything placed after it out as one group, keeping its size and
 ## arrangement (a group against a wall gives the wall's line, to stay on it).
 
+const Surfaces := preload("res://scripts/dev/casino_surfaces.gd")
 const MESH_DIR := "res://assets/models/casino_details/"
 
 var b: Object                     ## the builder (its _mat, _add, _props, _decor)
@@ -38,75 +40,95 @@ class Kit:
 	var tools := {}               ## Material -> SurfaceTool
 	var solids: Array = []        ## [Transform3D, Vector3 size]
 	var _color := Color.WHITE
-	static var shared := {}       ## "shiny/grime" -> vertex-coloured material
+	var _what := Vector2.ZERO     ## the part being added: its kind of surface (+ 16: gets dirty) and roughness
+	var _tile := Vector2.ONE
+	var _plain := false           ## it's in the shared material (else it needs none of these)
+	var _spin := RandomNumberGenerator.new()   ## where on the sheet each part is cut from
 
 	func _tool(m: Material) -> SurfaceTool:
 		var key: Material = m
 		_color = Color.WHITE
-		var sm := m as StandardMaterial3D
-		if sm and not sm.emission_enabled and sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
-			_color = sm.albedo_color
-			key = _shared(sm.roughness < 0.35, sm.albedo_texture)
+		_plain = Surfaces.suits(m)
+		if _plain:
+			var sm := m as StandardMaterial3D
+			var of: Array = Surfaces.of(m)
+			# No two parts quite the same shade.
+			_color = sm.albedo_color * _spin.randf_range(0.93, 1.06)
+			_color.a = of[1]
+			_what = Vector2(of[0] + (16.0 if sm.albedo_texture else 0.0), sm.roughness)
+			_tile = of[2]
+			key = Surfaces.detail()
 		if not tools.has(key):
 			var st := SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			if _plain:
+				st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
 			tools[key] = st
 		return tools[key]
 
-	static func _shared(shiny: bool, grime: Texture2D) -> Material:
-		var k := "%s/%s" % [shiny, grime != null]
-		if not shared.has(k):
-			var m := StandardMaterial3D.new()
-			m.resource_name = "Detail" + ("Shiny" if shiny else "Matte") + ("Grime" if grime else "")
-			m.vertex_color_use_as_albedo = true
-			m.vertex_color_is_srgb = true
-			m.roughness = 0.25 if shiny else 0.75
-			if grime:
-				m.albedo_texture = grime
-				m.uv1_scale = Vector3(0.4, 0.4, 0.4)
-				m.uv1_triplanar = true
-				m.uv1_world_triplanar = true
-			shared[k] = m
-		return shared[k]
+	## One corner: `along` and `across` are the face's directions (the grain runs along),
+	## `at` where the corner is on the sheet and `face` on the face (m; see the shader).
+	func _corner(st: SurfaceTool, p: Vector3, n: Vector3, along: Vector3, across: Vector3, at: Vector2, face: Color) -> void:
+		st.set_color(_color)
+		st.set_normal(n)
+		if _plain:
+			st.set_tangent(Plane(along, 1.0 if n.cross(along).dot(across) >= 0.0 else -1.0))
+			st.set_uv(Vector2(at.x, -at.y) / _tile)
+			st.set_uv2(_what)
+			st.set_custom(0, face)
+		st.add_vertex(p)
 
+	## A loose triangle: laid on the sheet by where it is, no edges to round.
 	func _tri(st: SurfaceTool, n: Vector3, a: Vector3, c: Vector3, d: Vector3) -> void:
 		# Godot's front faces are clockwise seen from outside.
+		var along := (Vector3.RIGHT if absf(n.x) < 0.7 else Vector3.BACK).slide(n).normalized()
+		var across := n.cross(along)
 		for p in [a, c, d]:
-			st.set_color(_color)
-			st.set_normal(n)
-			st.add_vertex(p)
+			_corner(st, p, n, along, across, Vector2(p.dot(along), p.dot(across)), Color(0, 0, 1000, 1000))
 
 	## A box of `size` centred on xf's origin.
 	func box(m: Material, xf: Transform3D, size: Vector3) -> void:
 		var st := _tool(m)
 		var h := size * 0.5
+		var from := Vector2(_spin.randf(), _spin.randf()) * 7.0
 		for axis in 3:
+			# The grain runs along the longer way of each face.
+			var i := (axis + 1) % 3
+			var j := (axis + 2) % 3
+			if size[j] > size[i]:
+				i = (axis + 2) % 3
+				j = (axis + 1) % 3
 			for sgn in [-1.0, 1.0]:
 				var n := Vector3.ZERO
 				n[axis] = sgn
 				var u := Vector3.ZERO
-				u[(axis + 1) % 3] = h[(axis + 1) % 3]
+				u[i] = h[i]
 				var v := Vector3.ZERO
-				v[(axis + 2) % 3] = h[(axis + 2) % 3]
+				v[j] = h[j]
 				var c := n * h[axis]
-				var p0 := xf * (c - u - v)
-				var p1 := xf * (c + u - v)
-				var p2 := xf * (c + u + v)
-				var p3 := xf * (c - u + v)
 				var wn := (xf.basis * n).normalized()
-				if (p1 - p0).cross(p2 - p0).dot(wn) > 0.0:
-					_tri(st, wn, p0, p2, p1)
-					_tri(st, wn, p0, p3, p2)
-				else:
-					_tri(st, wn, p0, p1, p2)
-					_tri(st, wn, p0, p2, p3)
+				var along := (xf.basis * u).normalized()
+				var across := (xf.basis * v).normalized()
+				var real := Vector2((xf.basis * u).length(), (xf.basis * v).length())
+				var off := from + Vector2(axis * 0.37, axis * 0.61 + sgn * 0.19)
+				var k := []
+				for s: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+					k.append([xf * (c + u * s.x + v * s.y), off + real * s, Color(real.x * s.x, real.y * s.y, real.x, real.y)])
+				var turn: bool = (k[1][0] - k[0][0]).cross(k[2][0] - k[0][0]).dot(wn) > 0.0
+				for q in ([0, 2, 1, 0, 3, 2] if turn else [0, 1, 2, 0, 2, 3]):
+					_corner(st, k[q][0], wn, along, across, k[q][1], k[q][2])
 
-	## A cylinder (or cone, r1 != r0) standing on xf's origin, `h` tall.
+	## A cylinder (or cone, r1 != r0) standing on xf's origin, `h` tall. With enough sides
+	## it's shaded as round; with few it's meant to have corners.
 	func cyl(m: Material, xf: Transform3D, r0: float, r1: float, h: float, sides := 12) -> void:
 		var st := _tool(m)
 		var top := xf * Vector3(0, h, 0)
 		var bot := xf * Vector3.ZERO
 		var up := (xf.basis * Vector3.UP).normalized()
+		var from := Vector2(_spin.randf(), _spin.randf()) * 7.0
+		var lean := Vector3(0, (r0 - r1) / maxf(h, 0.001), 0)
+		var tall := h * xf.basis.y.length()
+		var girth := TAU * maxf(r0, r1) * xf.basis.x.length()
 		for i in sides:
 			var a0 := TAU * i / sides
 			var a1 := TAU * (i + 1) / sides
@@ -116,9 +138,19 @@ class Kit:
 			var b1 := xf * (d1 * r0)
 			var t0 := xf * (d0 * r1 + Vector3(0, h, 0))
 			var t1 := xf * (d1 * r1 + Vector3(0, h, 0))
-			var sn := (xf.basis * ((d0 + d1) * 0.5 + Vector3(0, (r0 - r1) / maxf(h, 0.001), 0))).normalized()
-			_face(st, sn, b0, b1, t1)
-			_face(st, sn, b0, t1, t0)
+			var flat := (xf.basis * ((d0 + d1) * 0.5 + lean)).normalized()
+			var n0 := (xf.basis * (d0 + lean)).normalized() if sides >= 7 else flat
+			var n1 := (xf.basis * (d1 + lean)).normalized() if sides >= 7 else flat
+			var x0 := girth * i / sides
+			var x1 := girth * (i + 1) / sides
+			var e := tall * 0.5
+			var k := [[b0, n0, Vector2(0, x0), -e], [b1, n1, Vector2(0, x1), -e], [t1, n1, Vector2(tall, x1), e], [t0, n0, Vector2(tall, x0), e]]
+			var turn: bool = (b1 - b0).cross(t1 - b0).dot(flat) > 0.0 if r0 > 0.0 else (t1 - b0).cross(t0 - b0).dot(flat) > 0.0
+			for q in ([0, 2, 1, 0, 3, 2] if turn else [0, 1, 2, 0, 2, 3]):
+				var n: Vector3 = k[q][1]
+				var across := up.cross(n).normalized()
+				_corner(st, k[q][0], n, across.cross(n).normalized() * signf(across.cross(n).dot(up)), across, from + k[q][2],
+						Color(k[q][3], 0, e, 1000))
 			if r1 > 0.0:
 				_face(st, up, top, t0, t1)
 			if r0 > 0.0:
@@ -280,9 +312,14 @@ func black() -> Material: return M("Black", Color(0.04, 0.04, 0.045), 0.5)
 func plastic() -> Material: return M("Plastic", Color(0.15, 0.15, 0.16), 0.6)
 func ceramic() -> Material: return M("Ceramic", Color(0.9, 0.9, 0.87), 0.25)
 func paper() -> Material: return M("Paper", Color(0.86, 0.84, 0.76), 0.9)
-func brass() -> Material: return M("Brass", Color(0.8, 0.6, 0.25), 0.3)
+func brass() -> Material: return M("Brass", Color(0.75, 0.57, 0.27), 0.4)
 func velvet() -> Material: return M("Velvet", Color(0.42, 0.05, 0.08), 0.95, 0.0, true)
 func leather() -> Material: return M("Leather", Color(0.2, 0.1, 0.06), 0.6, 0.0, true)
+## Shallow water on the floor: what is under it shows.
+func puddle() -> Material:
+	var m: StandardMaterial3D = M("Puddle", Color(0.03, 0.035, 0.04, 0.5), 0.05)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return m
 func glass() -> Material:
 	var m: StandardMaterial3D = M("Glass", Color(0.7, 0.85, 0.9), 0.05)
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -543,8 +580,8 @@ func _lobby() -> void:
 		_floor.box(M("Bag%d" % (rng.randi() % 3), [Color(0.35, 0.2, 0.1), Color(0.15, 0.2, 0.35), Color(0.4, 0.05, 0.05)][rng.randi() % 3], 0.6), f, Vector3(0.3, 0.6, 0.45))
 	# Fountain: a spout column and coins.
 	g(0, -9)
-	cyl(_furn, M("Marble", Color(0.75, 0.75, 0.78), 0.3), 0, -9, 0.6, 0.25, 1.1, 14)
-	cyl(_furn, M("Marble", Color(0.75, 0.75, 0.78), 0.3), 0, -9, 1.7, 0.6, 0.12, 16, 0.3)
+	cyl(_furn, M("Marble", Color(0.58, 0.58, 0.6), 0.42), 0, -9, 0.6, 0.25, 1.1, 14)
+	cyl(_furn, M("Marble", Color(0.58, 0.58, 0.6), 0.42), 0, -9, 1.7, 0.6, 0.12, 16, 0.3)
 	for i in 30:
 		var a := rng.randf() * TAU
 		var r := rng.randf_range(0.4, 1.5)

@@ -32,6 +32,9 @@ const LOUNGE_Z := 3.0
 const LAMP_LIFT := 0.3    ## lamps hang this much higher than in the 3 m blockout: just under the beams
 const LAMP_POWER := 5.0   ## every room lamp, brighter or dimmer together
 const BOUNCE := 0.5       ## see _lamps
+## Lamps fade slowly over the room and don't burn out what's right beside them.
+const LAMP_FADE := 0.85
+const LAMP_EVEN := 0.72
 const LAMP_FOG := 0.25    ## how much the lamps light the fog round them: warm pools in the dark
 const PLAYER_START := Vector2(0.0, -32.25)   # x, y (already scaled)
 const WINDOW_W := 1.6     ## m wide
@@ -177,6 +180,7 @@ func _run() -> void:
 	root.remove_child(_root)
 	load("res://scripts/dev/casino_corpses.gd").new(self).build()   # the dead (not before: they pose themselves in the tree)
 
+	_surface_boxes()
 	_add_game_nodes()
 	var packed := PackedScene.new()
 	var err := packed.pack(_root)
@@ -220,6 +224,25 @@ func _occluder() -> void:
 	o.name = "WallOccluder"
 	o.occluder = shape
 	_add(_root, o)
+
+
+## The plain solid boxes get real surfaces too (casino_surfaces.gd), last of all: what goes
+## before reads their colours.
+func _surface_boxes() -> void:
+	var surfaces := load("res://scripts/dev/casino_surfaces.gd")
+	var made := {}
+	var mine := _mats.values()
+	for n in _geo.get_children() + _props.get_children() + _decor.get_children():
+		var of: Object = n
+		if n is MeshInstance3D:
+			of = (n as MeshInstance3D).mesh as PrimitiveMesh
+		elif not n is CSGPrimitive3D:
+			continue
+		var m := of.get("material") as Material if of else null
+		if m in mine and surfaces.suits(m):
+			if not made.has(m):
+				made[m] = surfaces.box(m)
+			of.set("material", made[m])
 
 
 # --- Scene helpers -------------------------------------------------------------
@@ -327,7 +350,7 @@ func _paint(name: String, x0: float, y0: float, x1: float, y1: float, m: Materia
 
 func _floors() -> void:
 	var stuff := {"Garage": "asphalt", "Lobby": "casino_carpet", "Buffet": "dark_planks", "Kitchen": "dark_planks",
-			"Security": "concrete_block", "Offices": "concrete_block", "Slots": "casino_carpet", "Main": "casino_carpet",
+			"Security": "staff_floor", "Offices": "staff_floor", "Slots": "casino_carpet", "Main": "casino_carpet",
 			"Pit": "casino_carpet"}
 	for room: String in stuff:
 		var r: Array = ROOMS[room]
@@ -335,11 +358,11 @@ func _floors() -> void:
 		_box("Floor" + room, r[0], r[1], -0.5, r[2], r[3], 0.0, _pbr(stuff[room]))
 	# The lounge sits on a solid podium north of the main floor.
 	_in("Lounge")
-	_box("LoungePodium", -10 * K, 20 * K, -0.5, 10 * K, 36 * K, LOUNGE_Z, _mat("Podium", Color(0.12, 0.11, 0.12), 0.6))
+	_box("LoungePodium", -10 * K, 20 * K, -0.5, 10 * K, 36 * K, LOUNGE_Z, _pbr("dark_planks"))
 
 
 func _wall_x(name: String, y: float, x0: float, x1: float, gaps := [], z0 := 0.0, h := WALL_H, m: Material = null) -> void:
-	m = m if m else _pbr("painted_concrete")
+	m = m if m else _pbr("painted_wall")
 	var cuts := [x0]
 	for g in gaps:
 		cuts.append(g[0])
@@ -351,7 +374,7 @@ func _wall_x(name: String, y: float, x0: float, x1: float, gaps := [], z0 := 0.0
 
 
 func _wall_y(name: String, x: float, y0: float, y1: float, gaps := [], z0 := 0.0, h := WALL_H, m: Material = null) -> void:
-	m = m if m else _pbr("painted_concrete")
+	m = m if m else _pbr("painted_wall")
 	var cuts := [y0]
 	for g in gaps:
 		cuts.append(g[0])
@@ -486,7 +509,7 @@ func _lobby() -> void:
 func _main_floor() -> void:
 	var felt := _mat("Felt", Color(0.05, 0.35, 0.14), 1.0, 0.0, false)
 	var wood := _mat("TableWood", Color(0.3, 0.15, 0.08), 0.5)
-	var wheel := _mat("Wheel", Color(0.65, 0.48, 0.12), 0.3, 0.2, false)
+	var wheel := _mat("RouletteBowl", Color(0.3, 0.14, 0.06), 0.3, 0.0, false)
 	for t in [[-7, 4], [7, 4], [-7, 10], [7, 10]]:
 		_g(t[0], t[1])
 		_cyl("RouletteTable", t[0], t[1], 0, 1.6, 0.9, wood, 1.6, 0.9)
@@ -537,7 +560,7 @@ func _pit() -> void:
 			_prop("blackjack_table", "BlackjackTable", x, y, 0.0, PI)
 			_prop("bar_stool", "Stool", x - 0.6, y + 1.35, 0.0, 0.0)
 			_prop("bar_stool", "Stool", x + 0.6, y + 1.35, 0.0, 0.0)
-	var poker := _mat("PokerFelt", Color(0.1, 0.18, 0.45), 1.0, 0.0, false)
+	var poker := _mat("PokerFelt", Color(0.07, 0.13, 0.3), 1.0, 0.0, false)
 	for x in [17.5, 24.5]:
 		_g(x, 15)
 		_cyl("PokerTable", x, 15, 0, 1.4, 0.85, wood, 1.8)
@@ -583,7 +606,7 @@ func _lounge() -> void:
 	var bar := _mat("Bar", Color(0.42, 0.22, 0.09), 0.4)
 	_g(-10, 30)
 	_box("Bar", -9.5, 26, z, -8, 34, z + 1.1, bar)
-	_box("BarShelves", -9.85, 26, z + 1.1, -9.6, 34, z + 2.8, _mat("Bottles", Color(0.9, 0.6, 0.2), 0.2, 1.5, false))
+	_box("BarShelves", -9.85, 26, z + 1.1, -9.6, 34, z + 2.8, _mat("Bottles", Color(0.62, 0.3, 0.08), 0.3, 0.35, false))
 	for i in 6:
 		_prop("bar_stool", "BarStool", -7.3, 26.8 + i * 1.3, z, 0.0)
 	var felt := _mat("VipFelt", Color(0.4, 0.05, 0.1), 1.0, 0.0, false)
@@ -637,11 +660,11 @@ func _lamp(name: String, x: float, y: float, z: float, color: Color, energy: flo
 	var l := OmniLight3D.new()
 	l.name = name
 	l.light_color = color
-	l.light_energy = energy * LAMP_POWER
+	l.light_energy = energy * LAMP_POWER * LAMP_EVEN
 	l.omni_range = rng * K * 1.2
-	l.omni_attenuation = 1.2
+	l.omni_attenuation = LAMP_FADE
 	l.light_volumetric_fog_energy = LAMP_FOG
-	l.light_specular = 0.25
+	l.light_specular = 0.22
 	_off = shift_at(x * K, y * K)
 	l.position = _p(x * K, y * K, z + LAMP_LIFT)
 	_add(_root.get_node("CasinoLamps"), l)
@@ -665,8 +688,8 @@ func _lamps() -> void:
 		d.light_volumetric_fog_energy = 0.0
 		d.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 		_add(lamps, d)
-	_lamp("GarageW", -8, -21, 2.8, Color(1.0, 0.6, 0.25), 2.5, 12, "flicker_lamp")
-	_lamp("GarageE", 8, -21, 2.8, Color(1.0, 0.6, 0.25), 2.5, 12, "dying_lamp")
+	_lamp("GarageW", -8, -21, 2.8, Color(1.0, 0.76, 0.5), 2.5, 12, "flicker_lamp")
+	_lamp("GarageE", 8, -21, 2.8, Color(1.0, 0.76, 0.5), 2.5, 12, "dying_lamp")
 	_lamp("Lobby", 0, -7, 2.8, Color(1.0, 0.85, 0.6), 2.5, 12)
 	_lamp("Buffet", -14, -7, 2.8, Color(1.0, 0.8, 0.55), 2.0, 10)
 	_lamp("Kitchen", -25, -7, 2.8, Color(0.85, 0.95, 1.0), 2.0, 9, "flicker_lamp")
@@ -674,15 +697,15 @@ func _lamps() -> void:
 	_lamp("Alarm", 25, -7, 2.6, Color(1.0, 0.1, 0.05), 1.4, 10, "alarm_lamp")
 	_lamp("SlotsPink", -21, 6, 2.6, Color(1.0, 0.3, 0.75), 2.5, 11, "flicker_lamp")
 	_lamp("SlotsCyan", -21, 15, 2.6, Color(0.3, 0.8, 1.0), 2.5, 11)
-	_lamp("MainW", -6, 7, 3.5, Color(1.0, 0.75, 0.45), 2.5, 12)
-	_lamp("MainE", 6, 7, 3.5, Color(1.0, 0.75, 0.45), 2.5, 12, "dying_lamp")
+	_lamp("MainW", -6, 7, 3.5, Color(1.0, 0.8, 0.56), 2.5, 12)
+	_lamp("MainE", 6, 7, 3.5, Color(1.0, 0.8, 0.56), 2.5, 12, "dying_lamp")
 	_lamp("MainN", 0, 16, 4.6, Color(1.0, 0.8, 0.5), 2.0, 10)
 	_lamp("PitS", 21, 6, 2.8, Color(1.0, 0.85, 0.6), 2.2, 11)
 	_lamp("PitN", 21, 14, 2.8, Color(1.0, 0.85, 0.6), 2.2, 11, "flicker_lamp")
-	_lamp("Lounge", 0, 28, LOUNGE_Z + 2.7, Color(1.0, 0.75, 0.35), 3.0, 14)
+	_lamp("Lounge", 0, 28, LOUNGE_Z + 2.7, Color(1.0, 0.78, 0.52), 3.0, 14)
 	# The bigger lounge gets two more of the same lamp: over the bar and the VIP tables.
-	_lamp("LoungeBar", -7.5, 30, LOUNGE_Z + 2.7, Color(1.0, 0.75, 0.35), 2.2, 10)
-	_lamp("LoungeVip", 5, 27, LOUNGE_Z + 2.7, Color(1.0, 0.75, 0.35), 2.2, 10, "flicker_lamp")
+	_lamp("LoungeBar", -7.5, 30, LOUNGE_Z + 2.7, Color(1.0, 0.78, 0.52), 2.2, 10)
+	_lamp("LoungeVip", 5, 27, LOUNGE_Z + 2.7, Color(1.0, 0.78, 0.52), 2.2, 10, "flicker_lamp")
 
 
 func _zombie_spawns() -> void:
@@ -733,7 +756,7 @@ func _add_game_nodes() -> void:
 func _windows() -> void:
 	var trim := _mat("WindowFrame", Color(0.28, 0.18, 0.1), 0.7)
 	var ledge := _mat("Ledge", Color(0.25, 0.25, 0.27), 0.95)
-	var wall := _pbr("painted_concrete")
+	var wall := _pbr("painted_wall")
 	var spawns := _root.get_node("ZombieSpawns")
 	for i in WINDOWS.size():
 		var cx: float = WINDOWS[i][0]

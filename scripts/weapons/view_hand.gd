@@ -13,28 +13,28 @@ const MESH_FOREARM := Vector3(0.17, -0.29, 0.94)
 ## Kept for callers; FPHands colours the hand and sleeve.
 static var sleeve := Color(0.46, 0.43, 0.33)
 
-var _fist: MeshInstance3D
+var hand: MeshInstance3D      ## the FPHands mesh
 var _mesh_frame: Basis
 
 
 func _ready() -> void:
 	top_level = true
-	_fist = FPHands.make("FistL")
-	add_child(_fist)
+	hand = FPHands.make("FistL")
+	add_child(hand)
 	_mesh_frame = _frame(MESH_FOREARM, Vector3.UP)
 
 
 ## Hand closed round what it holds at `hand`, that thing pointing towards `grip`
 ## (where it goes: up into the gun), and the forearm running back towards `elbow`.
 ## All points in world space.
-func place(hand: Vector3, grip: Vector3, elbow: Vector3) -> void:
-	var arm := elbow - hand
+func place(at: Vector3, grip: Vector3, elbow: Vector3) -> void:
+	var arm := elbow - at
 	if arm.length_squared() < 0.000001:
 		arm = Vector3.BACK
-	var to_grip := grip - hand
+	var to_grip := grip - at
 	if to_grip.length_squared() < 0.000001:
 		to_grip = Vector3.UP
-	global_transform = Transform3D(_frame(arm, to_grip) * _mesh_frame.inverse(), hand)
+	global_transform = Transform3D(_frame(arm, to_grip) * _mesh_frame.inverse(), at)
 
 
 ## An orthonormal frame with +Z along `forearm` and +Y as near `up` as it can be.
