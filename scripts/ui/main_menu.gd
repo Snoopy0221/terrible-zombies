@@ -309,6 +309,11 @@ func _play_panel() -> Control:
 	cards.add_child(_card("ROULETTE SPIN", str(Config.mystery_box_cost), GOLD))
 	cards.add_child(_card("BEST ROUND", str(GameSettings.best_round) if GameSettings.best_round > 0 else "—", CREAM))
 	page.add_child(cards)
+	var level := Control.new()
+	level.custom_minimum_size = Vector2(468, 64)
+	level.draw.connect(func() -> void:
+		XpSummary.draw_level(level, Vector2(0, 32), level.size.x, GameSettings.total_xp))
+	page.add_child(level)
 	page.add_child(_button("START ROUND 1", _start_single))
 	return page
 

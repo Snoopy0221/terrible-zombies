@@ -926,6 +926,13 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - Dev launch option `--freeze`: start with the zombies frozen.
 - Cost: about 6% fewer fps in the hotel's hallways than before, 10% outside its front (empty map, 1080p).
 
+## 2026-12-22: XP and levels
+- Every game pays XP: 10 a kill, 15 a headshot kill, 20 a melee kill, and 50 times the round number for each round survived. Level 2 takes 500 XP, and each level after that 250 more than the last. Levels don't unlock anything yet.
+- Dying in solo shows a summary with the level bar filling up; the restart waits 6 s for it (was 2 s). The main menu shows your level.
+- **Co-op:** there's no game over, so XP is paid when the host leaves (with the summary) or when you close the game. Everyone earns for their own kills. Closing a solo game midway pays too.
+- `Progress` autoload (`scripts/autoload/progress.gd`) and `XpSummary` (`scripts/ui/xp_summary.gd`); numbers in `Config`. The total is saved in `user://settings.cfg`.
+- New check `scripts/dev/leveling_check.gd` (a folder after `--` saves pictures). It never touches your real save.
+
 ## 2026-12-22: Performance, second pass
 Average fps at 1080p, before and after (two alternated runs each, `scripts/dev/perf_bench.gd`): rooms 98 to 110, exploring 90 to 98,
 hotel 83 to 92, 24 zombies 78 to 91, 42 zombies 55 to 80, 64 zombies 25 to 61, constant kills 62 to 78, 24 on the hotel's top floor 62 to 78.

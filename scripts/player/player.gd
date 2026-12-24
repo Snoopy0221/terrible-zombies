@@ -1121,8 +1121,8 @@ func _on_died() -> void:
 	if Net.is_online():
 		_respawn_later()   # co-op: the game goes on; you're back after a wait
 		return
-	# Placeholder game over until the HUD in P6: restart after a moment.
-	await get_tree().create_timer(2.0).timeout
+	# Restart once there's been time to read the XP summary (Progress shows it).
+	await get_tree().create_timer(Config.game_over_time).timeout
 	get_tree().reload_current_scene()
 
 

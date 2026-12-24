@@ -162,3 +162,12 @@ var perk_rebuy_push_radius := 4.0   ## ...and zombies this near are thrown back 
 ## What each gun becomes is its own file: resources/weapons/<gun>_pap.tres.
 var pack_a_punch_cost := 5000
 var pack_a_punch_take_time := 15.0  ## seconds to take the gun back before the machine keeps it
+
+# --- XP and levels (scripts/autoload/progress.gd) -----------------------
+var xp_kill := 10
+var xp_headshot_kill := 15
+var xp_melee_kill := 20
+var xp_round := 50                  ## surviving round N pays N times this
+var xp_level_base := 500            ## XP from level 1 to 2
+var xp_level_step := 250            ## each level after that needs this much more
+var game_over_time := 6.0           ## seconds the XP summary shows before a solo game restarts
