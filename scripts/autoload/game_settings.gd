@@ -9,17 +9,20 @@ const BASE_SENSITIVITY := 4.0   ## the slider value that means "as the game was 
 var sensitivity := BASE_SENSITIVITY   ## 1..10
 var fov := 80.0                       ## degrees, 60..110
 var volume := 80.0                    ## master volume, 0..100
+var path := PATH                      ## dev checks point this elsewhere
 var best_round := 0                   ## highest round reached, any mode
+var total_xp := 0                     ## all XP ever earned (levels: Progress)
 var last_ip := "127.0.0.1"            ## the last host joined from the menu
 
 
 func _ready() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(PATH) == OK:
+	if cfg.load(path) == OK:
 		sensitivity = cfg.get_value("controls", "sensitivity", sensitivity)
 		fov = cfg.get_value("video", "fov", fov)
 		volume = cfg.get_value("audio", "volume", volume)
 		best_round = cfg.get_value("records", "best_round", best_round)
+		total_xp = cfg.get_value("records", "total_xp", total_xp)
 		last_ip = cfg.get_value("coop", "last_ip", last_ip)
 	apply_volume()
 	Events.round_started.connect(func(number: int, _count: int) -> void:
@@ -45,5 +48,6 @@ func save() -> void:
 	cfg.set_value("video", "fov", fov)
 	cfg.set_value("audio", "volume", volume)
 	cfg.set_value("records", "best_round", best_round)
+	cfg.set_value("records", "total_xp", total_xp)
 	cfg.set_value("coop", "last_ip", last_ip)
-	cfg.save(PATH)
+	cfg.save(path)

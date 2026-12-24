@@ -25,6 +25,7 @@ DevTools="*res://scripts/dev/dev_tools.gd"
 RoundManager="*res://scripts/autoload/round_manager.gd"
 Net="*res://scripts/net/net.gd"
 GameSettings="*res://scripts/autoload/game_settings.gd"
+Progress="*res://scripts/autoload/progress.gd"
 
 [display]
 
