@@ -442,6 +442,9 @@ func _update_chase(delta: float) -> void:
 	if target == null:
 		_set_state(State.IDLE)
 		return
+	if _still_outside:
+		_back_to_window(delta)
+		return
 	var goal := _goal(target)
 	var to_goal := goal - global_position
 	to_goal.y = 0.0
@@ -629,6 +632,7 @@ func _follow_outside_moves() -> void:
 		return
 	if state == State.CLIMB:
 		_set_state(State.CHASE)   # placed somewhere else (tests, dev tools): no climb
+	_still_outside = false
 	body.teleport(global_transform * _synced.affine_inverse())
 	_synced = global_transform
 
@@ -755,17 +759,26 @@ func get_debug_text() -> String:
 const CLIMB_WAIT := 0.7     ## s standing on the ledge before climbing
 const CLIMB_TIME := 1.4     ## s from the ledge to the floor inside
 const CLIMB_CLEAR := 0.15   ## m the feet clear the sill by
+const CLIMB_INSIDE := 0.8  ## m short of the landing it counts as inside
+const OUTSIDE_MAX := 8.0   ## s it gets to walk back to the window after a knockdown
 
 var _climb_from := Vector3.ZERO
 var _climb_to := Vector3.ZERO
 var _climb_sill := 0.0
 var _climb_at := Vector3.ZERO      # where the carry has put the feet so far
 var _climb_saved := {}             # part -> [collision_mask, gravity_scale]
+var _still_outside := false        # hasn't landed inside yet
+var _ledge := Vector3.ZERO         # where it first stood outside the window
+var _outside_for := 0.0            # s trying to get back to it after being knocked off its feet
 
 
 ## Call right after adding the zombie: it climbs from where it stands, over a
 ## sill this high, and lands at `land` (feet, world space).
 func climb_in(land: Vector3, sill_height: float) -> void:
+	if not _still_outside:
+		_ledge = global_position
+		_outside_for = 0.0
+	_still_outside = true
 	_climb_from = global_position
 	_climb_to = land
 	_climb_sill = sill_height
@@ -789,7 +802,32 @@ func _update_climb() -> void:
 	_climb_at = want
 	_climb_pose(t, want - _climb_from)
 	if t >= 1.0:
+		_still_outside = false
 		_set_state(State.CHASE)
+
+
+## Knocked off its feet on the way in and up again: back to where it stood, and it climbs
+## again. If it can't get there it's taken away, and RoundManager sends another. (There's no
+## path in from out there: chasing the player it would stand at the wall for good.)
+func _back_to_window(delta: float) -> void:
+	var way := _climb_to - _ledge
+	way.y = 0.0
+	var across := (global_position - _ledge).dot(way.normalized())
+	if across > way.length() - CLIMB_INSIDE and absf(global_position.y - _climb_to.y) < 0.5:
+		_still_outside = false   # it fell in, not out
+		return
+	var to := _ledge - global_position
+	if absf(to.y) < 0.5 and Vector2(to.x, to.z).length() < 0.35:
+		climb_in(_climb_to, _climb_sill)
+		return
+	_outside_for += delta
+	if _outside_for > OUTSIDE_MAX:
+		_despawn()
+		return
+	to.y = 0.0
+	body.walk_speed = move_speed
+	body.travel_dir = to.normalized()
+	_face(to)
 
 
 func _ease(t: float, a: float, b: float) -> float:

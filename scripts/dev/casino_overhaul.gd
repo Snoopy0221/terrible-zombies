@@ -35,6 +35,7 @@ const WALL_KEEP := [
 const ROOMS_RNG := 2853352553519960869
 
 var _sets := {}
+var _holes: Array[Rect2] = []   ## openings in the wall face being trimmed: along it from its middle, up from its foot
 var _ceil: Kit
 var _lamps: Node3D
 static var _panels: Array[Vector3] = []   ## the foot of the wall under each papered panel
@@ -185,6 +186,7 @@ func _trim_face(room: String, fc: Vector2, nrm: Vector2, length: float, z0: floa
 	var f := X(fc.x, fc.y, z0, face(fc.x, fc.y, fc.x + nrm.x, fc.y + nrm.y))
 	var hw := length * 0.5
 	var wall_h := z1 - z0
+	_holes = _window_holes(room, f, nrm, hw)
 	match room:
 		"Garage":
 			# Hazard stripes along the bottom, a grey band over them.
@@ -240,6 +242,22 @@ func _trim_face(room: String, fc: Vector2, nrm: Vector2, length: float, z0: floa
 					lbox(_items, bulb(on), f, Vector3(a, sz + 0.12, -0.36), Vector3(0.07, 0.12, 0.07))
 					lbox(_items, (M("OvShadeOn", Color(0.9, 0.75, 0.55), 0.6, 0.6) if on else M("OvShadeOff", Color(0.9, 0.75, 0.55), 0.6)), f, Vector3(a, sz + 0.2, -0.36), Vector3(0.16, 0.14, 0.16))
 
+	_holes = []
+
+
+## The ROOM_WINDOWS on this face, frame included: the trim stops round them. (The wall
+## itself is still whole here; casino_windows.gd cuts it.)
+func _window_holes(room: String, f: Transform3D, nrm: Vector2, hw: float) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	var edge := 0.08
+	for w: Array in b.ROOM_WINDOWS:
+		if w[0] != room or (w[3] as Vector2).dot(nrm) > -0.5:
+			continue
+		var at := f.affine_inverse() * P(w[1], w[2], 0.0)
+		if absf(at.x) < hw and absf(at.z) < 0.5:
+			out.append(Rect2(at.x - b.WINDOW_W * 0.5 - edge, b.WINDOW_SILL - edge, b.WINDOW_W + edge * 2.0, b.WINDOW_TOP - b.WINDOW_SILL + edge * 2.0))
+	return out
+
 
 ## Papered panels in gilt mouldings over the wainscot, two between pilasters.
 func _wall_panels(f: Transform3D, room: String, length: float, count: int, wall_h: float) -> void:
@@ -254,6 +272,8 @@ func _wall_panels(f: Transform3D, room: String, length: float, count: int, wall_
 	for i in n:
 		var a := -length * 0.5 + (i + 0.5) * pitch
 		_panels.append(f * Vector3(a, 0, 0))
+		if _holes.any(func(o: Rect2) -> bool: return absf(o.get_center().x - a) < w * 0.5 and o.size.x > w - 0.6):
+			continue   # a window takes its place
 		var z0 := 1.5
 		var z1 := wall_h - 0.5
 		_strip(f, paper, a, w, z0, z1, 0.008)
@@ -269,7 +289,27 @@ func _wall_panels(f: Transform3D, room: String, length: float, count: int, wall_
 
 ## A strip on a wall face, from along-wall `a` (centre) `w` long, z0..z1 up, `d` proud.
 func _strip(f: Transform3D, m: Material, a: float, w: float, z0: float, z1: float, d: float) -> void:
-	lbox(_furn, m, f, Vector3(a, (z0 + z1) * 0.5, -d * 0.5), Vector3(w, z1 - z0, d))
+	if _holes.is_empty():
+		lbox(_furn, m, f, Vector3(a, (z0 + z1) * 0.5, -d * 0.5), Vector3(w, z1 - z0, d))
+		return
+	var parts: Array[Rect2] = [Rect2(a - w * 0.5, z0, w, z1 - z0)]
+	for o in _holes:
+		var left: Array[Rect2] = []
+		for r in parts:
+			if not r.intersects(o):
+				left.append(r)
+				continue
+			for q: Rect2 in [Rect2(r.position, Vector2(o.position.x - r.position.x, r.size.y)), Rect2(o.end.x, r.position.y, r.end.x - o.end.x, r.size.y)]:
+				if q.size.x > 0.02:
+					left.append(q)
+			var x0 := maxf(r.position.x, o.position.x)
+			var x1 := minf(r.end.x, o.end.x)
+			for q: Rect2 in [Rect2(x0, r.position.y, x1 - x0, o.position.y - r.position.y), Rect2(x0, o.end.y, x1 - x0, r.end.y - o.end.y)]:
+				if q.size.y > 0.01:
+					left.append(q)
+		parts = left
+	for r in parts:
+		lbox(_furn, m, f, Vector3(r.get_center().x, r.get_center().y, -d * 0.5), Vector3(r.size.x, r.size.y, d))
 
 
 func _doorways() -> void:

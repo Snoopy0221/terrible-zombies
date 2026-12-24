@@ -71,7 +71,7 @@ func build() -> void:
 	_office()
 	_bedroom()
 	_top_front()
-	_hotel_spawns(TOP_SPAWNS, HOTEL_SPAWNS.size() + 1)
+	_hotel_spawns(TOP_SPAWNS, HOTEL_SPAWNS.size() + 1, "HotelFrontTop")
 	_lz = 0.0
 	_finish()
 
@@ -435,7 +435,8 @@ func _top_walls() -> void:
 	gbox("Hotel4FloorBed", OFFICE_X, HY0, F4 - SLAB, HX1, MID4, F4, b._pbr("casino_carpet"))
 	use("HotelSky")
 	hwall("Hotel4W", false, HX0, MID4, HY1, F4, H4, [ARCH], "", "Bar", DECK_H)
-	hwall("Hotel4N", true, HY1, HX0, HX1, F4, H4, [SERVICE_TOP], "Bar", "", DECK_H)
+	hwall("Hotel4N", true, HY1, HX0, HX1, F4, H4, [SERVICE_TOP, _window_gap(2, MORE_SPAWNS)], "Bar", "", DECK_H)
+	rng.state = MORE_SPAWNS[2][4]
 	hwall("Hotel4E", false, HX1, MID4, HY1, F4, H4, [], "Bar", "", DECK_H)
 	hwall("Hotel4Mid", true, MID4, HX0 + T, HX1 - T, F4, H4,
 			[[-57.2, -54.2, 3.0], [-49.2, -47.6, 2.4], [-42.4, -40.8, 2.4], [-34.6, -33.0, 2.4]], "", "Bar", DECK_H)
@@ -466,7 +467,8 @@ func _top_walls() -> void:
 	_frame(false, OFFICE_X, -39.4, -37.8, 2.3, walnut())
 	use("HotelOwner")
 	hwall("Hotel4S", true, HY0, OFFICE_X, HX1, F4, H4, [], "", "Suite", ROOM_H)
-	hwall("Hotel4E", false, HX1, HY0, MID4, F4, H4, [], "Suite", "", ROOM_H)
+	hwall("Hotel4E", false, HX1, HY0, MID4, F4, H4, [_window_gap(3, MORE_SPAWNS)], "Suite", "", ROOM_H)
+	rng.state = MORE_SPAWNS[3][4]
 	_face_y("Suite", OFFICE_X + T, 1.0, [[HY0 + T, -39.5], [-37.7, MID4 - T]], ROOM_H)
 	_face_x("Suite", MID4 - T, -1.0, [[OFFICE_X + T, -34.7], [-32.9, HX1 - T]], ROOM_H)
 	_frame(true, MID4, -34.6, -33.0, 2.4, gold())
@@ -835,12 +837,12 @@ func _bedroom() -> void:
 
 func _top_front() -> void:
 	_lz = 0.0
-	use("HotelFront")
+	use("HotelFrontTop")   # not HotelFront: casino_hotel.gd's meshes have that name
 	var z := F4 - 0.15
 	box(_items, crown_c(), -45.5, HY0 - 0.22, z, 30.6, 0.16, 0.3)
 	box(_items, crown_c(), HX1 + 0.22, -31.5, z, 0.16, 21.0, 0.3)
 	for x in [-52.0, -47.9, -36.0, -33.0]:
 		_boarded(x, HY0 - T, F4 + 0.7, PI, 1.5, 2.0, is_equal_approx(x, -47.9))
-	for y in [-40.0, -32.0, -25.0]:
+	for y in [-35.4, -32.0, -25.0]:   # a real one is at -39.4
 		_boarded(HX1 + T, y, F4 + 0.8, -PI * 0.5, 1.5, 2.0, is_equal_approx(y, -25.0))
 

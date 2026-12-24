@@ -46,6 +46,20 @@ const WINDOWS := [
 	[4.76, -42.0, Vector2(0, -1)],     # garage south wall, right of the valet booth
 	[-15.93, -42.0, Vector2(0, -1)],   # garage south wall, between the cars
 ]
+## The same in the casino's rooms (casino_windows.gd): room, centre x, y on the plan;
+## outward normal. Where the walls are papered each sits in the middle of a panel, on a
+## stretch with nothing hanging or standing. Outside each is the dark between the buildings.
+const ROOM_WINDOWS := [
+	["Lobby", -4.69, -21.0, Vector2(0, -1)],     # south, by the way in from the garage
+	["Buffet", -22.5, -21.0, Vector2(0, -1)],
+	["Kitchen", -45.0, -2.7, Vector2(-1, 0)],
+	["Security", 14.6, 0.0, Vector2(0, 1)],
+	["Offices", 45.0, -5.2, Vector2(1, 0)],
+	["Slots", -45.0, 1.5, Vector2(-1, 0)], ["Slots", -33.19, 30.0, Vector2(0, 1)],
+	["Main", -18.0, 7.5, Vector2(-1, 0)], ["Main", 18.0, 21.56, Vector2(1, 0)],
+	["Pit", 40.33, 0.0, Vector2(0, -1)], ["Pit", 26.44, 30.0, Vector2(0, 1)],
+	["Lounge", -15.0, 34.5, Vector2(-1, 0)], ["Lounge", 15.0, 46.5, Vector2(1, 0)],
+]
 
 ## The rooms on the plan: x0, y0, x1, y1 (scaled wall lines).
 const ROOMS := {
@@ -165,6 +179,7 @@ func _run() -> void:
 	load("res://scripts/dev/casino_lounge_stairs.gd").new(self).build()   # the steps up to the lounge
 	load("res://scripts/dev/casino_hallways.gd").new(self).build()   # the hallways between the rooms
 	load("res://scripts/dev/casino_dressing.gd").new(self).build()   # more in the big rooms
+	load("res://scripts/dev/casino_windows.gd").new(self).build()   # the windows zombies use in the casino's rooms, more in the hotel
 	_in("Garage")
 	_occluder()
 
