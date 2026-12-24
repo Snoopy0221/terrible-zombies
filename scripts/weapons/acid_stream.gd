@@ -161,26 +161,10 @@ func _ready() -> void:
 				var a := j * JET_POINTS + i * ring + s
 				_tube_index.append_array([a, a + ring, a + ring + 1, a, a + ring + 1, a + 1])
 
-	_core_mat = StandardMaterial3D.new()
-	_core_mat.albedo_color = ACID_COLOR
-	_core_mat.roughness = 0.15
-	_core_mat.emission_enabled = true
-	_core_mat.emission = ACID_COLOR
-	_core_mat.emission_energy_multiplier = CORE_EMISSION
-	_core_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_sheath_mat = StandardMaterial3D.new()
-	_sheath_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_sheath_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_sheath_mat.albedo_color = Color(ACID_COLOR.r, ACID_COLOR.g, ACID_COLOR.b, SHEATH_ALPHA)
-	_sheath_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_mist_mat = StandardMaterial3D.new()
-	_mist_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_mist_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_mist_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_mist_mat.albedo_color = Color(ACID_COLOR.r, ACID_COLOR.g, ACID_COLOR.b, MIST_ALPHA)
-	_mist_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_mist_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	_mist_mat.vertex_color_use_as_albedo = true
+	var mats := _materials()
+	_core_mat = mats[0]
+	_sheath_mat = mats[1]
+	_mist_mat = mats[2]
 
 	_mesh = ArrayMesh.new()
 	_mesh_instance = MeshInstance3D.new()
@@ -264,6 +248,53 @@ func _ready() -> void:
 	_spray.scale_amount_max = 1.6
 	_spray.particle_flag_align_y = true
 	_spray.color_ramp = _fade_ramp(Color(ACID_COLOR.r, ACID_COLOR.g, ACID_COLOR.b, 1.0))
+
+
+## The stream's own three: the core, the sheath round it and the mist.
+static func _materials() -> Array[StandardMaterial3D]:
+	var core := StandardMaterial3D.new()
+	core.albedo_color = ACID_COLOR
+	core.roughness = 0.15
+	core.emission_enabled = true
+	core.emission = ACID_COLOR
+	core.emission_energy_multiplier = CORE_EMISSION
+	core.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var sheath := StandardMaterial3D.new()
+	sheath.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sheath.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sheath.albedo_color = Color(ACID_COLOR.r, ACID_COLOR.g, ACID_COLOR.b, SHEATH_ALPHA)
+	sheath.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mist := StandardMaterial3D.new()
+	mist.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mist.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mist.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mist.albedo_color = Color(ACID_COLOR.r, ACID_COLOR.g, ACID_COLOR.b, MIST_ALPHA)
+	mist.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mist.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	mist.vertex_color_use_as_albedo = true
+	return [core, sheath, mist]
+
+
+## What EffectWarmup shows the engine at load: [mesh, material] of the stream, whose
+## mesh is empty until the first shot (a 170 ms freeze, the first time ever on a PC). The
+## droplets are there already.
+static func samples() -> Array:
+	var out := []
+	var mats := _materials()
+	for i in 3:
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.ZERO, Vector3.RIGHT, Vector3.UP])
+		if i == 0:
+			arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK])
+		if i < 2:
+			arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2])
+		else:
+			arrays[Mesh.ARRAY_COLOR] = PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE])
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		out.append([mesh, mats[i]])
+	return out
 
 
 func setup(muzzle: Node3D) -> void:

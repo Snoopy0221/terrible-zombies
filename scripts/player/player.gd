@@ -648,21 +648,30 @@ func _process(delta: float) -> void:
 		if view == null:
 			continue
 		view.visible = i == shown
+		if i != shown and i != _current:
+			view.rest(delta)
+			if not view.is_processing():
+				continue
+		var slept := view.wake() if i == shown or i == _current else false
 		view.aim = _ads
 		view.dip = dip
 		view.holster = holster
 		view.sprint = sprint_pose
 		view.motion_offset = gun_bob[0]
 		view.motion_rotation = gun_bob[1]
+		if slept:
+			view._process(delta)   # it only gets its own turn from the next frame on
 
-	var kick := lerpf(1.0, 0.4, aim)
-	_pistol_reload.animate(delta)
-	_pistol.position = PISTOL_REST.lerp(PISTOL_ADS, aim) \
-			+ Vector3(0.0, -dip, _recoil * 0.08 * kick) + _pistol_reload.pos \
-			+ GunView.HOLSTER_OFFSET * holster + PISTOL_SPRINT_OFFSET * sprint_pose + gun_bob[0]
-	_pistol.rotation = Vector3(_recoil * 0.25 * kick, 0.0, 0.0) + _pistol_reload.rot \
-			+ GunView.HOLSTER_ROTATION * holster + PISTOL_SPRINT_ROTATION * sprint_pose + gun_bob[1]
-	_pistol_reload.follow(camera.global_transform)
+	# (Put away, it needn't be placed; it is again before it's next drawn.)
+	if _pistol.visible or not _pistol_reload.is_idle():
+		var kick := lerpf(1.0, 0.4, aim)
+		_pistol_reload.animate(delta)
+		_pistol.position = PISTOL_REST.lerp(PISTOL_ADS, aim) \
+				+ Vector3(0.0, -dip, _recoil * 0.08 * kick) + _pistol_reload.pos \
+				+ GunView.HOLSTER_OFFSET * holster + PISTOL_SPRINT_OFFSET * sprint_pose + gun_bob[0]
+		_pistol.rotation = Vector3(_recoil * 0.25 * kick, 0.0, 0.0) + _pistol_reload.rot \
+				+ GunView.HOLSTER_ROTATION * holster + PISTOL_SPRINT_ROTATION * sprint_pose + gun_bob[1]
+		_pistol_reload.follow(camera.global_transform)
 	_reload_hand.visible = _reload_hand.visible and _pistol.visible
 	# Slide snaps back on the shot and returns before the kick settles. On the
 	# last round it locks back until a reload lets it run forward near the end.
@@ -851,6 +860,7 @@ func give_weapon(weapon: WeaponDef) -> void:
 	_magazines[index] = weapon.magazine_size
 	_reserves[index] = weapon.reserve_ammo
 	if index < _views.size() and _views[index] != null:
+		_views[index].wake()
 		_views[index].on_ammo(weapon.magazine_size, weapon.magazine_size)
 	if not carried.has(index):
 		if carried.size() < maxi(Config.gun_slots, 1):
@@ -1064,6 +1074,7 @@ func refill_ammo() -> void:
 		_magazines[i] = weapon.magazine_size
 		_reserves[i] = weapon.reserve_ammo
 		if i < _views.size() and _views[i] != null:
+			_views[i].wake()
 			_views[i].on_ammo(weapon.magazine_size, weapon.magazine_size)
 	if primary_weapon == null:
 		return

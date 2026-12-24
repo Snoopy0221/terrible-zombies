@@ -932,3 +932,27 @@ Measured with 40 zombies chasing the player and one killed every 0.35 s (a third
 - **Co-op:** there's no game over, so XP is paid when the host leaves (with the summary) or when you close the game. Everyone earns for their own kills. Closing a solo game midway pays too.
 - `Progress` autoload (`scripts/autoload/progress.gd`) and `XpSummary` (`scripts/ui/xp_summary.gd`); numbers in `Config`. The total is saved in `user://settings.cfg`.
 - New check `scripts/dev/leveling_check.gd` (a folder after `--` saves pictures). It never touches your real save.
+
+## 2026-12-22: Performance, second pass
+Average fps at 1080p, before and after (two alternated runs each, `scripts/dev/perf_bench.gd`): rooms 98 to 110, exploring 90 to 98,
+hotel 83 to 92, 24 zombies 78 to 91, 42 zombies 55 to 80, 64 zombies 25 to 61, constant kills 62 to 78, 24 on the hotel's top floor 62 to 78.
+- **Zombies** (`zombie.gd`, `zombie_body.gd`, `zombie_rig.gd`, `zombie_arm_motion.gd`): plain walking has its own one-pass update, `_walk()`.
+  It repeats the sums of `_drive_root`, `_drive_gait`, `_place_anchors`, `_drive_muscles` and `_tick_grip`: change one, change it there too.
+  Path lookups wait in line (3 per physics tick). The nearest 8 in view update every tick, the rest every 2nd to 4th. Out-of-view
+  zombies in a crowd don't move arms, head or fingers; that is off when there is more than one player.
+- **Map** (`build_casino_map.gd`, `casino_map.gd`): `WallOccluder`, built from the solid walls and floors, hides what's behind them.
+  It doesn't move: a wall that becomes a door or breakable must be left out of `_occluder()`. Moon shadow map 2048, 3 SDFGI cascades.
+- **Cameras** see 200 m (`world_lighting.gd`, `VIEW_FAR`).
+- **Player and weapons**: guns put away for 2 s stop processing (call `view.wake()` before animating one); the Acid Spitter's stream is
+  warmed up at load (its first shot ever froze for about 170 ms); jackpots only look at the machines that sell them.
+- `perf_bench.gd` now also covers the hotel (`hotel`, `hotel24`) and opens on the first monitor.
+- Left: SDFGI rebuilds a cascade as the player moves, which still gives short dips while walking. Not tried in a real two-player game.
+
+## 2026-12-23: Graphics settings in the main menu
+- SETTINGS has an FPS limit (60, 90, 120, None; starts at 90) and Graphics (Low, Medium, High; starts at High, the look so far).
+  Kept in `user://settings.cfg` by `game_settings.gd`. The limit applies at once, the quality when a map loads (`world_lighting.gd`).
+- Medium: no SSIL or reflections, fog grid 64, picture at 85% with FSR. Low: also no SDFGI, volumetric fog, mist, dust or TAA, picture at 75%.
+- WorldLighting changes its own copy of the environment, so one game's quality doesn't stick to the next.
+- 1080p, RTX 3060, no limit, average fps High / Medium / Low: rooms 126 / 182 / 261, hotel 105 / 150 / 244, 24 zombies 100 / 115 / 113.
+  Graphics card on High, standing on the main floor: no limit 98% and 169 W, 90 fps 72% and 148 W, 60 fps 45% and 119 W.
+- `perf_bench.gd` takes `--quality=0..2` and measures High unless told otherwise.

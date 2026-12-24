@@ -158,7 +158,9 @@ const LEG_GIVE_OUT := 0.9            ## trauma at which the legs give out
 # Struggle: going down with a leg that won't hold, it pushes up on its arms,
 # fails and slumps, then starts dragging itself.
 const STRUGGLE_TIME := 1.8
-const TARGET_STEP := 0.001     ## rad a target has to move before the physics is told
+const SIDES: Array[String] = ["l", "r"]
+const TARGET_STEP := 0.002     ## rad a target has to move before the physics is told
+const TARGET_STEP_COASTED := 0.008   ## and for one that coasts (2 mm at the end of an arm): telling it is most of what a walking zombie costs
 ## The joints in the order _drive_walk goes through them.
 const WALK_ORDER := ["arm_l", "forearm_l", "hand_l", "thigh_l", "shin_l", "foot_l",
 		"arm_r", "forearm_r", "hand_r", "thigh_r", "shin_r", "foot_r", "torso", "neck", "head"]
@@ -341,6 +343,18 @@ var _masses := PackedFloat32Array()
 var _com_frame := -1
 var _com := Vector3.ZERO
 var _trip_query: PhysicsShapeQueryParameters3D
+var _ray: PhysicsRayQueryParameters3D
+var _trip_look := false          ## looks for something underfoot every other update
+var _leg_strength := {"l": 1.0, "r": 1.0}   ## what Subject._leg_power comes to, kept until a leg is hit
+var _pelvis: RigidBody3D
+var _foot_l: RigidBody3D
+var _foot_r: RigidBody3D
+## Whether any zombie is off its feet or has lost an arm (Zombie keeps it): if
+## not there's no body on the floor to trip over, and no need to look for one.
+static var anyone_down := true
+## Set by Zombie: out of every player's view. Its legs carry on; what only shows
+## (arms, head, fingers) waits until it's looked at.
+var unseen := false
 ## Set by Zombie each physics frame: skip the full update this once if it's just
 ## walking (see _coast). In a crowd only the nearest ones get every update.
 var coast := false
@@ -420,6 +434,9 @@ class Drive:
 	var eased := Vector3.ZERO      ## the target, eased
 	var fresh := true              ## no target yet: the first one is taken as is
 	var on := false
+	var settled := false           ## at rest at zero with this tone: nothing to send
+	var last_tone := -1.0
+	static var step := TARGET_STEP  ## how far a target has to move to be sent (set for the zombie being updated)
 	var k := -1.0                  ## last set: stiffness, damping, target
 	var c := -1.0
 	var at := Vector3(INF, INF, INF)
@@ -429,7 +446,35 @@ class Drive:
 		stiffness = muscle[0]
 		damping = muscle[1]
 
+	## drive() with a target of zero, which most joints have most of the time.
+	func rest(tone: float, ease_share: float) -> void:
+		if settled and tone == last_tone:
+			return
+		drive(tone, Vector3.ZERO, ease_share)
+		if eased.length_squared() < 0.0000001 and on:
+			eased = Vector3.ZERO
+			settled = true
+
+	## drive() with no twist about y, which is all walking asks for.
+	func bend(tone: float, x: float, z: float, ease_share: float) -> void:
+		if tone != last_tone or not on or eased.y != 0.0:
+			drive(tone, Vector3(x, 0.0, z), ease_share)
+			if absf(eased.y) < 0.0001:
+				eased.y = 0.0
+			return
+		settled = false
+		eased.x += (x - eased.x) * ease_share
+		eased.z += (z - eased.z) * ease_share
+		if absf(at.x - eased.x) > step:
+			at.x = eased.x
+			joint.set_param_x(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_EQUILIBRIUM_POINT, at.x)
+		if absf(at.z - eased.z) > step:
+			at.z = eased.z
+			joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_EQUILIBRIUM_POINT, at.z)
+
 	func drive(tone: float, target: Vector3, ease_share: float) -> void:
+		settled = false
+		last_tone = tone
 		if fresh:
 			fresh = false
 			eased = target
@@ -463,13 +508,13 @@ class Drive:
 			joint.set_param_x(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_DAMPING, c)
 			joint.set_param_y(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_DAMPING, c)
 			joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_DAMPING, c)
-		if absf(at.x - eased.x) > TARGET_STEP:
+		if absf(at.x - eased.x) > step:
 			at.x = eased.x
 			joint.set_param_x(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_EQUILIBRIUM_POINT, at.x)
-		if absf(at.y - eased.y) > TARGET_STEP:
+		if absf(at.y - eased.y) > step:
 			at.y = eased.y
 			joint.set_param_y(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_EQUILIBRIUM_POINT, at.y)
-		if absf(at.z - eased.z) > TARGET_STEP:
+		if absf(at.z - eased.z) > step:
 			at.z = eased.z
 			joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_EQUILIBRIUM_POINT, at.z)
 
@@ -599,8 +644,11 @@ func _finish_build() -> void:
 	for side: String in ["l", "r"]:
 		_knee_local[side] = (bodies["shin_" + side] as Node3D).global_transform.affine_inverse() \
 				* (joints["shin_" + side] as Node3D).global_position
-	_plant["leg_l"] = (bodies["foot_l"] as Node3D).global_position
-	_plant["leg_r"] = (bodies["foot_r"] as Node3D).global_position
+	_pelvis = bodies["pelvis"]
+	_foot_l = bodies["foot_l"]
+	_foot_r = bodies["foot_r"]
+	_plant["leg_l"] = _foot_l.global_position
+	_plant["leg_r"] = _foot_r.global_position
 	_root = (bodies["pelvis"] as Node3D).global_position
 	for nm: String in WALK_ORDER:
 		var d := Drive.new(joints[nm], MUSCLES[nm])
@@ -634,8 +682,12 @@ func _set_layers(standing: bool) -> void:
 # --- Main loop ---------------------------------------------------------------
 
 func _physics_process(tick: float) -> void:
-	if coast and can_coast():
+	if coast:
 		_coast(tick)
+		return
+	Drive.step = TARGET_STEP if _coasted <= 0.0 else TARGET_STEP_COASTED
+	if _just_walking():
+		_walk(tick)
 		return
 	if dead and _assist <= 0.0 and _death_twitch <= 0.0 and _loose_arm.is_empty() and not _was_alive:
 		_lie_dead(tick)
@@ -796,19 +848,218 @@ func _coast(tick: float) -> void:
 	_time += tick
 	heading = rotate_toward(heading, desired_heading, Config.zombie_turn_rate * tick)
 	_phase = fposmod(_phase + tick * _step_rate, 1.0)
-	_place_anchors()
+	if not unseen:
+		_place_anchors()   # (or its head shakes)
 	_root += desired_vel * tick
-	var pelvis: RigidBody3D = bodies["pelvis"]
+	var pelvis := _pelvis
 	var f := (_root - pelvis.global_position) * ROOT_KP - (pelvis.linear_velocity - desired_vel) * ROOT_KD
 	f.y += _mass_total * _g()
 	pelvis.apply_central_force(f.limit_length(_mass_total * _g() * 3.0) * _assist * strength)
-	for side: String in _foot_hold:
+	for side: String in SIDES:
 		var h: Array = _foot_hold[side]
 		var vel: Vector3 = h[1]
 		h[0] = (h[0] as Vector3) + vel * tick
-		var foot: RigidBody3D = bodies["foot_" + side]
+		var foot := _foot_l if side == "l" else _foot_r
 		var push := ((h[0] as Vector3) - foot.global_position) * float(h[2]) - (foot.linear_velocity - vel) * float(h[3])
 		foot.apply_central_force(push.limit_length(FOOT_FORCE_MAX) * float(h[4]))
+
+
+# --- Plain walking --------------------------------------------------------------
+# Nearly every zombie, nearly all the time, is just walking or running after
+# someone. _walk() is one full update of that and nothing else: the same sums as
+# _drive_root, _drive_gait, _place_anchors, _drive_muscles and _tick_grip come to
+# with no wound, stumble, fall or daze to act out, worked out in one go with
+# what they share looked up once. It's about half the cost, which is what a crowd's
+# frame rate hangs on. Change one of those, change it here too.
+
+## Whether that's all it's doing. (The ground is this frame's: Zombie looked it up.)
+func _just_walking() -> bool:
+	return _was_active and _knockdown <= 0.0 and _getup_t < 0.0 and not dead and _assist >= 1.0 \
+			and _stumble <= 0.0 and _jolt_window <= 0.0 and _sag <= 0.0 and _buckle_hold <= 0.0 \
+			and _slack.is_empty() and _struggle_t <= 0.0 and _flinch <= 0.0 and _guard <= 0.0 \
+			and _reel.length_squared() <= 1.0 and _loose_arm.is_empty() and _is_plain() \
+			and _ground_frame == Engine.get_physics_frames() and _ground_cache != null
+
+
+func _walk(tick: float) -> void:
+	var hidden := unseen and not _walk_drives[0].fresh
+	var delta := tick + _coasted
+	var share := TARGET_EASE if _coasted <= 0.0 else 1.0 - pow(1.0 - TARGET_EASE, roundf(delta / tick))
+	_ease_share = share
+	_coasted = 0.0
+	_tick = tick
+	_time += tick
+	if _kick != Vector3.ZERO:
+		_kick *= exp(-KICK_RECOVER * delta)
+		if _kick.length_squared() < 0.000001:
+			_kick = Vector3.ZERO
+	if reach > 0.0:
+		reach = maxf(0.0, reach - delta * 0.5)
+	if _leg_trauma.l > 0.0 or _leg_trauma.r > 0.0:
+		_leg_trauma.l = maxf(0.0, float(_leg_trauma.l) - LEG_TRAUMA_FADE * delta)
+		_leg_trauma.r = maxf(0.0, float(_leg_trauma.r) - LEG_TRAUMA_FADE * delta)
+	_trip_cd = maxf(0.0, _trip_cd - delta)
+	_pain = move_toward(_pain, 0.0, PAIN_DECAY * delta)
+	heading = rotate_toward(heading, desired_heading, Config.zombie_turn_rate * tick)
+	desired_vel = desired_vel.move_toward(travel_dir * walk_speed, MOVE_ACCEL * delta)
+	var vel := desired_vel
+	state = State.WALK if vel.length() > 0.15 else State.STAND
+	var speed := Vector2(vel.x, vel.z).length()
+	var pelvis_xf := _pelvis.global_transform
+	var ppos := pelvis_xf.origin
+	var ground_y: float = (_ground_cache as Vector3).y
+	var g := _g()
+	var walking := clampf(speed / 0.6, 0.0, 1.0)
+
+	# The hips (_drive_root).
+	_root += vel * tick
+	var lead := Vector2(_root.x - ppos.x, _root.z - ppos.z)
+	if lead.length_squared() > ROOT_LEAD * ROOT_LEAD:
+		lead = lead.normalized() * ROOT_LEAD
+		_root.x = ppos.x + lead.x
+		_root.z = ppos.z + lead.y
+	_root.y = ground_y + stand_height * (1.0 - walking * (WALK_CROUCH + lerpf(HIP_BOB, RUN_HIP_BOB, _run) * (0.5 + 0.5 * cos(_phase * TAU * 2.0))))
+	var f := (_root - ppos) * ROOT_KP - (_pelvis.linear_velocity - vel) * ROOT_KD
+	f.y += _mass_total * g
+	_pelvis.apply_central_force(f.limit_length(_mass_total * g * 3.0) * strength)
+
+	# How far it is off balance (_balance_error).
+	var plant_l: Vector3 = _plant.leg_l
+	var plant_r: Vector3 = _plant.leg_r
+	var off := _center_of_mass() - (plant_l + plant_r) * 0.5
+	off.y = 0.0
+	var be := off.length() / SUPPORT_RADIUS + pelvis_xf.basis.y.angle_to(Vector3.UP)
+	_off_balance = move_toward(_off_balance, clampf((be - CATCH_LINE * 0.7) / 0.8, 0.0, 1.0), delta * (5.0 if be > CATCH_LINE * 0.7 else 1.5))
+
+	# The feet (_drive_gait).
+	_run = move_toward(_run, smoothstep(RUN_FROM, RUN_FULL, speed), delta * 2.0)
+	var period := clampf(STRIDE_TIME_BASE - STRIDE_TIME_PER_MPS * speed, MIN_STEP_PERIOD * 2.0, STRIDE_TIME_BASE)
+	period = lerpf(period * gait.cadence, clampf(RUN_STRIDE_TIME * RUN_CADENCE_SPEED / maxf(speed, 0.1), RUN_MIN_STRIDE_TIME, RUN_STRIDE_TIME), _run)
+	var catch_off := Vector3.ZERO
+	if be > CATCH_LINE:
+		period *= CATCH_QUICK
+		var drift := _com_velocity() - vel
+		drift.y = 0.0
+		var fall := off + drift * sqrt(maxf(stand_height, 0.3) / g)
+		if fall.length() > 0.001:
+			catch_off = (fall * CAPTURE_GAIN).limit_length(CAPTURE_MAX)
+			if catch_off.length() < CATCH_DIST:
+				catch_off = fall.normalized() * CATCH_DIST
+	_step_rate = 1.0 / period
+	_phase = fposmod(_phase + tick * _step_rate, 1.0)
+	var duty := lerpf(0.5, RUN_DUTY, _run)
+	var swing_share := 1.0 - duty
+	var step := (vel.normalized() if speed > 0.05 else -pelvis_xf.basis.z) \
+			* clampf(speed * period * duty * 0.5, 0.0, lerpf(MAX_STEP, RUN_MAX_STEP, _run))
+	var max_reach := lerpf(MAX_REACH, RUN_MAX_REACH, _run)
+	var stepping := speed > 0.05 or be > CATCH_LINE
+	var look_down := false
+	if anyone_down and _trip_cd <= 0.0:
+		_trip_look = not _trip_look
+		look_down = _trip_look
+	for side: String in SIDES:
+		var left := side == "l"
+		var leg := "leg_l" if left else "leg_r"
+		var hip := ppos + pelvis_xf.basis.x * (-HIP_SPREAD if left else HIP_SPREAD)
+		var ph := _phase if left else fposmod(_phase + 0.5, 1.0)
+		var power := _leg_power(side)
+		var landing := hip + (step + catch_off) * power
+		if catch_off != Vector3.ZERO:
+			var out := landing - hip
+			out.y = 0.0
+			landing = hip + out.limit_length(maxf(CAPTURE_MAX, step.length()))
+		landing.y = ground_y
+		var swinging := ph < swing_share and stepping
+		if swinging and look_down:
+			var snag = _snagged_on(side)
+			if snag != null:
+				_trip_cd = TRIP_COOLDOWN   # one roll per catch, not one every frame
+				look_down = false
+				if randf() < TRIP_CHANCE:
+					_trip(side, snag, speed, step.normalized())
+					_was_swinging[side] = false
+					_foot_goal.erase(side)
+					_foot_hold.erase(side)
+					continue
+		var foot: RigidBody3D = _foot_l if left else _foot_r
+		if swinging:
+			var t := ph / swing_share
+			var tgt := (plant_l if left else plant_r).lerp(landing, t)
+			tgt.y = ground_y + lerpf(sin(t * PI), sin(pow(t, 0.7) * PI), _run) \
+					* lerpf(SWING_LIFT * float(gait.foot_lift[side]), RUN_SWING_LIFT, _run) * clampf(speed / 0.6, 0.3, 1.0)
+			_foot_goal[side] = tgt
+			_drive_swing_foot(side, tgt, strength * power * lerpf(0.6, 1.0, _run), delta)
+		else:
+			var tgt: Vector3 = landing if _was_swinging[side] else (plant_l if left else plant_r)   # the swing just ended: down here
+			var away := tgt - hip
+			away.y = 0.0
+			if away.length_squared() > max_reach * max_reach:
+				tgt = hip + away.normalized() * max_reach
+				tgt.y = ground_y
+			_plant[leg] = tgt
+			tgt.y = ground_y
+			_foot_goal[side] = tgt
+			foot.apply_central_force(((tgt - foot.global_position) * FOOT_KP - foot.linear_velocity * FOOT_KD).limit_length(FOOT_FORCE_MAX) * strength)
+			_foot_hold[side] = [tgt, Vector3.ZERO, FOOT_KP, FOOT_KD, strength]
+			_swing_prev.erase(side)
+		_was_swinging[side] = swinging
+	if _foot_goal.size() < 2:
+		return   # tripped: the rest of it takes that up next frame
+
+	if not hidden:
+		arm_motion.tick(delta, _phase, _player_distance(), walking)
+	_place_anchors()
+
+	# The springs (_drive_walk) and the fingers (_tick_grip).
+	var bob := ARM_BOB * clampf(speed / 1.5, 0.0, 1.0)
+	var face := Basis(Vector3.UP, heading)
+	var fwd := -face.z
+	var pitch := asin(clampf(-pelvis_xf.basis.z.y, -1.0, 1.0))   # the pelvis leans with the stoop; joint targets are relative to it
+	var l1: float = _leg_len[0]
+	var l2: float = _leg_len[1]
+	var i := 0
+	for side: String in SIDES:
+		if not hidden:
+			var arm := strength * lerpf(arm_motion.tone[side], 1.0, _run)
+			var pose := _arm_pose(side, bob)
+			_walk_drives[i].bend(arm, pose.x, pose.y, share)
+			_walk_drives[i + 1].bend(arm, pose.z, _twist[side], share)
+			_walk_drives[i + 2].rest(strength, share)
+		# _leg_ik, with no buckle
+		var at_hip: Vector3 = _hip_local[side]
+		var hip := ppos + face * at_hip
+		hip.y = _root.y + at_hip.y
+		var d: Vector3 = hip - (_foot_goal[side] as Vector3)
+		var ahead := -d.dot(fwd)
+		var down := d.y - float(_leg_len[2])
+		var span := clampf(sqrt(ahead * ahead + down * down), absf(l1 - l2) + 0.01, l1 + l2 - 0.001)
+		var knee := PI - acos(clampf((l1 * l1 + l2 * l2 - span * span) / (2.0 * l1 * l2), -1.0, 1.0))
+		var flex := atan2(ahead, down) + acos(clampf((l1 * l1 + span * span - l2 * l2) / (2.0 * l1 * span), -1.0, 1.0)) + pitch
+		_walk_drives[i + 3].bend(strength * LEG_IK_TONE, HIP_FLEX_SIGN * flex, 0.0, share)
+		_walk_drives[i + 4].bend(strength * LEG_IK_TONE, KNEE_SIGN * knee, 0.0, share)
+		_walk_drives[i + 5].rest(strength, share)
+		i += 6
+		if hidden:
+			continue
+		# Half-clawed, twitching, spread as the arms come up to grab.
+		var salt := 0.0 if side == "l" else 2.0
+		var claw := lerpf(GRIP_CLAW.x, GRIP_CLAW.y, fposmod(_seed * (3.1 if side == "l" else 5.7), 1.0))
+		var want := lerpf(claw, 0.05, reach) + sin(_time * 2.3 + _seed * 4.0 + salt) * 0.08
+		var grip := move_toward(_grip[side], clampf(want, 0.0, 1.0), GRIP_RATE * delta)
+		_grip[side] = grip
+		rig.grip[side] = grip
+		_twist[side] = move_toward(_twist[side], 0.0, delta * 1.5)
+		_twist_used[side] = false
+	_walk_drives[12].rest(strength, share)
+	if not hidden:
+		var drop := lerpf(gait.head_drop, gait.run_head_drop, _run)
+		var tilt := (gait.head_tilt * 0.5 + sin(_time * 0.7 + _seed) * gait.head_loll) * (1.0 - _run) * 2.0
+		_walk_drives[13].bend(strength, drop * 0.6, tilt * 0.6, share)
+		_walk_drives[14].bend(strength, drop * 0.4, tilt * 0.4, share)
+	_walk_drives[15].rest(strength, share)
+	_walk_drives[16].rest(strength, share)
+	if not _bleeders.is_empty():
+		_bleed_visuals(delta)
 
 
 # The plugin's posture and lean torques are replaced by the springs below.
@@ -834,6 +1085,9 @@ func _noise(rate: float, salt: float) -> float:
 ## Where the anchors want the pelvis and torso: upright and facing `heading`,
 ## stooped forward as it walks, kicked by hits; face down when crawling.
 func _place_anchors() -> void:
+	if _getup_t < 0.0 and not _crawling and _sag <= 0.0 and _kick.length_squared() < 0.000001 and _leg_buckle.l <= 0.0 and _leg_buckle.r <= 0.0:
+		_place_anchors_walking()
+		return
 	var face := Basis(Vector3.UP, heading)
 	var speed := Vector2(desired_vel.x, desired_vel.z).length()
 	var kick := Basis.IDENTITY
@@ -874,6 +1128,28 @@ func _place_anchors() -> void:
 		var anchor: AnimatableBody3D = _anchors[nm]
 		var b := pelvis_basis if nm == "pelvis" else torso_basis
 		anchor.global_transform = Transform3D(b, (bodies[nm] as Node3D).global_position)
+
+
+## _place_anchors for a zombie with no hit, sag, crawl or get-up to show: the
+## same poses with those left out.
+func _place_anchors_walking() -> void:
+	var speed := Vector2(desired_vel.x, desired_vel.z).length()
+	_stoop = HUNCH + LEAN_PER_MPS * speed + RUN_LEAN * _run + _wound_hunch + lerpf(gait.hunch, gait.run_lean, _run)
+	var stoop := _stoop
+	var turn := 0.0
+	var roll := gait.lean_side
+	var walking := clampf(speed / 0.6, 0.0, 1.0) * (1.0 - _run)
+	if walking > 0.0:
+		var amp := (1.0 + SWAY_VARY * _noise(1.3, 1.0)) * walking
+		var late := SWAY_LAG * _noise(1.7, 2.0)
+		var swing := sin(_phase * TAU + late)
+		stoop += gait.lurch * SWAY_LURCH * amp * (0.5 + 0.5 * cos(_phase * TAU * 2.0 + late))
+		turn = swing * gait.twist * SWAY_TWIST * amp
+		roll += swing * gait.roll * SWAY_ROLL * amp + SWAY_WEAVE * _noise(0.6, 3.0) * walking
+	var face := Basis(Vector3.UP, heading)
+	(_anchors.pelvis as Node3D).global_transform = Transform3D(face, _pelvis.global_position)
+	(_anchors.torso as Node3D).global_transform = Transform3D(Basis(-face.z, roll * (1.0 - _run) * 0.6)
+			* Basis(Vector3.UP, heading + turn) * Basis(Vector3.RIGHT, -stoop), (bodies.torso as Node3D).global_position)
 
 
 ## Nothing wrong with it: on its feet, whole, no wound to hold and not dazed.
@@ -1039,6 +1315,10 @@ func _drive_muscles(tone: float, limp := false) -> void:
 ## The body's mass-weighted velocity.
 func _com_velocity() -> Vector3:
 	var v := Vector3.ZERO
+	if severed.is_empty():
+		for i in _mass_parts.size():
+			v += _mass_parts[i].linear_velocity * _masses[i]
+		return v / _mass_total
 	var m := 0.0
 	for b in bodies.values():
 		if is_instance_valid(b):
@@ -1369,7 +1649,7 @@ func _drive_gait(delta: float, cons: float, be: float) -> void:
 ## than the ground: a fast swing would otherwise be held back by the damping
 ## and trail behind the hips.
 func _drive_swing_foot(side: String, target: Vector3, scale: float, delta: float) -> void:
-	var foot: RigidBody3D = bodies["foot_" + side]
+	var foot := _foot_l if side == "l" else _foot_r
 	var goal_vel := Vector3.ZERO
 	if _swing_prev.has(side) and delta > 0.0:
 		goal_vel = (target - (_swing_prev[side] as Vector3)) / delta
@@ -1923,14 +2203,20 @@ func _ground_under(p: Vector3):
 	var frame := Engine.get_physics_frames()
 	if frame == _ground_frame and p.is_equal_approx(pelvis_pos):
 		return _ground_cache
-	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.1, p + Vector3.DOWN * STAND_PROBE,
-			Combat.LAYER_WORLD | Combat.LAYER_PROPS)
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if _ray == null:
+		_ray = PhysicsRayQueryParameters3D.create(p, p, Combat.LAYER_WORLD | Combat.LAYER_PROPS)
+	_ray.from = p + Vector3.UP * 0.1
+	_ray.to = p + Vector3.DOWN * STAND_PROBE
+	var hit := get_world_3d().direct_space_state.intersect_ray(_ray)
 	var result = hit.position if not hit.is_empty() else null
 	if p.is_equal_approx(pelvis_pos):
 		_ground_frame = frame
 		_ground_cache = result
 	return result
+
+
+func _leg_power(side: String) -> float:
+	return _leg_strength[side]
 
 
 func _total_mass() -> float:
@@ -2057,6 +2343,8 @@ func on_hit(part: RigidBody3D, hit: Hit) -> void:
 	_sag = maxf(_leg_buckle.l, _leg_buckle.r)
 	if leg_hit:
 		limb_damage[nm] = float(limb_damage.get(nm, 0.0)) + energy * 2.0   # shorter, weaker steps
+		for side in SIDES:
+			_leg_strength[side] = super._leg_power(side)
 	if chain == "trunk":
 		_wound_hunch = minf(MAX_WOUND_HUNCH, _wound_hunch + WOUND_HUNCH * energy)
 	_start_clutch(part, hit.point, chain)

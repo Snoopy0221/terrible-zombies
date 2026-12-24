@@ -41,12 +41,22 @@ const UNSTICK_TIME := 0.7
 const REPATH_SHARE := 0.08
 const REPATH_MIN := 0.3
 const REPATH_MAX := 1.0
+## Paths looked up in one physics frame, for all zombies together: each takes about
+## 0.3 ms, and a crowd wants them all at once. The rest wait in line and walk on
+## along the one they have. (Fewer than this and a crowd visibly weaves.)
+const PATHS_PER_TICK := 3
 ## Only this many zombies, the nearest in view, get a full update every physics
-## frame; the rest of a crowd every second one, or third out of view, and coast
-## in between (ZombieBody._coast). Hits, falls and attacks always get them all.
-const FULL_DETAIL := 10
+## frame. The next ones get every second one, those behind them (or past MIDDLE)
+## every third, and those out of view every fourth (third close by);
+## they coast in between (ZombieBody._coast).
+## Hits, falls and attacks always get them all.
+const FULL_DETAIL := 8
+const NEXT_DETAIL := 20
 const DETAIL_EVERY := 10     ## physics frames between looks at who's nearest
+const MIDDLE := 14.0         ## m
+const CLOSE := 5.0           ## m
 const FAR := 18.0            ## m: out of view and past this, the skin (only its shadow could show) moves less often
+const FINGERS := 7.0         ## m: past this the fingers' twitching is only shown in coarser steps
 const VIEW_BOX := AABB(Vector3(-1.6, -1.0, -1.6), Vector3(3.2, 3.6, 3.2))   ## round the node: covers it lying down
 
 ## Corpses lying around across all zombies (budget: Config.max_simultaneous_ragdolls;
@@ -95,6 +105,11 @@ var _frame := 0
 static var _crowd_frame := -1
 static var _crowd := PackedVector3Array()
 static var _detail_frame := -DETAIL_EVERY
+static var _path_line: Array[Zombie] = []   # waiting for a path, first come first served
+static var _path_frame := -1
+static var _turns := 0
+var _in_path_line := false
+var _turn := 0              # which frames its full updates fall on: spread evenly over the crowd
 var _every := 1             # physics frames per full update
 var _owed := 0.0            # seconds coasted since the last one
 var _skin_due := true       # a physics frame has moved it since the skin was last placed
@@ -141,7 +156,10 @@ func _ready() -> void:
 	_view = VisibleOnScreenNotifier3D.new()
 	_view.aabb = VIEW_BOX
 	add_child(_view)
+	_view.screen_entered.connect(_on_seen)
 	_frame = randi() % 12   # they don't all skip the same frame
+	_turns += 1
+	_turn = _turns
 
 
 ## Round scaling: call before adding the zombie to the scene.
@@ -153,6 +171,7 @@ func setup_for_round(p_health_multiplier: float, p_speed_multiplier: float,
 
 
 func _exit_tree() -> void:
+	_path_line.erase(self)
 	if _corpses.has(self):
 		_corpses.erase(self)
 		active_ragdolls = _corpses.size()
@@ -308,8 +327,11 @@ func _physics_process(tick: float) -> void:
 	var frame := Engine.get_physics_frames()
 	if absi(frame - _detail_frame) >= DETAIL_EVERY:
 		_share_detail(get_tree())
+	if frame != _path_frame:
+		_path_frame = frame
+		_look_up_paths()
 	_follow_outside_moves()
-	body.coast = _every > 1 and state == State.CHASE and (frame + get_instance_id()) % _every != 0 and body.can_coast()
+	body.coast = _every > 1 and state == State.CHASE and (frame + _turn) % _every != 0 and body.can_coast()
 	if body.coast:
 		_owed += tick
 		if _rig and _skin_every == 1:
@@ -362,6 +384,13 @@ func _process(_delta: float) -> void:
 		_rig.update(body.bodies)
 
 
+## Just came into view (the player turned round): it doesn't wait for the next look round.
+func _on_seen() -> void:
+	body.unseen = false
+	_skin_every = 1
+	_every = mini(_every, 2)
+
+
 ## Shares out the full updates: who's nearest to the camera and in view.
 static func _share_detail(tree: SceneTree) -> void:
 	_detail_frame = Engine.get_physics_frames()
@@ -371,28 +400,39 @@ static func _share_detail(tree: SceneTree) -> void:
 	var eye := camera.global_position
 	var seen: Array = []
 	var alive := 0
+	var down := false
+	var shared := tree.get_node_count_in_group("player") > 1   # someone else may be looking at the ones behind us
 	for z: Zombie in tree.get_nodes_in_group("zombies"):
+		if not z.body.is_standing() or not z.body.severed.is_empty():
+			down = true
 		if z.state == State.DEAD:
 			z._every = 1   # its body rests by itself (ZombieBody._lie_dead)
 			z._skin_every = 1
 			continue
 		alive += 1
 		var d := eye.distance_squared_to(z.global_position)
+		z._rig.grip_step = 0.01 if d < FINGERS * FINGERS else 0.06
 		if z._view.is_on_screen():
 			z._skin_every = 1
-			z._every = 2
+			z._every = 3
+			z.body.unseen = false
 			seen.append([d, z])
 		else:
 			z._skin_every = 2 if d < FAR * FAR else 4
-			z._every = 3
+			z._every = 3 if d < CLOSE * CLOSE or shared else 4
+			z.body.unseen = not shared
+	ZombieBody.anyone_down = down
 	if alive <= FULL_DETAIL:
 		for z: Zombie in tree.get_nodes_in_group("zombies"):
 			z._every = 1   # a small group: all of them, seen or not
+			z.body.unseen = false
 		return
-	if seen.size() > FULL_DETAIL:
-		seen.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-	for i in mini(FULL_DETAIL, seen.size()):
-		(seen[i][1] as Zombie)._every = 1
+	seen.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for i in mini(FULL_DETAIL + NEXT_DETAIL, seen.size()):
+		if i < FULL_DETAIL:
+			(seen[i][1] as Zombie)._every = 1
+		elif seen[i][0] < MIDDLE * MIDDLE:
+			(seen[i][1] as Zombie)._every = 2
 
 
 func _update_chase(delta: float) -> void:
@@ -414,9 +454,9 @@ func _update_chase(delta: float) -> void:
 	if _repath_timer <= 0.0:
 		_repath_timer = _ai_tick(dist)
 		if _clock - _path_at >= REPATH_MAX or goal.distance_to(_path_goal) > maxf(REPATH_MIN, dist * REPATH_SHARE):
-			_agent.target_position = goal
-			_path_goal = goal
-			_path_at = _clock
+			if not _in_path_line:
+				_in_path_line = true
+				_path_line.append(self)
 	body.walk_speed = move_speed * (LIMP_SPEED_FACTOR if not _broken_legs.is_empty() else 1.0)
 
 	if _unstick_timer > 0.0:
@@ -433,6 +473,22 @@ func _update_chase(delta: float) -> void:
 	body.travel_dir = dir
 	_face(dir)
 	_check_stuck(delta, dir, dist)
+
+
+## This physics frame's share of the paths asked for.
+static func _look_up_paths() -> void:
+	var left := PATHS_PER_TICK
+	while left > 0 and not _path_line.is_empty():
+		var z: Zombie = _path_line.pop_front()
+		z._in_path_line = false
+		var target := z._get_target() if z.state == State.CHASE else null
+		if target == null:
+			continue
+		z._path_goal = z._goal(target)
+		z._path_at = z._clock
+		z._agent.target_position = z._path_goal
+		z._agent.get_next_path_position()   # looks it up
+		left -= 1
 
 
 ## Direction toward a point PATH_LOOKAHEAD along the navmesh path.

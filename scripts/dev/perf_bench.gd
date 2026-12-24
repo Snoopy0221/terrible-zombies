@@ -5,13 +5,16 @@ extends SceneTree
 ##   godot --path . --script res://scripts/dev/perf_bench.gd -- [out.json] [scenario,scenario...]
 ## Scenarios (default: all of them):
 ##   rooms    standing in every room, no zombies
+##   hotel    the same through the hotel, all its floors and stairs
 ##   explore  through the whole map and every hall at a run, no zombies
 ##   z6 z24 z42 z64   that many zombies chasing a player who runs and jumps in circles
+##   hotel24  24 chasing on the hotel's top floor
 ##   attack   24 round a player who stands still
 ##   kills    24 chasing, one killed and one spawned every 0.35 s, with gunfire
 ## --size=WxH as a third argument picks another window size.
 
-const START := Vector3(0, 0.05, -30)      ## the main floor, clear of the tables
+const MAIN_FLOOR := Vector3(0, 0.05, -30)      ## clear of the tables
+const SKY_LOUNGE := Vector3(-50, 12.8, 27)     ## the hotel's top floor
 const ROOMS := {   # where to stand, where to look (Godot coordinates)
 	"garage": [Vector3(0, 0, 36), Vector3(-12, 1, 26)], "lobby": [Vector3(-8, 0, 9), Vector3(6, 1.5, -5)],
 	"buffet": [Vector3(-22, 0, 8), Vector3(-35, 1, -4)], "kitchen": [Vector3(-44, 0, 6), Vector3(-54, 1, -5)],
@@ -19,10 +22,18 @@ const ROOMS := {   # where to stand, where to look (Godot coordinates)
 	"main": [Vector3(-12, 0, -20), Vector3(6, 1.5, -42)], "main_b": [Vector3(14, 0, -42), Vector3(-10, 1.5, -20)],
 	"slots": [Vector3(-30, 0, -20), Vector3(-50, 1.5, -44)], "pit": [Vector3(30, 0, -20), Vector3(50, 1.5, -44)],
 	"lounge": [Vector3(-10, 3, -50), Vector3(8, 4, -68)],
+	"h_lobby": [Vector3(-32, 4.25, 27.3), Vector3(-46, 6.2, 27)], "h_bar": [Vector3(-45, 4.25, 35), Vector3(-31, 5.5, 38)],
+	"h_hall": [Vector3(-50.6, 8.5, 31.4), Vector3(-60, 10, 30.9)], "h_landing": [Vector3(-43, 8.5, 31.5), Vector3(-40, 10, 22)],
+	"h_suite": [Vector3(-46.5, 8.5, 34), Vector3(-59, 9.5, 39)], "h_sky": [Vector3(-58, 12.75, 26.5), Vector3(-40, 14, 27)],
+	"h_ballroom": [Vector3(-46, 12.75, 34), Vector3(-58, 13.5, 40)],
 }
 const ROUTE: Array[Vector3] = [Vector3(0, 0, 34), Vector3(0, 0, 2), Vector3(-26, 0, 2), Vector3(-45, 0, 0), Vector3(-41, 0, -26),
 		Vector3(0, 0, -31), Vector3(39, 0, -26), Vector3(41, 0, 0), Vector3(26, 0, 2), Vector3(0, 0, -20), Vector3(0, 3, -60)]
+## The hotel: in from the garage, up the grand stair, the spiral, and down the service stair.
+const HOTEL_ROUTE: Array[Vector3] = [Vector3(0, 0, 34), Vector3(-34, 4.25, 27), Vector3(-36, 4.25, 38), Vector3(-54, 4.25, 37), Vector3(-34, 8.5, 28), Vector3(-34, 8.5, 38),
+		Vector3(-50, 8.5, 38), Vector3(-58, 8.5, 28), Vector3(-58, 12.75, 27), Vector3(-50, 12.75, 36), Vector3(-34, 12.75, 38), Vector3(-34, 12.75, 28), Vector3(-34, 8.5, 28)]
 
+var _start := MAIN_FLOOR
 var _player: CharacterBody3D
 var _config: Node
 var _results := {}
@@ -44,12 +55,16 @@ func _run() -> void:
 	seed(7)
 	var args := OS.get_cmdline_user_args()
 	var size := Vector2i(1920, 1080)
+	var quality := 2   # not what this PC's menu is set to
 	for a in args:
+		if a.begins_with("--quality="):
+			quality = int(a.get_slice("=", 1))
 		if a.begins_with("--size="):
 			var p := a.get_slice("=", 1).split("x")
 			size = Vector2i(int(p[0]), int(p[1]))
 	_config = root.get_node("/root/Config")
 	_config.rounds_autostart = false
+	root.get_node("/root/GameSettings").quality = quality
 	_config.player_carries_all_guns = true
 	change_scene_to_file("res://scenes/casino.tscn")
 	await process_frame
@@ -58,14 +73,14 @@ func _run() -> void:
 	Engine.max_fps = 0
 	root.borderless = true
 	root.size = size
-	root.position = Vector2i.ZERO
+	root.position = DisplayServer.screen_get_position(0)
 	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
 	_player = get_first_node_in_group("player")
 	_player.health.max_health = 1e9
 	_player.health.reset()
 	for i in 120:
 		await process_frame
-	var want: PackedStringArray = args[1].split(",") if args.size() > 1 and args[1] != "" else PackedStringArray(["rooms", "explore", "z6", "z24", "z42", "z64", "attack", "kills"])
+	var want: PackedStringArray = args[1].split(",") if args.size() > 1 and args[1] != "" else PackedStringArray(["rooms", "explore", "hotel", "z6", "z24", "z42", "z64", "attack", "kills", "hotel24"])
 	for s in want:
 		await call("_do_" + s) if has_method("_do_" + s) else await _do_horde(int(s.substr(1)))
 	print("%-9s %7s %7s %7s %7s %6s | %6s %6s %6s %6s" % ["scenario", "fps", "1%low", "p99 ms", "max ms", ">25ms", "gpu", "rcpu", "phys", "draws"])
@@ -158,18 +173,32 @@ func _do_rooms() -> void:
 
 
 func _do_explore() -> void:
+	await _walk(ROUTE, "explore")
+
+
+func _do_hotel() -> void:
+	await _walk(HOTEL_ROUTE, "hotel")
+
+
+func _do_hotel24() -> void:
+	_start = SKY_LOUNGE
+	await _chase(24, "hotel24", false)
+	_start = MAIN_FLOOR
+
+
+func _walk(route: Array[Vector3], title: String) -> void:
 	var map := _player.get_world_3d().navigation_map
 	var path := PackedVector3Array()
-	for i in range(1, ROUTE.size()):
-		path.append_array(NavigationServer3D.map_get_path(map, ROUTE[i - 1], ROUTE[i], true))
-	_place(ROUTE[0], ROUTE[1] + Vector3.UP * 1.6)
+	for i in range(1, route.size()):
+		path.append_array(NavigationServer3D.map_get_path(map, route[i - 1], route[i], true))
+	_place(route[0], route[1] + Vector3.UP * 1.6)
 	for i in 30:
 		await process_frame
 	var at := path[0]
 	var i := 1
 	_begin()
 	while i < path.size():
-		var left := 18.0 * await _tick("explore at %s" % at.round())
+		var left := 18.0 * await _tick(title + " at %s" % at.round())
 		while i < path.size() and left > 0.0:
 			var step := path[i] - at
 			if step.length() <= left:
@@ -184,7 +213,7 @@ func _do_explore() -> void:
 				_player.head.rotation.x = 0.0
 		_player.global_position = at + Vector3.UP * 0.05
 		_player.velocity = Vector3.ZERO
-	_end("explore")
+	_end(title)
 
 
 func _horde(n: int) -> void:
@@ -198,7 +227,7 @@ func _spawn(i: int) -> Node3D:
 	z.setup_for_round(1.0, [1.0, 1.24, 1.46][i % 3], i % 3)
 	var a := i * 2.4
 	var r := 6.0 + (i % 5) * 1.6
-	z.position = START + Vector3(cos(a) * r * 1.3, 0.0, sin(a) * r * 0.85)
+	z.position = _start + Vector3(cos(a) * r * 1.3, 0.0, sin(a) * r * (0.85 if _start == MAIN_FLOOR else 0.2))
 	current_scene.add_child(z)
 	return z
 
@@ -220,7 +249,7 @@ func _do_kills() -> void:
 
 ## The player runs in circles, jumping, with the horde behind.
 func _chase(n: int, title: String, kills: bool) -> void:
-	_place(START, START + Vector3(0, 1.6, -8))
+	_place(_start, _start + Vector3(0, 1.6, -8))
 	await _horde(n)
 	var t := -2.5   # seconds before it counts
 	var jump := 0.0
@@ -235,9 +264,9 @@ func _chase(n: int, title: String, kills: bool) -> void:
 			_begin()
 		t += dt
 		_player.rotation.y += dt * 0.85
-		var off := _player.global_position - START
-		if Vector2(off.x, off.z).length() > 14.0:   # don't get stuck on the furniture
-			_player.global_position = START
+		var off := _player.global_position - _start
+		if Vector2(off.x, off.z).length() > (14.0 if _start == MAIN_FLOOR else 3.0):   # don't get stuck on the furniture
+			_player.global_position = _start
 		jump -= dt
 		if jump <= 0.0:
 			jump = 1.6
@@ -273,7 +302,7 @@ func _kill_one() -> void:
 
 
 func _do_attack() -> void:
-	_place(START, START + Vector3(0, 1.6, -8))
+	_place(_start, _start + Vector3(0, 1.6, -8))
 	await _horde(24)
 	for i in 180:
 		await physics_frame

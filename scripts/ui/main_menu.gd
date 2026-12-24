@@ -390,6 +390,11 @@ func _settings_panel() -> Control:
 		GameSettings.sensitivity = v))
 	page.add_child(_slider("Field of view", 60, 110, 1, GameSettings.fov, func(v: float) -> void:
 		GameSettings.fov = v))
+	page.add_child(_choice("FPS limit", ["60", "90", "120", "None"], GameSettings.FPS_LIMITS.find(GameSettings.fps_limit), func(i: int) -> void:
+		GameSettings.fps_limit = GameSettings.FPS_LIMITS[i]
+		GameSettings.apply_fps_limit()))
+	page.add_child(_choice("Graphics", ["Low", "Medium", "High"], GameSettings.quality, func(i: int) -> void:
+		GameSettings.quality = i))
 	page.add_child(_slider("Master volume", 0, 100, 1, GameSettings.volume, func(v: float) -> void:
 		GameSettings.volume = v
 		GameSettings.apply_volume()))
@@ -529,6 +534,51 @@ func _slider(caption: String, lo: float, hi: float, step: float, value: float, o
 	s.focus_exited.connect(GameSettings.save)
 	v.add_child(s)
 	return v
+
+
+## A row of buttons of which one is on; `on_change` gets its number.
+func _choice(caption: String, options: Array, at: int, on_change: Callable) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	var name_label := _label(caption, body_font, 15, BODY)
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(name_label)
+	var group := ButtonGroup.new()
+	for i in options.size():
+		var b := Button.new()
+		b.text = options[i]
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = i == at
+		b.custom_minimum_size = Vector2(76, 32)
+		b.add_theme_font_override("font", body_font)
+		b.add_theme_font_size_override("font_size", 15)
+		var off := StyleBoxFlat.new()
+		off.bg_color = Color(0, 0, 0, 0.35)
+		off.border_color = Color("4a5357")
+		off.set_border_width_all(1)
+		off.set_corner_radius_all(4)
+		var on := off.duplicate() as StyleBoxFlat
+		on.bg_color = GOLD
+		on.border_color = GOLD
+		var ring := off.duplicate() as StyleBoxFlat
+		ring.draw_center = false
+		ring.border_color = CREAM
+		ring.set_border_width_all(2)
+		b.add_theme_stylebox_override("normal", off)
+		b.add_theme_stylebox_override("hover", off)
+		b.add_theme_stylebox_override("pressed", on)
+		b.add_theme_stylebox_override("hover_pressed", on)
+		b.add_theme_stylebox_override("focus", ring)
+		b.add_theme_color_override("font_color", CREAM)
+		b.add_theme_color_override("font_hover_color", GOLD)
+		for state in ["font_pressed_color", "font_hover_pressed_color"]:
+			b.add_theme_color_override(state, Color("14100a"))
+		b.pressed.connect(func() -> void:
+			on_change.call(i)
+			GameSettings.save())
+		row.add_child(b)
+	return row
 
 
 func _gradient_rect(rect: Rect2, vertical: bool, stops: Array) -> TextureRect:

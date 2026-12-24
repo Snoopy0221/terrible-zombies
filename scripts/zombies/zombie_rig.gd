@@ -47,6 +47,8 @@ var _limbs := []                   # severed-arm copies: {root, skeleton, parts:
 ## open), 1 = a fist. ZombieBody sets it every tick.
 var grip := {"l": 0.0, "r": 0.0}
 var _fingers := {"l": [], "r": []}  # side -> [{bone, base: Transform3D, axis: Vector3, max: float}]
+## How far a grip has to change before the fingers are moved (Zombie sets it by distance).
+var grip_step := 0.01
 var _grip_shown := {"l": -1.0, "r": -1.0}
 var _palm := {"l": Vector3.BACK, "r": Vector3.BACK}   # side -> palm direction in the hand bone's frame
 
@@ -210,7 +212,7 @@ func hand_axes(side: String) -> Dictionary:
 func _pose_fingers() -> void:
 	for side: String in _fingers:
 		var g := clampf(float(grip[side]), 0.0, 1.0)
-		if absf(g - float(_grip_shown[side])) < 0.01 or _lost.has("hand_" + side):
+		if absf(g - float(_grip_shown[side])) < grip_step or _lost.has("hand_" + side):
 			continue
 		_grip_shown[side] = g
 		for f: Dictionary in _fingers[side]:
@@ -229,6 +231,7 @@ var _prev: Array[Transform3D] = []      ## each part's transform one physics tic
 var _curr: Array[Transform3D] = []      ## and at the last physics tick
 var _shown: Array[Transform3D] = []     ## and as drawn this frame
 var _captured := false
+var _moved_last := true
 ## For each top bone: its part, its parent's part (-1 = the skeleton itself), and
 ## the fixed transforms either side of the two parts' poses.
 var _bone_at := PackedInt32Array()
@@ -248,25 +251,26 @@ var _fixed_global := {}         ## undriven parent bone -> its fixed skeleton-sp
 func capture(bodies: Dictionary) -> void:
 	if _part_nodes.is_empty():
 		_index(bodies)
+	var before := _curr
+	var now := _prev   # (written over)
+	if not _captured:
+		_captured = true
+		for i in _part_nodes.size():
+			if not _part_lost[i]:
+				before[i] = _part_nodes[i].global_transform
 	var moved := false
 	for i in _part_nodes.size():
 		if _part_lost[i]:
 			continue
-		var now := _part_nodes[i].global_transform
-		if not _captured:
-			_prev[i] = now
-			_curr[i] = now
+		now[i] = _part_nodes[i].global_transform
+		if not moved and not before[i].is_equal_approx(now[i]):
 			moved = true
-			continue
-		var last := _curr[i]
-		if not moved and not (last.is_equal_approx(now) and _prev[i].is_equal_approx(now)):
-			moved = true
-		_prev[i] = last
-		_curr[i] = now
-	_captured = true
+	_prev = before
+	_curr = now
 	# Nothing moved for two ticks (a corpse at rest): the skin is already where it
 	# would be drawn, so update() can skip it until something moves again.
-	_still = not moved
+	_still = not moved and not _moved_last
+	_moved_last = moved
 
 
 ## Lists the parts and works out what never changes between them and the bones.
@@ -302,13 +306,14 @@ func update(bodies: Dictionary) -> void:
 	if not (_still and inv.is_equal_approx(_last_inv)):
 		_last_inv = inv
 		var f := clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0)
+		var teleported := _captured and _prev[0].origin.distance_squared_to(_curr[0].origin) > 1.0
 		for p in _part_nodes.size():
 			if _part_lost[p]:
 				continue
 			if not _captured:
 				_shown[p] = _part_nodes[p].global_transform
-			elif _prev[p].origin.distance_squared_to(_curr[p].origin) > 1.0:
-				_shown[p] = _curr[p]   # teleported: don't smear it across the gap
+			elif teleported:
+				_shown[p] = _curr[p]   # don't smear it across the gap
 			else:
 				_shown[p] = _prev[p].interpolate_with(_curr[p], f)
 		for n in _top.size():
