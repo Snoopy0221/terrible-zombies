@@ -104,6 +104,14 @@ func _box(size: Vector3, at: Vector3, m: Material, parent: Node = self) -> MeshI
 	return mi
 
 
+## A mesh from casino_machines.gd, which makes them with the map.
+func _model(name: String, parent: Node = self) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = load("res://assets/models/casino_details/%s.res" % name)
+	parent.add_child(mi)
+	return mi
+
+
 func _cylinder(radius: float, length: float, at: Vector3, m: Material, parent: Node = self) -> MeshInstance3D:
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = radius

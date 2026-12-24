@@ -83,7 +83,7 @@ void fragment() {
 
 	ALBEDO = col;
 	METALLIC = mix(metal, under_metal, worn);
-	ROUGHNESS = clamp(rough, 0.16, 1.0);
+	ROUGHNESS = clamp(rough, 0.34, 1.0);   // (smoother, a lamp behind the player shines back as a white spot)
 	SPECULAR = 0.5;
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.3;

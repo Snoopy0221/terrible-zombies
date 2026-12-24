@@ -15,6 +15,9 @@ extends RefCounted
 ## flapper's arms are bare, so hers are skin).
 
 const POSES := "res://assets/models/weapons/fp_hands.glb"
+## The pistol's own right hand (art/weapons/pistol_hand_model.py): its origin is the middle of
+## the pistol's grip. At the scale of the others; the pistol is life size, so it's scaled up on it.
+const PISTOL_POSE := "res://assets/models/weapons/fp_pistol_hand.glb"
 
 ## Skin of each look, in PlayerPuppet.LOOKS order (gentleman, flapper, newsboy,
 ## lady): the average skin colour of each character's body texture.
@@ -28,10 +31,13 @@ const WRISTS := {
 	"HandR": [Vector3(0.0246, -0.0158, 0.0476), Vector3(0.031, -0.064, 0.2)],
 	"FistL": [Vector3(-0.0246, -0.0158, 0.0476), Vector3(-0.031, -0.064, 0.2)],
 	"FistR": [Vector3(0.0246, -0.0158, 0.0476), Vector3(0.031, -0.064, 0.2)],
+	"HandPistol": [Vector3(0.017, -0.0075, 0.0734), Vector3(0.185, -0.333, 0.925)],
 }
 ## The player's elbows, in the camera's space: out to the sides, below the view.
 const ELBOW_L := Vector3(-0.25, -0.44, -0.2)
 const ELBOW_R := Vector3(0.36, -0.46, 0.02)
+## Holding the pistol out in one hand: further back, so the arm comes in straight behind the gun.
+const ELBOW_PISTOL := Vector3(0.42, -0.4, 0.08)
 
 static var _meshes := {}            ## pose name -> Mesh
 static var _skin: ShaderMaterial
@@ -65,15 +71,16 @@ static func set_look(look: int) -> void:
 		_sleeve.set_shader_parameter("roughness", 0.9)
 
 
-## A new hand in this pose ("HandR", "HandL", "FistR", "FistL"), its origin the
+## A new hand in this pose ("HandR", "HandL", "FistR", "FistL", "HandPistol"), its origin the
 ## middle of what it holds. Not shadow-casting (a viewmodel).
 static func make(pose: String) -> MeshInstance3D:
 	_materials()
 	if _meshes.is_empty():
-		var scene := (load(POSES) as PackedScene).instantiate()
-		for m in scene.find_children("*", "MeshInstance3D", true, false):
-			_meshes[m.name] = (m as MeshInstance3D).mesh
-		scene.free()
+		for file: String in [POSES, PISTOL_POSE]:
+			var scene := (load(file) as PackedScene).instantiate()
+			for m in scene.find_children("*", "MeshInstance3D", true, false):
+				_meshes[m.name] = (m as MeshInstance3D).mesh
+			scene.free()
 	var mi := MeshInstance3D.new()
 	mi.name = pose
 	mi.mesh = _meshes.get(pose)

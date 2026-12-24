@@ -2,21 +2,17 @@ extends "res://scripts/weapons/mag_reload.gd"
 ## The pistol's magazine change (the pistol is part of player.tscn, so player.gd
 ## runs this): the gun rolls onto its side with the grip turned in, the magazine
 ## drops free, the left hand brings the next one up and slaps it home, and from
-## empty the slide runs forward. The hand is out of view the rest of the time.
+## empty the slide runs forward. The pistol is held in the right hand alone: the left is
+## out of view, below the screen, the rest of the time.
 
-const AXIS := Vector3(0.0, 0.9563, 0.2924)       ## up the grip
+const AXIS := Vector3(0.0, 0.9563, -0.2924)       ## up the grip (its bottom end leans back)
 const MAG_BASE := Vector3(0.0, -0.128, 0.0715)   ## the magazine's floor plate, seated
-## Both hands on it: the left one closed over the right one's fingers (gun space).
-const SUPPORT_AT := Vector3(-0.013, -0.09, 0.026)
-const SUPPORT_ARM := Vector3(-0.8, -0.42, 0.45)
-
-## 0..1, set by the player: how much the left hand is on the gun (running, slashing and
-## pills need it elsewhere).
-var support := 0.0
+const HAND_SCALE := 1.38   ## the pistol is life size, and so is the hand that loads it
 
 
 func setup_pistol(pistol: Node3D, mag_base: MeshInstance3D, hand: ViewHand) -> void:
 	setup(hand, null)
+	_scale = HAND_SCALE
 	setup_gun(pistol, mag_base, _plan())
 	home_pose = plan.pocket
 	pose = home_pose
@@ -31,21 +27,6 @@ func setup_pistol(pistol: Node3D, mag_base: MeshInstance3D, hand: ViewHand) -> v
 	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.set_surface_override_material(0, mag_base.get_active_material(0))
 	mag_base.add_child(body)
-
-
-## Where the left hand goes when it isn't reloading: on the grip, or out of view.
-func home(cam_inv: Transform3D) -> Transform3D:
-	if gun == null or support <= 0.0:
-		return home_pose
-	var on := (cam_inv * gun.global_transform).orthonormalized() * grip(SUPPORT_AT, AXIS, SUPPORT_ARM)
-	return home_pose.interpolate_with(on, smoothstep(0.0, 1.0, support))
-
-
-func rest(cam: Transform3D) -> void:
-	_delta = 0.0
-	move(home(cam.affine_inverse()), cam)
-	_speed_now = Vector3.ZERO
-	fist.visible = support > 0.01
 
 
 static func _plan() -> Dictionary:

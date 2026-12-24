@@ -249,7 +249,7 @@ func style(room: String, upper: Color, ceiling: Material = null) -> Dictionary:
 
 
 func staff_style(lower: Color, upper: Color, tiled := false) -> Dictionary:
-	return {"kind": "staff", "ceiling": M("OvTileCeil", Color(0.55, 0.55, 0.52), 0.9, 0.0, true), "tiled": tiled,
+	return {"kind": "staff", "ceiling": M("OvTileCeil", Color(0.38, 0.38, 0.355), 0.9, 0.0, true), "tiled": tiled,
 			"panel": M("HallLower%s" % lower.to_html(false), lower, 0.3 if tiled else 0.7, 0.0, true),
 			"upper": M("HallUpper%s" % upper.to_html(false), upper, 0.85, 0.0, true)}
 
@@ -307,10 +307,7 @@ func _pilaster(f: Transform3D, panel: Material, a: float, on: bool) -> void:
 	_strip(f, panel, a, 0.42, 0.0, _h, 0.12)
 	_strip(f, base_c(), a, 0.5, 0.0, 0.32, 0.15)
 	_strip(f, gold(), a, 0.52, _h - 0.52, _h - 0.3, 0.16)
-	lbox(_furn, brass(), f, Vector3(a, 2.3, -0.14), Vector3(0.14, 0.28, 0.04))
-	lbox(_furn, brass(), f, Vector3(a, 2.35, -0.22), Vector3(0.03, 0.03, 0.15))
-	lbox(_items, bulb(on), f, Vector3(a, 2.42, -0.28), Vector3(0.07, 0.12, 0.07))
-	lbox(_items, (M("OvShadeOn", Color(0.9, 0.75, 0.55), 0.6, 0.6) if on else M("OvShadeOff", Color(0.9, 0.75, 0.55), 0.6)), f, Vector3(a, 2.5, -0.28), Vector3(0.16, 0.14, 0.16))
+	wall_lamp(f.translated_local(Vector3(a, 2.32, -0.12)), on, 0.17)
 
 
 ## Beams across a straight hall's ceiling over the pilasters, one along each side.
@@ -347,7 +344,7 @@ func _tile_ceiling(lights: Array, holes: Array) -> void:
 		cyl(_items, M("HallWireRed", Color(0.4, 0.05, 0.05), 0.6), h[0] - 0.24, h[1] + 0.05, _h - 0.45, 0.008, 0.45, 4)
 		# The tile that was there, in pieces on the floor.
 		for i in 5:
-			box(_floor, M("OvTileCeil", Color(0.55, 0.55, 0.52), 0.9, 0.0, true), h[0] + rng.randf_range(-0.5, 0.5), h[1] + rng.randf_range(-0.4, 0.4), 0.0,
+			box(_floor, M("OvTileCeil", Color(0.38, 0.38, 0.355), 0.9, 0.0, true), h[0] + rng.randf_range(-0.5, 0.5), h[1] + rng.randf_range(-0.4, 0.4), 0.0,
 					rng.randf_range(0.1, 0.4), rng.randf_range(0.1, 0.3), 0.015, rng.randf() * TAU)
 
 
@@ -442,12 +439,8 @@ func ceiling_light(a: float, on := true) -> void:
 
 func bench(a: float, side: float, w: float, seat: Material) -> void:
 	var f := W(a, side)
-	lbox(_furn, seat, f, Vector3(0, 0.42, -0.31), Vector3(w, 0.12, 0.46))
-	lbox(_furn, dark_wood(), f, Vector3(0, 0.33, -0.31), Vector3(w + 0.04, 0.06, 0.5))
-	for e in [-1.0, 1.0]:
-		lbox(_furn, dark_wood(), f, Vector3(e * (w * 0.5 - 0.08), 0.15, -0.31), Vector3(0.08, 0.3, 0.42))
-	for i in int(w / 0.3):
-		lbox(_furn, brass(), f, Vector3(-w * 0.5 + 0.15 + i * 0.3, 0.42, -0.542), Vector3(0.02, 0.02, 0.01))
+	lbox(_furn, null, f, Vector3(0, 0.33, -0.31), Vector3(w + 0.04, 0.06, 0.5))
+	padded_bench(f.translated_local(Vector3(0, 0, -0.31)), w, 0.47, 0.48, seat)
 	_furn.solid(f.translated_local(Vector3(0, 0.24, -0.3)), Vector3(w, 0.48, 0.5))
 
 
@@ -465,7 +458,7 @@ func console(a: float, side: float, w: float, with_lamp: bool) -> void:
 		var lf := f.translated_local(Vector3(w * 0.25, 0.86, -0.25))
 		_items.cyl(brass(), lf, 0.09, 0.03, 0.05, 10)
 		_items.cyl(brass(), lf, 0.018, 0.018, 0.3, 6)
-		_items.cyl(M("OvShadeOn", Color(0.9, 0.75, 0.55), 0.6, 0.6), lf.translated_local(Vector3(0, 0.28, 0)), 0.15, 0.09, 0.2, 12)
+		shade(_items, lf.translated_local(Vector3(0, 0.26, 0)), 0.15, 0.09, 0.2, true)
 	else:
 		var vf := f.translated_local(Vector3(0, 0.86, -0.25))
 		_items.cyl(M("HallVase", Color(0.12, 0.2, 0.32), 0.2), vf, 0.06, 0.11, 0.2, 12)
@@ -485,14 +478,13 @@ func hall_plant(a: float, side: float, h := 1.5) -> void:
 ## A plant knocked over: the pot on its side, soil spilled.
 func fallen_plant(a: float, s: float, yaw: float) -> void:
 	var f := F(a, s, 0.27, yaw) * Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3.ZERO)
-	_floor.cyl(M("Pot", Color(0.45, 0.25, 0.15), 0.8, 0.0, true), f, 0.24, 0.3, 0.45, 12)
-	_floor.cyl(M("Stem", Color(0.25, 0.18, 0.1), 0.8), f.translated_local(Vector3(0, 0.4, 0)), 0.03, 0.03, 0.9, 6)
+	var luck := 0.0
 	for i in 7:
-		var lf := f.translated_local(Vector3(0, rng.randf_range(0.8, 1.3), 0)) * Transform3D(Basis(Vector3.UP, TAU * i / 7.0) * Basis(Vector3.RIGHT, 0.7), Vector3.ZERO)
-		_floor.box(M("Leaf", Color(0.12, 0.3, 0.1), 0.7), lf.translated_local(Vector3(0, 0, -0.18)), Vector3(0.12, 0.02, 0.38))
+		luck += rng.randf_range(0.8, 1.3)
+	palm(_floor, f.translated_local(Vector3(0, 0, 0.02)), 1.3, int(luck * 1000.0))
 	for i in 9:
 		var g := f.translated_local(Vector3(rng.randf_range(-0.35, 0.35), rng.randf_range(0.4, 0.9), 0)).origin
-		_floor.cyl(M("Soil", Color(0.12, 0.08, 0.05), 1.0), Transform3D(Basis(), Vector3(g.x, 0.0, g.z)), rng.randf_range(0.06, 0.18), 0.03, 0.02, 8)
+		_floor.cyl(M("Soil", Color(0.07, 0.05, 0.035), 1.0), Transform3D(Basis(), Vector3(g.x, 0.0, g.z)), rng.randf_range(0.06, 0.18), 0.03, 0.02, 8)
 
 
 ## A service trolley: two decks, a push bar, `kind` "food" or "linen".
@@ -539,7 +531,7 @@ func _bucket_and_mop(a: float, side: float) -> void:
 	var mf := f * Transform3D(Basis(Vector3.RIGHT, 0.14), Vector3(0.0, 0.1, -0.06))
 	_furn.cyl(wood(), mf, 0.014, 0.014, 1.5, 6)
 	_furn.solid(f.translated_local(Vector3(0, 0.3, 0)), Vector3(0.42, 0.6, 0.42))
-	_floor.cyl(puddle(), f.translated_local(Vector3(0.3, 0.001, -0.35)), 0.45, 0.45, 0.004, 14)
+	puddle(_floor, f.translated_local(Vector3(0.3, 0.0, -0.35)), 0.6)
 
 
 ## Pipes along a wall just under the ceiling, brackets every metre and a half.
@@ -795,7 +787,7 @@ func _slots_hall() -> void:
 	_light_box(7.15, 1.0, "MEGA", "JACKPOT", Color(0.3, 0.9, 1.0), false)
 	_light_box(4.5, -1.0, "PLAY", "ALL NIGHT", Color(1.0, 0.35, 0.75), true)
 	broken_plaster(1.7, -1.0, 2.4, 0.8)
-	bench(4.5, -1.0, 1.7, M("StoolSeat", Color(0.5, 0.05, 0.1), 0.8, 0.0, true))
+	bench(4.5, -1.0, 1.7, M("StoolSeat", Color(0.30, 0.035, 0.055), 0.8, 0.0, true))
 	# A change machine, forced open, its coins down the hall.
 	var cm := W(7.6, -1.0)
 	lbox(_furn, M("ChangeMachine", Color(0.15, 0.35, 0.55), 0.4), cm, Vector3(0, 0.9, -0.29), Vector3(0.8, 1.8, 0.46))
@@ -808,7 +800,7 @@ func _slots_hall() -> void:
 			cyl(_floor, brass(), c.x, c.y, 0.0, 0.013, 0.003, 6)
 	for s in [[2.3, 0.9], [6.4, 0.6]]:
 		var c := A(s[0], s[1])
-		stool(c.x, c.y, 0.0, M("StoolSeat", Color(0.5, 0.05, 0.1), 0.8, 0.0, true), true)
+		stool(c.x, c.y, 0.0, M("StoolSeat", Color(0.30, 0.035, 0.055), 0.8, 0.0, true), true)
 	pool(-21.0, 30.6, 0.4)
 	blood_trail(-21.0, 30.6, -26.0, 31.4, 16, true)
 	hall_lamp(2.3, 0.0, 2.8, Color(1.0, 0.32, 0.75), 1.7, 6.0)

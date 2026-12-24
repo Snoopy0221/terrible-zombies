@@ -21,6 +21,7 @@ instance uniform vec3 upper = vec3(0.0, 0.0, 1.0);
 
 varying vec3 at;
 varying vec3 at_n;
+varying vec2 baked;   // vertex colour, if the hand has one: x how open to the light, y 1 less where blood shows
 
 vec3 turn(vec3 v, vec3 axis, float a) {
 	return v * cos(a) + cross(axis, v) * sin(a) + axis * dot(axis, v) * (1.0 - cos(a));
@@ -40,6 +41,7 @@ void vertex() {
 	}
 	at = VERTEX;
 	at_n = NORMAL;
+	baked = COLOR.rg;
 	float past = dot(VERTEX - wrist, arm);
 	vec3 out_from = VERTEX - wrist - arm * past;
 	float r = max(length(out_from), 1e-4);
@@ -112,6 +114,13 @@ void fragment() {
 		bump = bump_at(at, n, 24.0) * 0.45 + bump_at(at, n, 7.0) * 0.18;
 		// Blood under the skin: redder and paler patches.
 		col *= mix(vec3(0.95, 0.86, 0.83), vec3(1.02, 1.01, 1.0), smoothstep(0.3, 0.7, blotch));
+		col *= vec3(0.80, 0.755, 0.72);   // (this close to the eye and the lamps, a skin photo's average looks bleached)
+		col *= mix(vec3(1.0, 0.76, 0.72), vec3(1.0), baked.y);
+		// Where fingers meet each other or the gun the light comes through flesh: dark, and red.
+		float open = smoothstep(0.05, 0.85, baked.x);
+		col *= mix(vec3(0.42, 0.25, 0.21), vec3(1.0), open);
+		AO = mix(0.35, 1.0, open);
+		AO_LIGHT_AFFECT = 0.35;
 		SSS_STRENGTH = scatter;
 		RIM = 0.15;
 		RIM_TINT = 0.6;

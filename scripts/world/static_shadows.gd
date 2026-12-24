@@ -14,6 +14,7 @@ const OUTDOORS := 1 << 18      ## layer: the building, and what's out by the gar
 const GARAGE_Z := 12.0         ## the moon only gets in past here (the garage and outside)
 const CELL := 24.0             ## metres: one set of merged meshes per square this big
 const COPIES := 12             ## a mesh used this often gets one stand-in, drawn many times over
+const ROUGHLY := 0.11          ## metres a shadow's shape may be off
 
 const ON := GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 const OFF := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -86,6 +87,25 @@ func _order(a: Array) -> PackedInt32Array:
 	return PackedInt32Array(range(a[Mesh.ARRAY_VERTEX].size()))
 
 
+## The simplest version of a surface that is still within ROUGHLY of its real shape: what a
+## shadow shows of a chair's piping isn't worth drawing for every lamp.
+func _simple(shape: Mesh, i: int, a: Array) -> PackedInt32Array:
+	var best := PackedByteArray()
+	var data := RenderingServer.mesh_get_surface(shape.get_rid(), i)
+	for lod: Dictionary in data.get("lods", []):
+		if lod.edge_length <= ROUGHLY:
+			best = lod.index_data
+	if best.is_empty():
+		return _order(a)
+	if data.vertex_count > 65535:
+		return best.to_int32_array()
+	var order := PackedInt32Array()
+	order.resize(best.size() / 2)
+	for k in order.size():
+		order[k] = best.decode_u16(k * 2)
+	return order
+
+
 func _add_walls(walls: CSGShape3D) -> void:
 	var built := walls.get_meshes()
 	if built.size() < 2:
@@ -117,7 +137,7 @@ func _add_prop(mi: MeshInstance3D) -> void:
 	var middle := mi.global_transform * mi.get_aabb().get_center()
 	for i in shape.get_surface_count():
 		var a := shape.surface_get_arrays(i)
-		_merge(mi.global_transform * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array), _order(a), middle,
+		_merge(mi.global_transform * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array), _simple(shape, i, a), middle,
 				_is_indoors(mi, middle), _both_sides(mi.get_active_material(i)))
 	mi.cast_shadow = OFF
 
@@ -131,7 +151,10 @@ func _add_copies(mesh: Mesh, nodes: Array) -> void:
 		st.append_from(mesh, i, Transform3D.IDENTITY)
 		both = both or _both_sides(mesh.surface_get_material(i))
 	var simple := ImporterMesh.new()
-	simple.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays(), [], {}, _plain_both if both else _plain)
+	var arrays := st.commit_to_arrays()
+	for i in range(Mesh.ARRAY_TANGENT, Mesh.ARRAY_INDEX):
+		arrays[i] = null   # a shadow needs no colours
+	simple.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, _plain_both if both else _plain)
 	simple.generate_lods(60.0, 25.0, [])
 	var merged := simple.get_mesh()
 	for mi: MeshInstance3D in nodes:

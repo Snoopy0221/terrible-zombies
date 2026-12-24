@@ -641,9 +641,8 @@ func _deck_p3() -> void:
 	_camp()
 	_cave_in(12.0, -30.0)
 	# The roof leaks: puddles, stains overhead.
-	var water := puddle()
 	for pz in [[0.0, -33.5, 1.4], [-9.0, -29.5, 0.9], [18.0, -34.0, 1.1], [9.0, -37.0, 0.7]]:
-		cyl(_items, water, pz[0], pz[1], 0.0, pz[2], 0.006, 16)
+		puddle(_items, X(pz[0], pz[1], 0.0), pz[2] * 1.25)
 		box(_ceil, M("RoofStain", Color(0.07, 0.065, 0.05), 0.9), pz[0], pz[1], DECK_H - 0.035, pz[2] * 1.6, pz[2] * 1.3, 0.02)
 	label("NO WAY OUT", -2.0, LANE1 - 0.05, 3.3, 0.0, Color(0.55, 0.02, 0.02), 72)
 	for c in [[2.0, -28.0, true], [-8.0, -36.0, false], [21.0, -30.0, false]]:
@@ -651,29 +650,31 @@ func _deck_p3() -> void:
 	for s in [[14.5, -24.0, 0.4], [-14.0, -39.0, 0.5], [6.0, -38.0, 0.6]]:
 		oil(s[0], s[1], s[2])
 	litter(14, -16.0, -41.0, 22.0, -25.0)
-	lamp("DeckP3W", -10.0, -33.0, 3.4, Color(1.0, 0.68, 0.38), 3.2, 14.0, "dying_lamp")
-	lamp("DeckP3E", 15.0, -31.0, 3.4, Color(1.0, 0.68, 0.38), 3.4, 14.0)
+	lamp("DeckP3W", -10.0, -33.0, 3.4, Color(1.0, 0.87, 0.68), 3.6, 14.0, "dying_lamp")
+	lamp("DeckP3E", 15.0, -31.0, 3.4, Color(1.0, 0.87, 0.68), 3.0, 14.0)
 	_lz = 0.0
 
 
 func _ambulance(x: float, y: float, yaw: float) -> void:
 	var f := X(x, y, 0.0, yaw)
-	var white := M("AmbWhite", Color(0.5, 0.5, 0.48), 0.4, 0.0, true)
-	var red := M("AmbRed", Color(0.7, 0.06, 0.05), 0.4)
-	lbox(_furn, white, f, Vector3(0, 1.45, 0.6), Vector3(2.1, 2.2, 3.6))      # box body
-	lbox(_furn, white, f, Vector3(0, 0.95, -1.75), Vector3(2.0, 1.3, 1.5))    # cab
-	lbox(_furn, M("OvCarGlass", Color(0.08, 0.1, 0.12, 0.7), 0.1), f, Vector3(0, 1.35, -2.45), Vector3(1.8, 0.55, 0.05))
-	for e in [-1.06, 1.06]:
-		lbox(_items, red, f, Vector3(e, 1.35, 0.6), Vector3(0.02, 0.3, 3.5))
-	lbox(_items, red, f, Vector3(0, 2.62, -0.9), Vector3(1.4, 0.14, 0.25))   # light bar (dead)
+	lbox(_furn, null, f, Vector3(0, 1.45, 0.6), Vector3(2.1, 2.2, 3.6))
+	lbox(_furn, null, f, Vector3(0, 0.95, -1.75), Vector3(2.0, 1.3, 1.5))
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.7, 1.6]:
-			var wf := f * Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(0.98 if sx > 0 else -0.76, 0.38, sz))
-			_furn.cyl(black(), wf, 0.38, 0.38, 0.22, 14)
+			_furn.cyl(null, f * Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(0.98 if sx > 0 else -0.76, 0.38, sz)), 0.38, 0.38, 0.22, 14)
+	var white := M("AmbWhite", Color(0.42, 0.42, 0.39), 0.4, 0.0, true)
+	var red := M("AmbRed", Color(0.42, 0.035, 0.03), 0.4, 0.0, true)
+	Cars.new(self, _furn, _items).ambulance(f, (white as StandardMaterial3D).albedo_color)
+	for e in [-1.056, 1.056]:
+		lbox(_items, red, f, Vector3(e, 1.28, 0.6), Vector3(0.012, 0.26, 3.5))
+	_items.rbox(M("CarLens", Color(0.42, 0.42, 0.38), 0.12), f.translated_local(Vector3(0, 2.6, -0.85)), Vector3(1.5, 0.05, 0.3), 0.02)
+	for e in [-1.0, 1.0]:   # the light bar (dead)
+		_items.rbox(M("CarTail", Color(0.30, 0.012, 0.012), 0.2), f.translated_local(Vector3(e * 0.5, 2.68, -0.85)), Vector3(0.46, 0.13, 0.24), 0.05)
 	# Rear doors open, a stretcher pulled half out, nobody on it now.
 	for e in [-1.0, 1.0]:
 		var df := f * Transform3D(Basis(Vector3.UP, e * -1.4), Vector3(e * 1.05, 0.0, 2.42))
-		_furn.box(white, df.translated_local(Vector3(-e * 0.52, 1.45, 0)), Vector3(1.04, 2.0, 0.05))
+		_furn.box(null, df.translated_local(Vector3(-e * 0.52, 1.45, 0)), Vector3(1.04, 2.0, 0.05))
+		_furn.rbox(white, df.translated_local(Vector3(-e * 0.52, 1.45, 0)), Vector3(1.04, 2.0, 0.05), 0.018)
 	lbox(_items, black(), f, Vector3(0, 1.45, 2.41), Vector3(1.9, 1.9, 0.02))
 	var sf := f * Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(0, 0.55, 2.9))
 	_furn.box(M("Stretcher", Color(0.7, 0.72, 0.75), 0.3), sf, Vector3(0.6, 0.08, 1.9))

@@ -1,0 +1,14 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/puddle.gdshader" id="1_s"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/textures/surfaces/surface_color.png" id="2_c"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/textures/surfaces/surface_shape.png" id="3_n"]
+[ext_resource type="Texture2D" path="res://resources/materials/grime_mask.tres" id="4_g"]
+
+[resource]
+resource_name = "Puddle"
+shader = ExtResource("1_s")
+shader_parameter/surface_color = ExtResource("2_c")
+shader_parameter/surface_shape = ExtResource("3_n")
+shader_parameter/grime_noise = ExtResource("4_g")
+

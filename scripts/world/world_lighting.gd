@@ -28,7 +28,8 @@ const DYING_CYCLE := 11.0     ## s between a dying lamp's sputters (each lamp st
 const DYING_SPUTTER := 0.9    ## s it sputters
 const FLICKER_EVERY := 9.0    ## s between a flickering lamp's stutters
 const FLICKER_FOR := 0.3      ## s a stutter lasts
-const FLASHLIGHT_ENERGY := 10.0
+const FLASHLIGHT_ENERGY := 8.5
+const FLASHLIGHT_GLINT := 0.35     ## how much of it shines back off what is polished: at 1 a white disc
 const FLASHLIGHT_RANGE := 24.0
 const FLASHLIGHT_ANGLE := 34.0
 const SPILL := Vector2(0.10, 0.42)   ## its strength with the flashlight off and on
@@ -192,6 +193,7 @@ func _update_flashlight(delta: float) -> void:
 			_flashlight.spot_angle = FLASHLIGHT_ANGLE
 			_flashlight.spot_angle_attenuation = 0.6   # the beam texture shapes it
 			_flashlight.spot_attenuation = 0.6
+			_flashlight.light_specular = FLASHLIGHT_GLINT
 			_flashlight.light_volumetric_fog_energy = 0.7
 			_flashlight.light_projector = _beam()
 			_flashlight.light_size = 0.02
@@ -250,7 +252,10 @@ func _gun_muzzle() -> Node3D:
 	if player == null:
 		return null
 	var view: Node3D = player.current_view()
-	if view == null or not view.is_visible_in_tree():
+	if view == null:   # the pistol: it has no GunView
+		var pistol := _camera.get_node_or_null("Pistol") as Node3D
+		return pistol.get_node_or_null("MuzzleFlash") as Node3D if pistol and pistol.visible else null
+	if not view.is_visible_in_tree():
 		return null
 	var m: Node3D = view.get_muzzle()
 	return m if m != view else null

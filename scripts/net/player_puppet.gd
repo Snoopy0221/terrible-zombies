@@ -86,6 +86,10 @@ var _posed := []              ## shadow_only: what the last pose was worked out 
 const STEP_CLEAR := 0.35      ## m of nothing under the feet before it counts as a jump, not a stair
 
 
+var _turns := HitTurns.new()         # zombies take turns hitting you
+var _warned := {}   # zombie's instance id: physics frame of the last warning sent
+
+
 func _ready() -> void:
 	_body = Node3D.new()
 	add_child(_body)
@@ -153,8 +157,26 @@ func is_alive() -> bool:
 	return alive
 
 
+## Like the player's: zombies take turns on a guest too.
+func can_be_hit(by: Node) -> bool:
+	return _turns.ask(by)
+
+
+## Passed on to that player's own game, a few times a second per zombie.
+func warn_swipe(who: Node3D) -> void:
+	var now := Engine.get_physics_frames()
+	var id := who.get_instance_id()
+	if now - int(_warned.get(id, -100)) < 12:
+		return
+	if _warned.size() > 40:
+		_warned.clear()
+	_warned[id] = now
+	Net.warn_peer(peer_id, who)
+
+
 ## On the host, zombies swipe at this figure: the real player takes the hit.
 func take_hit(hit: Hit) -> void:
+	_turns.landed()
 	Net.hurt_peer(peer_id, hit)
 
 

@@ -105,6 +105,7 @@ const OCCLUDER_GAP := 0.02   ## m: how much smaller the walls are for hiding thi
 
 var _root: Node3D
 var _nav: NavigationRegion3D
+var to_walk := {}          ## MeshInstance3D of the dressing -> the plain mesh the navmesh is baked round
 var _geo: CSGCombiner3D
 var _decor: Node3D
 var seats: Array[Vector3] = []   # chairs and stools left standing, where they stand on the floor (casino_corpses.gd)
@@ -153,6 +154,7 @@ func _run() -> void:
 		_in(r[0])
 		(r[1] as Callable).call()
 	_in("Garage")
+	load("res://scripts/dev/casino_machines.gd").new(self).build()   # the vault door, Pack-a-Punch and bar stool, for their own scenes
 	load("res://scripts/dev/casino_details.gd").new(self).build()   # furniture and clutter in every room
 	_signs()
 	_lamps()
@@ -173,9 +175,15 @@ func _run() -> void:
 
 	# Bake the navmesh now, so the map loads with it.
 	root.add_child(_root)
+	var looks := {}
+	for mi: MeshInstance3D in to_walk:
+		looks[mi] = mi.mesh
+		mi.mesh = to_walk[mi]
 	for i in 4:
 		await physics_frame
 	_nav.bake_navigation_mesh(false)   # synchronous: done when it returns
+	for mi: MeshInstance3D in looks:
+		mi.mesh = looks[mi]
 	print("[casino] navmesh polygons: %d" % nm.get_polygon_count())
 	root.remove_child(_root)
 	load("res://scripts/dev/casino_corpses.gd").new(self).build()   # the dead (not before: they pose themselves in the tree)
@@ -501,7 +509,8 @@ func _lobby() -> void:
 	# The reception desk is built in casino_overhaul.gd.
 	_g(0, -9)
 	_cyl("Fountain", 0, -9, 0, 1.8, 0.6, _mat("Fountain", Color(0.55, 0.55, 0.6), 0.4))
-	_cyl("FountainWater", 0, -9, 0.6, 1.6, 0.02, _mat("Water", Color(0.2, 0.5, 0.8), 0.05, 0.6, false))
+	# Solid as ever; the water itself lies on it (casino_details.gd, _fountain).
+	_cyl("FountainWater", 0, -9, 0.6, 1.6, 0.02, _mat("FountainFloor", Color(0.16, 0.16, 0.15), 0.6))
 	_g(8, 0)
 	_box("ATM", 6.5, -1.5, 0, 7.5, -0.7, 1.8, _mat("ATM", Color(0.15, 0.5, 0.25), 0.4, 0.6, false))
 
@@ -606,7 +615,7 @@ func _lounge() -> void:
 	var bar := _mat("Bar", Color(0.42, 0.22, 0.09), 0.4)
 	_g(-10, 30)
 	_box("Bar", -9.5, 26, z, -8, 34, z + 1.1, bar)
-	_box("BarShelves", -9.85, 26, z + 1.1, -9.6, 34, z + 2.8, _mat("Bottles", Color(0.62, 0.3, 0.08), 0.3, 0.35, false))
+	_box("BarShelves", -9.85, 26, z + 1.1, -9.6, 34, z + 2.8, _mat("Bottles", Color(0.30, 0.14, 0.05), 0.4, 0.16, false))
 	for i in 6:
 		_prop("bar_stool", "BarStool", -7.3, 26.8 + i * 1.3, z, 0.0)
 	var felt := _mat("VipFelt", Color(0.4, 0.05, 0.1), 1.0, 0.0, false)
@@ -692,7 +701,7 @@ func _lamps() -> void:
 	_lamp("GarageE", 8, -21, 2.8, Color(1.0, 0.76, 0.5), 2.5, 12, "dying_lamp")
 	_lamp("Lobby", 0, -7, 2.8, Color(1.0, 0.85, 0.6), 2.5, 12)
 	_lamp("Buffet", -14, -7, 2.8, Color(1.0, 0.8, 0.55), 2.0, 10)
-	_lamp("Kitchen", -25, -7, 2.8, Color(0.85, 0.95, 1.0), 2.0, 9, "flicker_lamp")
+	_lamp("Kitchen", -25, -7, 2.8, Color(0.85, 0.95, 1.0), 1.8, 9, "flicker_lamp")
 	_lamp("Security", 14, -7, 2.6, Color(0.78, 1.0, 0.84), 1.5, 10)
 	_lamp("Alarm", 25, -7, 2.6, Color(1.0, 0.1, 0.05), 1.4, 10, "alarm_lamp")
 	_lamp("SlotsPink", -21, 6, 2.6, Color(1.0, 0.3, 0.75), 2.5, 11, "flicker_lamp")

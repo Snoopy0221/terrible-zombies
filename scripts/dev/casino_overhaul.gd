@@ -21,6 +21,7 @@ extends "res://scripts/dev/casino_details.gd"
 ## (ceilings collide, but outside the navigation region).
 
 const H := 4.0            ## wall top
+const Cars := preload("res://scripts/dev/casino_cars.gd")
 const HIGH := 7.0         ## ceiling of the main floor and the lounge
 const LZ := 3.0           ## lounge floor
 
@@ -123,13 +124,29 @@ func label(text: String, x: float, y: float, z: float, yaw: float, color: Color,
 ## Boxes round an ellipse (table rails, fountain rims): `w` wide, `h` tall.
 func ring(k: Kit, m: Material, cx: float, cy: float, z: float, rx: float, ry: float, n: int, w: float, h: float) -> void:
 	for i in n:
-		var a0 := TAU * i / n
-		var a1 := TAU * (i + 1) / n
-		var p0 := Vector2(cx + cos(a0) * rx, cy + sin(a0) * ry)
-		var p1 := Vector2(cx + cos(a1) * rx, cy + sin(a1) * ry)
-		var mid := (p0 + p1) * 0.5
-		var d := p1 - p0
-		box(k, m, mid.x, mid.y, z, d.length() + 0.03, w, h, atan2(d.y, d.x))
+		var p0 := Vector2(cx + cos(TAU * i / n) * rx, cy + sin(TAU * i / n) * ry)
+		var p1 := Vector2(cx + cos(TAU * (i + 1) / n) * rx, cy + sin(TAU * (i + 1) / n) * ry)
+		var q := (p0 + p1) * 0.5
+		box(k, null, q.x, q.y, z, p0.distance_to(p1) + 0.03, w, h, (p1 - p0).angle())
+	var f := X(cx, cy, z)
+	var e := minf(minf(w, h) * 0.3, 0.02)
+	var o := w * 0.5
+	var outline := [Vector2(o, 0), Vector2(o, h - e), Vector2(o - e * 0.3, h - e * 0.3), Vector2(o - e, h), Vector2(e - o, h), Vector2(e * 0.3 - o, h - e * 0.3), Vector2(-o, h - e), Vector2(-o, 0)]
+	var rows: Array = []
+	var sides := maxi(n, 40)
+	for p: Vector2 in outline:
+		var row: Array = []
+		for i in sides + 1:
+			var a := TAU * (i % sides) / sides
+			row.append(f * Vector3(cos(a) * (rx + p.x), p.y, -sin(a) * (ry + p.x)))
+		rows.append(row)
+	k.sheet(rows.slice(0, 4))
+	k.sheet(rows.slice(4, 8))
+	k.sheet(rows.slice(3, 5))
+	k._waiting[0][4] = 1.0
+	k._waiting[1][4] = 1.0
+	k._waiting[2][4] = 1.0
+	k.flush(m, f.origin)
 
 
 # --- Materials ------------------------------------------------------------------------
@@ -156,8 +173,8 @@ func panel_c(room: String) -> Material:
 		"Buffet": return M("OvPanelBuffet", Color(0.33, 0.21, 0.11), 0.55, 0.0, true)
 		"Slots": return M("OvPanelSlots", Color(0.05, 0.04, 0.05), 0.2, 0.0, true)
 		"Pit": return M("OvPanelPit", Color(0.25, 0.08, 0.05), 0.45, 0.0, true)
-		"Lounge": return M("OvPanelLounge", Color(0.32, 0.04, 0.09), 0.9, 0.0, true)
-	return M("OvPanelMain", Color(0.28, 0.05, 0.06), 0.5, 0.0, true)
+		"Lounge": return M("OvPanelLounge", Color(0.17, 0.028, 0.048), 0.9, 0.0, true)
+	return M("OvPanelMain", Color(0.17, 0.042, 0.042), 0.5, 0.0, true)
 
 
 # --- Walls --------------------------------------------------------------------------------
@@ -235,16 +252,13 @@ func _trim_face(room: String, fc: Vector2, nrm: Vector2, length: float, z0: floa
 				if i % 2 == 0:
 					var on := rng.randf() > 0.25
 					var sz := 2.5 if wall_h < 4.5 else 2.6
-					lbox(_furn, brass(), f, Vector3(a, sz, -0.16), Vector3(0.14, 0.28, 0.04))
-					lbox(_furn, brass(), f, Vector3(a, sz + 0.05, -0.27), Vector3(0.03, 0.03, 0.2))
-					lbox(_items, bulb(on), f, Vector3(a, sz + 0.12, -0.36), Vector3(0.07, 0.12, 0.07))
-					lbox(_items, (M("OvShadeOn", Color(0.9, 0.75, 0.55), 0.6, 0.6) if on else M("OvShadeOff", Color(0.9, 0.75, 0.55), 0.6)), f, Vector3(a, sz + 0.2, -0.36), Vector3(0.16, 0.14, 0.16))
+					wall_lamp(f.translated_local(Vector3(a, sz + 0.02, -0.14)), on, 0.2)
 
 
 ## Papered panels in gilt mouldings over the wainscot, two between pilasters.
 func _wall_panels(f: Transform3D, room: String, length: float, count: int, wall_h: float) -> void:
 	var paper := M("OvPaper" + room, {"Lobby": Color(0.52, 0.39, 0.23), "Buffet": Color(0.55, 0.42, 0.2), "Slots": Color(0.32, 0.15, 0.37),
-			"Pit": Color(0.16, 0.34, 0.23), "Lounge": Color(0.4, 0.16, 0.24)}.get(room, Color(0.47, 0.14, 0.13)), 0.85, 0.0, true)
+			"Pit": Color(0.16, 0.34, 0.23), "Lounge": Color(0.27, 0.115, 0.15)}.get(room, Color(0.32, 0.125, 0.105)), 0.85, 0.0, true)
 	var stripe := M("OvPaperStripe" + room, (paper as StandardMaterial3D).albedo_color.darkened(0.1), 0.85, 0.0, true)
 	var n := count * 2 if count else maxi(1, int(round(length / 3.0)))
 	var pitch := length / n
@@ -299,8 +313,7 @@ func _doorways() -> void:
 			for s in [-1.0, 1.0]:
 				var q: Vector2 = p + nrm * s * (depth * 0.5 + 0.05)
 				var on := rng.randf() > 0.2
-				box(_furn, brass(), q.x, q.y, fz + 2.3, 0.12 if along_x else 0.06, 0.06 if along_x else 0.12, 0.3)
-				box(_items, bulb(on), q.x + nrm.x * s * 0.08, q.y + nrm.y * s * 0.08, fz + 2.62, 0.08, 0.08, 0.14)
+				wall_lamp(X(q.x, q.y, fz + 2.45, face(q.x, q.y, q.x + nrm.x * s, q.y + nrm.y * s)).translated_local(Vector3(0, 0, 0.05)), on, 0.16)
 		if d[5] != "open":
 			var span := w + 1.4
 			solid(x, y, 3.5, span if along_x else depth, depth if along_x else span, H - 3.5)
@@ -371,7 +384,7 @@ func _ceilings() -> void:
 		var z: float = r[5]
 		var cx := (x0 + x1) * 0.5
 		var cy := (y0 + y1) * 0.5
-		box(_ceil, ceiling_c() if r[6] != "tiles" else M("OvTileCeil", Color(0.55, 0.55, 0.52), 0.9, 0.0, true), cx, cy, z, x1 - x0, y1 - y0, 0.25)
+		box(_ceil, ceiling_c() if r[6] != "tiles" else M("OvTileCeil", Color(0.38, 0.38, 0.355), 0.9, 0.0, true), cx, cy, z, x1 - x0, y1 - y0, 0.25)
 		_ceil.solid(X(cx, cy, z).translated_local(Vector3(0, 0.125, 0)), Vector3(x1 - x0, 0.25, y1 - y0))
 		match r[6]:
 			"concrete":
@@ -420,7 +433,7 @@ func _ceilings() -> void:
 					box(_ceil, M("OvHole", Color(0.01, 0.01, 0.01), 1.0), hx, hy, z - 0.005, 1.14, 1.14, 0.004)
 					if i == 0:
 						var hf := X(hx + 0.3, hy, z - 0.7, 0.3) * Transform3D(Basis(Vector3.RIGHT, 1.1), Vector3.ZERO)
-						_items.box(M("OvTileCeil", Color(0.55, 0.55, 0.52), 0.9, 0.0, true), hf, Vector3(1.15, 0.02, 1.15))
+						_items.box(M("OvTileCeil", Color(0.38, 0.38, 0.355), 0.9, 0.0, true), hf, Vector3(1.15, 0.02, 1.15))
 						cyl(_items, black(), hx - 0.2, hy, z - 1.1, 0.008, 1.1, 4)
 			"grand":
 				# Deep coffers with gold edges.
@@ -522,10 +535,12 @@ func chandelier(x: float, y: float, top: float, drop: float, size := 1.0, fallen
 
 
 ## A pendant lamp: a cord from the ceiling, a shade, a glowing underside.
-func pendant(x: float, y: float, top: float, low: float, shade: Material, on := true) -> void:
-	cyl(_furn, black(), x, y, low + 0.25, 0.008, top - low - 0.25, 4)
-	cyl(_furn, shade, x, y, low, 0.32, 0.25, 14, 0.08)
-	cyl(_items, bulb(on), x, y, low - 0.005, 0.28, 0.01, 14)
+func pendant(x: float, y: float, top: float, low: float, shade_m: Material, on := true) -> void:
+	var f := X(x, y, low)
+	cyl(_furn, black(), x, y, low + 0.27, 0.008, top - low - 0.27, 5)
+	_furn.lathe(shade_m, f, [Vector2(0.325, 0.0), Vector2(0.318, 0.02), Vector2(0.27, 0.10), Vector2(0.17, 0.175), Vector2(0.08, 0.215), Vector2(0.055, 0.235), Vector2(0.05, 0.28), Vector2(0.02, 0.30), Vector2(0, 0.30)], 22)
+	_items.lathe(M("OvShadeInside", Color(0.55, 0.52, 0.45), 0.6), f, [Vector2(0.03, 0.20), Vector2(0.16, 0.165), Vector2(0.26, 0.093), Vector2(0.310, 0.017), Vector2(0.325, 0.0)], 22)
+	_items.lathe(bulb(on), f, [Vector2(0, 0.055), Vector2(0.03, 0.063), Vector2(0.045, 0.095), Vector2(0.038, 0.13), Vector2(0.02, 0.165), Vector2(0.018, 0.2)], 12)
 
 
 func neon(x0: float, y0: float, x1: float, y1: float, z: float, color: Color, on := true) -> void:
@@ -560,8 +575,17 @@ func _picture(f: Transform3D, w: float, h: float, hue: Color) -> void:
 		lbox(_furn, M("OvGiltDark", Color(0.42, 0.29, 0.11), 0.4), f, Vector3(e * (w * 0.5 - 0.012), 0, -0.053), Vector3(0.025, h, 0.02))
 
 
+## A mark cut from the sheet of blood (assets/textures/zombies/make_blood.py), `w` x `l` m, its top
+## towards -y before it's turned. `cell`: 0-2 pools, 3 spatter, 4-5 drag marks, 6 footprints, 7 drops.
+## (8 mm up: over the carpet runners.)
+func blood_mark(x: float, y: float, z: float, yaw: float, w: float, l: float, cell: int) -> void:
+	_floor.quad(load("res://resources/materials/blood_floor.tres"), X(x, y, z + 0.008, yaw) * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3.ZERO),
+			w, l, Rect2(Vector2(cell % 4, cell / 4) * Vector2(0.25, 0.5), Vector2(0.25, 0.5)))
+
+
+## Someone was dragged along here: streaks, with drops and footprints beside them.
 func blood_trail(x0: float, y0: float, x1: float, y1: float, n: int, fresh := false) -> void:
-	var m := blood() if fresh else old_blood()
+	var gap := Vector2(x1 - x0, y1 - y0).length() / maxi(n - 1, 1)
 	for i in n:
 		var t := float(i) / float(maxi(n - 1, 1))
 		var x := lerpf(x0, x1, t) + rng.randf_range(-0.15, 0.15)
@@ -569,14 +593,22 @@ func blood_trail(x0: float, y0: float, x1: float, y1: float, n: int, fresh := fa
 		var long := rng.randf_range(0.25, 0.5)
 		var wide := rng.randf_range(0.12, 0.3)
 		var yaw := atan2(y1 - y0, x1 - x0) + rng.randf_range(-0.4, 0.4)
-		_floor.cyl(m, X(x, y, 0.002 + i * 0.0002, yaw) * Transform3D(Basis.from_scale(Vector3(long * 0.75, 1.0, wide * 0.6)), Vector3.ZERO), 1.0, 0.9, 0.003, 14)
+		var z := 0.0045 + i * 0.0002
+		if i % 3 == 0:
+			blood_mark(x, y, z, lerp_angle(atan2(y1 - y0, x1 - x0), yaw, 0.35) + PI * 0.5, 0.35 + wide, maxf(gap * 3.0, 0.4) + long * 1.6, 4 if fresh else 5)
+		elif i % 6 == 1:
+			blood_mark(x, y, z, yaw, 0.9, 0.9, 3 if fresh else 7)
+		elif i % 6 == 4:
+			blood_mark(x, y, z, yaw - PI * 0.5, 1.0, 1.0, 6)
 
 
 func pool(x: float, y: float, r: float, fresh := true) -> void:
-	cyl(_floor, blood() if fresh else old_blood(), x, y, 0.003, r, 0.004, 22)
+	var turn := 0.0
 	for i in 5:
 		var a := rng.randf() * TAU
-		cyl(_floor, blood() if fresh else old_blood(), x + cos(a) * r * 1.2, y + sin(a) * r * 1.2, 0.003, r * rng.randf_range(0.15, 0.35), 0.004, 14)
+		turn = a + rng.randf_range(0.15, 0.35)
+	blood_mark(x, y, 0.0055, turn, r * 3.6, r * 3.6, int(turn * 10.0) % (3 if fresh else 2))
+	blood_mark(x, y, 0.005, turn * 2.0, r * 5.0, r * 5.0, 3 if fresh else 7)
 
 
 func handprint(x: float, y: float, z: float, yaw: float) -> void:
@@ -640,30 +672,24 @@ func _garage_ov() -> void:
 
 func _car(x: float, y: float, yaw: float, paint: Material, wrecked := false) -> void:
 	var f := X(x, y, 0.0, yaw)
-	var glass_m := M("OvCarGlass", Color(0.08, 0.1, 0.12, 0.7), 0.1)
-	lbox(_furn, paint, f, Vector3(0, 0.6, 0), Vector3(1.86, 0.5, 4.3))                 # body
-	lbox(_furn, paint, f, Vector3(0, 0.88, -1.45), Vector3(1.8, 0.08, 1.2))            # bonnet
-	lbox(_furn, paint, f, Vector3(0, 1.34, 0.25), Vector3(1.6, 0.07, 1.9))             # roof
-	for sx in [-0.78, 0.78]:
-		for sz in [-0.65, 1.15]:
-			lbox(_furn, paint, f, Vector3(sx, 1.08, sz), Vector3(0.07, 0.5, 0.08))     # pillars
-	lbox(_furn, glass_m if not wrecked else M("OvCarGlassCracked", Color(0.6, 0.65, 0.68, 0.5), 0.3), f, Vector3(0, 1.08, 0.25), Vector3(1.58, 0.46, 1.86))
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			var wf := f * Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(0.98 if sx > 0 else -0.76, 0.33 if not (wrecked and sx > 0 and sz > 0) else 0.27, sz * 1.38))
-			_furn.cyl(black(), wf, 0.33, 0.33, 0.22, 14)
-			_furn.cyl(chrome(), wf.translated_local(Vector3(0, 0.22 if sx < 0 else -0.01, 0)), 0.16, 0.16, 0.01, 10)
+	# As plain as can be for the navmesh: body, roof, bumpers, wheels.
+	lbox(_furn, null, f, Vector3(0, 0.6, 0), Vector3(1.86, 0.5, 4.3))
+	lbox(_furn, null, f, Vector3(0, 0.88, -1.45), Vector3(1.8, 0.08, 1.2))
+	lbox(_furn, null, f, Vector3(0, 1.08, 0.25), Vector3(1.58, 0.46, 1.86))
+	lbox(_furn, null, f, Vector3(0, 1.34, 0.25), Vector3(1.6, 0.07, 1.9))
 	for sz in [-1.0, 1.0]:
-		lbox(_furn, chrome(), f, Vector3(0, 0.42, sz * 2.18), Vector3(1.9, 0.16, 0.12))
-	lbox(_furn, black(), f, Vector3(0, 0.62, -2.16), Vector3(0.9, 0.22, 0.02))            # grille
-	for sx in [-0.65, 0.65]:
-		lbox(_items, M("OvHeadlight", Color(0.9, 0.9, 0.8), 0.2), f, Vector3(sx, 0.66, -2.16), Vector3(0.32, 0.14, 0.03))
-		lbox(_items, M("OvTaillight", Color(0.6, 0.05, 0.04), 0.3, 0.4), f, Vector3(sx, 0.7, 2.16), Vector3(0.3, 0.12, 0.03))
+		lbox(_furn, null, f, Vector3(0, 0.42, sz * 2.18), Vector3(1.9, 0.16, 0.12))
+		for sx in [-1.0, 1.0]:
+			var wheel := Vector3(0.98 if sx > 0 else -0.76, 0.33 if not (wrecked and sx > 0 and sz > 0) else 0.27, sz * 1.38)
+			_furn.cyl(null, f * Transform3D(Basis(Vector3.BACK, PI * 0.5), wheel), 0.33, 0.33, 0.22, 14)
+	if wrecked:
+		_furn.box(null, f * Transform3D(Basis(Vector3.UP, -0.9), Vector3(-0.93, 0.0, -0.5)) * Transform3D(Basis(), Vector3(0.0, 0.75, 0.55)), Vector3(0.06, 0.65, 1.1))
+	var burnt := paint.resource_name.contains("Charred")
+	var how := Cars.BURNT if burnt else (Cars.WRECKED if wrecked else Cars.SOUND)
+	Cars.new(self, _furn, _items).car(f, (paint as StandardMaterial3D).albedo_color, how, int(absf(x * 13.0 + y * 7.0)), wrecked)
 	_furn.solid(f.translated_local(Vector3(0, 0.72, 0)), Vector3(1.95, 1.44, 4.4))
 	if wrecked:
-		# Driver's door hanging open, glass on the ground, blood on the seat side.
-		var df := f * Transform3D(Basis(Vector3.UP, -0.9), Vector3(-0.93, 0.0, -0.5))
-		_furn.box(paint, df.translated_local(Vector3(0.0, 0.75, 0.55)), Vector3(0.06, 0.65, 1.1))
+		# Glass on the ground under the driver's door, blood on the seat side.
 		for i in 25:
 			var gx := x - 1.2 + rng.randf_range(-0.6, 0.6)
 			var gy := y + rng.randf_range(-1.5, 0.5)
@@ -695,17 +721,20 @@ func _lobby_ov() -> void:
 	var walnut_l := M("OvWalnutLight", Color(0.3, 0.17, 0.09), 0.45, 0.0, true)
 	box(_furn, walnut, 0.0, -5.25, 0.1, 10.0, 0.95, 0.94)
 	box(_furn, black(), 0.0, -5.25, 0.0, 9.8, 0.85, 0.1)
-	box(_furn, marble(), 0.0, -5.25, 1.04, 10.3, 1.15, 0.06)
+	box(_furn, null, 0.0, -5.25, 1.04, 10.3, 1.15, 0.06)
+	_furn.rbox(marble(), X(0.0, -5.25, 1.07), Vector3(10.3, 0.06, 1.15), 0.022, 2)
 	for i in 8:
 		box(_furn, walnut_l, -4.375 + i * 1.25, -5.74, 0.22, 1.05, 0.03, 0.72)
 		box(_furn, brass(), -5.0 + i * 1.25, -5.74, 0.12, 0.05, 0.035, 0.9)
 	box(_furn, brass(), 5.0, -5.74, 0.12, 0.05, 0.035, 0.9)
-	box(_items, M("OvDeskGlow", Color(1.0, 0.72, 0.35), 0.3, 1.4), 0.0, -5.78, 0.97, 9.6, 0.02, 0.03)
+	box(_items, M("OvDeskGlow", Color(1.0, 0.66, 0.32), 0.3, 0.45), 0.0, -5.78, 0.97, 9.6, 0.02, 0.03)
 	solid(0.0, -5.25, 0.0, 10.0, 1.0, 1.1)   # the old desk's footprint: the top's overhang is visual only
 	for c in [[-3.6, -5.3, 0.4, 1.4], [1.2, -5.1, -0.2, 0.9], [2.0, -5.5, 0.9, 0.6]]:
 		box(_items, crack(), c[0], c[1], 1.1, c[3], 0.008, 0.002, c[2])
 	# Fountain: a marble rim and step round the basin, a cracked marble ring in the floor.
-	ring(_furn, marble(), 0.0, -13.5, 0.55, 1.82, 1.82, 28, 0.24, 0.12)
+	cyl(_furn, null, 0.0, -13.5, 0.55, 1.94, 0.12, 28)
+	_furn.lathe(marble(), X(0.0, -13.5, 0.0), [Vector2(2.0, 0.05), Vector2(2.0, 0.09), Vector2(1.93, 0.13), Vector2(1.85, 0.16), Vector2(1.82, 0.22), Vector2(1.82, 0.42), Vector2(1.85, 0.47), Vector2(1.90, 0.52),
+			Vector2(1.94, 0.55), Vector2(1.955, 0.59), Vector2(1.955, 0.64), Vector2(1.94, 0.665), Vector2(1.915, 0.675), Vector2(1.74, 0.675), Vector2(1.715, 0.66), Vector2(1.70, 0.63), Vector2(1.70, 0.5)], 56)
 	cyl(_items, dark_marble(), 0.0, -13.5, 0.0, 2.1, 0.06, 28)
 	ring(_items, marble(), 0.0, -13.5, 0.0, 2.9, 2.9, 36, 0.5, 0.008)
 	ring(_items, brass(), 0.0, -13.5, 0.0, 3.17, 3.17, 36, 0.04, 0.01)
@@ -966,12 +995,12 @@ func _lounge_ov() -> void:
 	var leather_r := M("OvBarLeather", Color(0.3, 0.05, 0.05), 0.6, 0.0, true)
 	for i in 6:
 		var a := -4.0 + (i + 0.5) * 8.0 / 6.0
-		lbox(_furn, leather_r, bf, Vector3(a, 0.6, -0.77), Vector3(1.25, 0.8, 0.05))
-		for k in 6:
-			lbox(_furn, black(), bf, Vector3(a - 0.4 + (k % 3) * 0.4, 0.4 + (k / 3) * 0.4, -0.8), Vector3(0.03, 0.03, 0.02))
+		_furn.tufted(leather_r, bf.translated_local(Vector3(a, 0.6, -0.75)), 1.27, 0.82, 6, 4, 0.05, black(), 4)
 		lbox(_furn, brass(), bf, Vector3(-4.0 + i * 8.0 / 6.0, 0.55, -0.78), Vector3(0.04, 1.0, 0.05))
-	lbox(_furn, M("OvMahogany", Color(0.25, 0.08, 0.04), 0.25), bf, Vector3(0, 1.08, -0.1), Vector3(8.2, 0.04, 1.8))
-	lbox(_furn, brass(), bf, Vector3(0, 0.22, -1.0), Vector3(8.0, 0.05, 0.05))
+	lbox(_furn, null, bf, Vector3(0, 1.08, -0.1), Vector3(8.2, 0.04, 1.8))
+	lbox(_furn, null, bf, Vector3(0, 0.22, -1.0), Vector3(8.0, 0.05, 0.05))
+	_furn.rbox(M("OvMahogany", Color(0.25, 0.08, 0.04), 0.25), bf.translated_local(Vector3(0, 1.08, -0.1)), Vector3(8.2, 0.055, 1.8), 0.022, 2)
+	_furn.tube(brass(), [bf * Vector3(-4.0, 0.22, -1.0), bf * Vector3(4.0, 0.22, -1.0)], 0.026, 10)
 	for i in 5:
 		lbox(_furn, brass(), bf, Vector3(-4.0 + i * 2.0, 0.12, -0.9), Vector3(0.03, 0.22, 0.22))
 	# VIP tables: padded rails.
@@ -1163,23 +1192,14 @@ func _detail_pass_2() -> void:
 
 ## A sofa facing `yaw`, `length` long, standing on z.
 func _sofa(x: float, y: float, z: float, length: float, yaw: float) -> void:
-	var velvet_m := M("OvSofa", Color(0.3, 0.07, 0.22), 0.9, 0.0, true)
 	var f := X(x, y, z, yaw)
-	lbox(_furn, dark_wood(), f, Vector3(0, 0.08, 0), Vector3(length, 0.08, 0.95))
+	lbox(_furn, null, f, Vector3(0, 0.08, 0), Vector3(length, 0.08, 0.95))
+	lbox(_furn, null, f, Vector3(0, 0.25, 0.0), Vector3(length - 0.3, 0.26, 0.9))
+	lbox(_furn, null, f, Vector3(0, 0.44, -0.06), Vector3(length - 0.4, 0.13, 0.76))
+	lbox(_furn, null, f, Vector3(0, 0.7, 0.24), Vector3(length - 0.4, 0.38, 0.16))
+	lbox(_furn, null, f, Vector3(0, 0.66, 0.38), Vector3(length - 0.3, 0.6, 0.2))
 	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			lbox(_furn, dark_wood(), f, Vector3(sx * (length * 0.5 - 0.1), 0.04, sz * 0.38), Vector3(0.07, 0.08, 0.07))
-	lbox(_furn, velvet_m, f, Vector3(0, 0.25, 0.0), Vector3(length - 0.3, 0.26, 0.9))
-	var n := 3
-	var cw := (length - 0.4) / n
-	for i in n:
-		var a := -(length - 0.4) * 0.5 + (i + 0.5) * cw
-		lbox(_furn, velvet_m, f, Vector3(a, 0.44, -0.06), Vector3(cw - 0.03, 0.13, 0.76))
-		lbox(_furn, velvet_m, f, Vector3(a, 0.7, 0.24), Vector3(cw - 0.03, 0.38, 0.16))
-		for k in 3:
-			lbox(_furn, M("OvButton", Color(0.25, 0.03, 0.18), 0.6), f, Vector3(a - cw * 0.3 + k * cw * 0.3, 0.74, 0.155), Vector3(0.035, 0.035, 0.02))
-	lbox(_furn, velvet_m, f, Vector3(0, 0.66, 0.38), Vector3(length - 0.3, 0.6, 0.2))
-	for sx in [-1.0, 1.0]:
-		lbox(_furn, velvet_m, f, Vector3(sx * (length * 0.5 - 0.1), 0.42, 0), Vector3(0.2, 0.5, 0.95))
-		_furn.cyl(velvet_m, f * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(sx * (length * 0.5 - 0.1), 0.68, -0.47)), 0.11, 0.11, 0.95, 10)
+		lbox(_furn, null, f, Vector3(sx * (length * 0.5 - 0.1), 0.42, 0), Vector3(0.2, 0.5, 0.95))
+		_furn.cyl(null, f * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(sx * (length * 0.5 - 0.1), 0.68, -0.47)), 0.11, 0.11, 0.95, 10)
+	couch(f, length, M("OvSofa", Color(0.20, 0.045, 0.145), 0.9, 0.0, true), 3, 0.95, 0.96)
 	_furn.solid(f.translated_local(Vector3(0, 0.47, 0)), Vector3(length, 0.95, 1.0))

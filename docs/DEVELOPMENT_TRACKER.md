@@ -966,3 +966,13 @@ hotel 83 to 92, 24 zombies 78 to 91, 42 zombies 55 to 80, 64 zombies 25 to 61, c
 - **Checks:** `reload_check.gd` now expects the left hand back on the pistol grip after a reload, not hidden. All checks pass. Not tested with two real co-op players.
 - **Fps (no limit, before -> now on High):** rooms 126 -> 110, hotel 105 -> 94, 24 zombies 100 -> 87. Now on Medium: rooms 160, 24 zombies 99. Now on Low: 244 and 131.
 - **Still weak:** flat blue fountain water, boxy cars, chairs and sofas, flat round blood pools, smooth zombie hair.
+
+## 2026-12-24: Fair zombie hits, one-handed pistol, more realism
+- **Hits:** zombies take turns on a player (`HitTurns`, one per player and per co-op puppet): at least `Config.player_hit_gap` (1.2 s) apart, longest waiting first. 6 hits to go down (was 3), 10 with Full House (was 5); healing starts after 5 s (was 8) at 20 HP/s (was 5). Arms are up for 0.65 s before a swipe lands (was 0.45).
+- **Warnings:** `hit_indicator.gd` shows an amber chevron for a zombie winding up (`Player.swipe_coming`) and a red arc for every hit, in view or not. Co-op guests get both, and the blood flash, which they never had (`Net.warn_peer`, `Player.hurt`).
+- **Check:** `scripts/dev/player_hits_check.gd` (all four sides, then 12 around you). Twelve zombies used to kill in 0.02 s; now 6 s.
+- **Pistol:** right hand only, with its own hand model (`art/weapons/pistol_hand_model.py`); the left hand comes up just to reload. `reload_check.gd` expects it hidden again afterwards. Damage, ammo and reload times unchanged.
+- **Map:** cars, seats, beds, lamps, plants, fountain and puddles rebuilt (`casino_cars.gd`, `casino_kit.gd`, `casino_machines.gd`), new vault door and Pack-a-Punch looks, calmer lighting. Places and collision unchanged.
+- **Zombies:** hair, teeth and an opening jaw, torn stumps, a clear wind-up and swing; baked bodies in `assets/models/zombies/bodies/` (`make_bodies.gd` there). Blood is cut from painted sheets (`make_blood.py`, `blood_mark()` in the map builders).
+- **Fps on High (no limit):** rooms 111, hotel 94, 24 zombies 86, 64 zombies 58: about the same as before. All checks pass, plus a host and guest on one PC.
+- **Still weak:** blocky pistol body, plastic-looking bar bottles, boxy money stacks and dumpster, very dark parts of the garage.
