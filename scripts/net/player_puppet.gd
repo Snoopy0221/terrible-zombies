@@ -82,6 +82,10 @@ var _rise := 0.0              ## smoothed speed upwards (m/s)
 var _air := 0.0               ## 0..1 into the jumping pose (off the ground)
 var _crouch := 0.0            ## metres the hips sink after a landing, easing back
 const LEG := 0.85              ## m, hip to ankle
+var low := false              ## sliding: sitting back on one leg, the other out in front
+var _slide := 0.0             ## 0..1 into that pose
+const SLIDE_SINK := 0.56       ## m the hips go down in it
+var _slide_sound: AudioStreamPlayer3D
 var _posed := []              ## shadow_only: what the last pose was worked out from
 const STEP_CLEAR := 0.35      ## m of nothing under the feet before it counts as a jump, not a stair
 
@@ -137,7 +141,10 @@ func set_look(index: int) -> void:
 		_build_model(index)
 
 
-func set_pose(pos: Vector3, yaw: float, pitch: float, weapon: WeaponDef, p_alive: bool) -> void:
+func set_pose(pos: Vector3, yaw: float, pitch: float, weapon: WeaponDef, p_alive: bool, p_low := false) -> void:
+	if p_low and not low and not shadow_only:
+		_play_slide()
+	low = p_low
 	_target_pos = pos
 	_target_yaw = yaw
 	_target_pitch = pitch
@@ -202,6 +209,7 @@ func _process(delta: float) -> void:
 	_rise = lerpf(_rise, clampf(moved.y / maxf(delta, 1e-4), -12.0, 12.0), 1.0 - exp(-20.0 * delta))
 	moved.y = 0.0
 	_update_air(delta)
+	_slide = move_toward(_slide, 1.0 if low and alive else 0.0, delta / 0.16)
 	var speed := moved.length() / maxf(delta, 1e-4)
 	if speed > 15.0:   # a jump in place (respawn), not a stride
 		speed = 0.0
@@ -229,7 +237,7 @@ func _process(delta: float) -> void:
 func _pose_is_same() -> bool:
 	if not shadow_only:
 		return false
-	var now := [_phase, _speed, _pitch, _air, _rise * _air, sqrt(_crouch)]   # the knees bend by the root of it
+	var now := [_phase, _speed, _pitch, _air, _rise * _air, sqrt(_crouch), _slide]   # the knees bend by the root of it
 	if _posed.size() == now.size():
 		var same := true
 		for i in now.size():
@@ -253,6 +261,16 @@ func _update_air(delta: float) -> void:
 		_crouch = clampf(-_rise * 0.025, 0.0, 0.22)
 	_air = move_toward(_air, 1.0 if off else 0.0, delta / 0.12)
 	_crouch *= exp(-7.0 * delta)
+
+
+func _play_slide() -> void:
+	if _slide_sound == null:
+		_slide_sound = AudioStreamPlayer3D.new()
+		_slide_sound.stream = preload("res://assets/audio/slide.wav")
+		_slide_sound.unit_size = 4.0
+		_slide_sound.max_distance = 30.0
+		add_child(_slide_sound)
+	_slide_sound.play()
 
 
 # --- Building ---------------------------------------------------------------------
@@ -408,6 +426,7 @@ func _pose_body() -> void:
 	var rot := {}   # bone -> rotation (skeleton space) applied on top of its rest orientation
 	var walk := clampf(absf(_speed) / 6.0, 0.0, 1.0)
 	var amp := 0.6 * walk
+	var sit := smoothstep(0.0, 1.0, _slide)
 	for side in ["Left", "Right"]:
 		var ph := _phase + (0.0 if side == "Left" else PI)
 		var swing := amp * sin(ph)                                  # + is forward
@@ -420,17 +439,19 @@ func _pose_body() -> void:
 		var give := acos(clampf(1.0 - _crouch / LEG, 0.0, 1.0))
 		swing = lerpf(swing, tuck, _air) + give
 		knee = lerpf(knee, fold, _air) + give * 2.0
+		swing = lerpf(swing, 1.25 if side == "Left" else 1.0, sit)
+		knee = lerpf(knee, 0.1 if side == "Left" else 2.4, sit)
 		rot[side + "UpperLeg"] = Basis(Vector3.RIGHT, swing)
 		rot[side + "LowerLeg"] = Basis(Vector3.RIGHT, swing - knee)
 		rot[side + "Foot"] = Basis(Vector3.RIGHT, (swing - knee) * 0.25)
 	# Spine and head follow the aim; a forward lean when running.
-	var lean := -0.25 * walk * walk
+	var lean := lerpf(-0.25 * walk * walk, 0.12, sit)
 	rot["Spine"] = Basis(Vector3.RIGHT, 0.12 * _pitch + lean * 0.5)
 	rot["Chest"] = Basis(Vector3.RIGHT, 0.25 * _pitch + lean)
 	rot["UpperChest"] = Basis(Vector3.RIGHT, 0.4 * _pitch + lean)
 	rot["Neck"] = Basis(Vector3.RIGHT, 0.6 * _pitch)
 	rot["Head"] = Basis(Vector3.RIGHT, 0.9 * _pitch)
-	var bob := -0.025 * walk * (1.0 - cos(2.0 * _phase)) * (1.0 - _air) - _crouch / _model.scale.x
+	var bob := -0.025 * walk * (1.0 - cos(2.0 * _phase)) * (1.0 - _air) * (1.0 - sit) - (_crouch + SLIDE_SINK * sit) / _model.scale.x
 	# The gun at the shoulder, pitched with the aim; hands on it.
 	var aim := Basis(Vector3.RIGHT, _pitch)
 	var unit := 1.0 / _model.scale.x

@@ -164,7 +164,7 @@ $info = @(
     "Windows may warn that the app is from an unknown publisher (the exe isn't",
     "code-signed): click 'More info' then 'Run anyway'.",
     "",
-    "Controls: WASD move, mouse look, Shift sprint, Space jump, left click shoot,",
+    "Controls: WASD move, mouse look, Shift sprint, C slide, Space jump, left click shoot,",
     "right click aim, R reload, V knife, Esc frees the mouse.",
     "",
     "Changes$(if ($lastTag) { " since $lastTag" } else { ' (latest commits)' }):"

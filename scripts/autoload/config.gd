@@ -38,6 +38,20 @@ var player_hit_gap := 1.2
 ## heals player_regen_per_sec HP a second until full.
 var player_regen_delay := 5.0
 var player_regen_per_sec := 20.0
+## Sliding (C while sprinting, scripts/player/player_slide.gd). Speeds are shares of the
+## sprint, which is only about 10% faster than a running zombie: a slide is a burst to get
+## through a gap, and sliding over and over must not beat sprinting by much (slide_check.gd).
+## It costs no stamina, as sprinting doesn't either yet: the cooldown is the limit.
+var slide_speed := 1.35            ## at its fastest, just after it starts
+var slide_end_speed := 0.65        ## as it ends
+var slide_time := 0.8              ## seconds
+var slide_cooldown := 1.1          ## seconds after one ends before the next
+var slide_min_speed := 0.75        ## you must be running at least this fast to start one
+var slide_jump_speed := 1.05       ## the most you keep when you jump out of it (or go off an edge)
+var slide_steer := 50.0            ## degrees a second the keys can bend it
+var slide_height := 1.1            ## metres tall you are while sliding (1.8 standing)
+var slide_eye_height := 0.85       ## metres up your eyes are (1.6 standing)
+var slide_squeeze_speed := 0.45    ## share of walking speed while there's no room to stand up
 
 # --- Zombie body model --------------------------------------------------
 ## Per-region HP as a fraction of the archetype's base HP.

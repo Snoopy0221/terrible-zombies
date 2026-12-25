@@ -6,6 +6,7 @@ extends SceneTree
 ##   open   each opening is clear, nothing stands where they land, it's on the navmesh,
 ##          and WallOccluder doesn't cover it;
 ##   stay   the player can't get out through one, running and jumping at it;
+##   slide  nor sliding, or slide-jumping, at it;
 ##   climb  a zombie at each climbs in and gets to a player further into the building;
 ##   hit    one that's hit on the ledge still gets in, or falls and is spawned again;
 ##   only=Main1,Slots2   just those windows;   shots=<folder>   pictures (needs a window).
@@ -66,7 +67,7 @@ func _run() -> void:
 		else:
 			parts.append(a)
 	if parts.is_empty() and shots == "":
-		parts = ["rooms", "open", "stay", "climb", "hit"]
+		parts = ["rooms", "open", "stay", "slide", "climb", "hit"]
 	root.get_node("DevTools").ai_frozen = true
 	root.get_node("Config").rounds_autostart = false
 	_map = (load("res://scenes/casino.tscn") as PackedScene).instantiate()
@@ -91,6 +92,8 @@ func _run() -> void:
 		_open()
 	if "stay" in parts:
 		await _stay()
+	if "slide" in parts:
+		await _slide()
 	root.get_node("DevTools").ai_frozen = false
 	if "climb" in parts:
 		await _climb(false)
@@ -208,6 +211,39 @@ func _stay() -> void:
 				Input.action_release(a)
 			await _frames(2)
 		_check(least > 0.0, "%s keeps the player in (%.2f m short of it)" % [m.name, least])
+
+
+## Low and fast, at sprint speed from the landing: a slide's body is only 1.1 m tall.
+func _slide() -> void:
+	for m in _windows:
+		var c := _middle(m)
+		var d := -_in(m)
+		var least := INF
+		var slid := 0
+		for jump in [false, true]:
+			for off: float in [-0.5, 0.0, 0.5]:
+				for a in ["move_forward", "sprint", "jump", "slide"]:
+					Input.action_release(a)
+				_player.slide.reset()
+				_player.global_position = _land(m) + Vector3.UP.cross(d) * off + Vector3.UP * 0.02
+				_player.velocity = Vector3.ZERO
+				_player.rotation.y = atan2(-d.x, -d.z)
+				await _frames(4)
+				_player.velocity = d * _player.sprint_speed * root.get_node("Config").game_pace
+				for a in ["move_forward", "sprint", "slide"]:
+					Input.action_press(a)
+				var went := false
+				for i in 60:
+					await physics_frame
+					went = went or _player.slide.active
+					if jump and i == 3:
+						Input.action_press("jump")
+					least = minf(least, (c - _player.global_position).dot(d))
+				slid += int(went)
+		_check(least > 0.0 and slid == 6, "%s: the player can't slide out (%.2f m short of it, %d of 6 slides)" % [m.name, least, slid])
+	for a in ["move_forward", "sprint", "jump", "slide"]:
+		Input.action_release(a)
+	_player.slide.reset()
 
 
 # --- Zombies ---------------------------------------------------------------------------------

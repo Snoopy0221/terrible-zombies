@@ -20,7 +20,7 @@ const LINE := Color("2b3236")
 
 const ITEMS := [["play", "PLAY"], ["coop", "CO-OP"], ["controls", "CONTROLS"],
 		["settings", "SETTINGS"], ["credits", "CREDITS"], ["quit", "QUIT"]]
-const KEYS := [["W A S D", "Move"], ["Shift", "Sprint"], ["Space", "Jump"], ["Left click", "Fire"],
+const KEYS := [["W A S D", "Move"], ["Shift", "Sprint"], ["Space", "Jump"], ["C", "Slide (sprinting)"], ["Left click", "Fire"],
 		["Right click", "Aim"], ["R", "Reload"], ["V", "Knife"], ["1 / 2", "Switch gun"],
 		["Wheel", "Cycle guns"], ["E", "Roulette table"], ["F", "Flashlight"], ["Esc", "Free the mouse"]]
 
