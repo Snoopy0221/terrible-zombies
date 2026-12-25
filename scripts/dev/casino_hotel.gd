@@ -51,8 +51,18 @@ const HOTEL_SPAWNS := [
 	[-53.0, -42.0, Vector2(0, -1), F3],     # the suite
 ]
 
+## More of them, added by casino_windows.gd. Last: where the random numbers stood after that
+## wall before it had a window, so nothing else in the hotel moves.
+const MORE_SPAWNS := [
+	[-33.7, -21.0, Vector2(0, 1), F2, 8245425660137648631],     # the lobby, behind the reception desk
+	[-54.7, -21.0, Vector2(0, 1), F3, 3297254225572728167],     # the gallery
+	[-38.2, -21.0, Vector2(0, 1), F4, -8658935288637916502],     # the Sky Lounge
+	[-30.5, -39.4, Vector2(1, 0), F4, -1782381161765952944],     # the owner's bedroom
+]
+
 
 func build() -> void:
+
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(MESH_DIR))
 	rng.seed = 3033
 	b._in("Garage")   # it stands with the garage, which the hallways left where it was
@@ -390,7 +400,8 @@ func _lobby_floor_walls() -> void:
 	var h := F3 - F2          # up to the floor above
 	use("HotelLobby")
 	hwall("HotelW", false, HX0, MID, HY1, F2, h, [], "", "Lobby", DECK_H)
-	hwall("HotelN", true, HY1, HX0, AX0 - T, F2, h, [], "Lobby", "", DECK_H)
+	hwall("HotelN", true, HY1, HX0, AX0 - T, F2, h, [_window_gap(0, MORE_SPAWNS)], "Lobby", "", DECK_H)
+	rng.state = MORE_SPAWNS[0][4]
 	hwall("HotelE", false, HX1, MID, AY0 - T, F2, h, [], "Lobby", "", DECK_H)
 	_core_face("Lobby", F2)
 	hwall("HotelMid", true, MID, BAR_X, HX1 - T, F2, h, [[-41.0, -36.5, 3.0]], "", "Lobby", DECK_H)
@@ -422,7 +433,8 @@ func _room_floor_walls() -> void:
 	var h := ROOF - F3
 	use("HotelGallery")
 	hwall("Hotel3W", false, HX0, MID, HY1, F3, h, [ARCH], "", "Hall", DECK_H)
-	hwall("Hotel3N", true, HY1, HX0, R303[0], F3, h, [SERVICE_DOOR], "Hall", "", DECK_H)
+	hwall("Hotel3N", true, HY1, HX0, R303[0], F3, h, [_window_gap(1, MORE_SPAWNS), SERVICE_DOOR], "Hall", "", DECK_H)
+	rng.state = MORE_SPAWNS[1][4]
 	hwall("Hotel3E", false, HX1, MID, AY0 - T, F3, h, [], "Hall", "", DECK_H)
 	_core_face("Hall", F3)
 	var doors := [[-58.7, -57.0, 2.4], [-49.0, -47.3, 2.4], [-42.5, -41.0, 2.3], [-35.0, -33.5, 2.3]]
@@ -958,7 +970,7 @@ func _gallery() -> void:
 	painting(-53.0, MID + T + 0.02, 2.0, 0.0, 1.5, 1.0, Color(0.5, 0.35, 0.2), 0.12)
 	painting(-45.0, MID + T + 0.02, 2.0, 0.0, 1.2, 0.9, Color(0.3, 0.25, 0.45))
 	painting(-49.0, HY1 - T - 0.02, 2.0, PI, 1.9, 1.2, Color(0.4, 0.2, 0.2))
-	painting(-55.2, HY1 - T - 0.02, 2.0, PI, 1.4, 1.0, Color(0.25, 0.4, 0.4), -0.25)
+	painting(-58.7, HY1 - T - 0.02, 2.0, PI, 1.4, 1.0, Color(0.25, 0.4, 0.4), -0.25)
 	painting(HX0 + T + 0.02, -31.2, 2.1, -PI * 0.5, 2.2, 1.4, Color(0.55, 0.35, 0.2))
 	for s in [[-37.4, -28.0, 0.7, 2, false], [-44.0 + 1.2, -26.7, 1.9, 0, true], [-58.8, -30.5, 0.3, 1, false]]:
 		_suitcase(s[0], s[1], s[2], s[3], s[4])
@@ -1217,57 +1229,73 @@ func _front() -> void:
 
 ## The windows they come in by: a frame with the boards torn off, a pane only
 ## the player bumps into, a scaffold outside and the spawn (as on the decks).
-func _hotel_spawns(list := HOTEL_SPAWNS, first := 1) -> void:
-	var spawns: Node = b._root.get_node("ZombieSpawns")
-	var plank_m := M("Scaffold", Color(0.45, 0.33, 0.18), 0.8, 0.0, true)
-	var pipe := M("ScaffoldPipe", Color(0.55, 0.56, 0.58), 0.4)
+## `kit`: which meshes they go into; a pass may not reuse another's, or it overwrites them.
+func _hotel_spawns(list := HOTEL_SPAWNS, first := 1, kit := "HotelFront") -> void:
 	for i in list.size():
 		var s: Array = list[i]
 		var c := Vector2(s[0], s[1])
 		var n: Vector2 = s[2]
 		var f: float = s[3]
-		var along := Vector2(-n.y, n.x)
-		var half := Vector2(absf(along.x) * 0.8 + absf(n.x) * T, absf(along.y) * 0.8 + absf(n.y) * T)
-		pane("HotelPane%d" % (i + first - 1), c.x - half.x, c.y - half.y, f + SILL, c.x + half.x, c.y + half.y, f + WINDOW_HEAD)
-		_lz = f
-		use("HotelFront")
-		for side in [-1.0, 1.0]:
-			var fc: Vector2 = c + n * float(side) * (T + 0.03)
-			var fr := X(fc.x, fc.y, 0.0, face(fc.x, fc.y, fc.x + n.x, fc.y + n.y))
-			for e in [-1.0, 1.0]:
-				lbox(_items, dark_wood(), fr, Vector3(e * 0.84, (SILL + WINDOW_HEAD) * 0.5, 0), Vector3(0.09, WINDOW_HEAD - SILL + 0.18, 0.06))
-			for z in [SILL - 0.04, WINDOW_HEAD + 0.04]:
-				lbox(_items, dark_wood(), fr, Vector3(0, z, 0), Vector3(1.77, 0.09, 0.06))
-		var of := c + n * (T + 0.09)
-		var bf := X(of.x, of.y, 0.0, face(of.x, of.y, of.x + n.x, of.y + n.y))
-		_items.box(plank(), bf * Transform3D(Basis(Vector3.BACK, 0.12), Vector3(0, 2.5, 0)), Vector3(2.0, 0.2, 0.035))
-		_items.box(plank(), bf * Transform3D(Basis(Vector3.BACK, 1.15), Vector3(-0.85, 1.6, 0)), Vector3(1.0, 0.2, 0.035))
-		var inside := c - n * (T + 0.7)
-		for j in 7:
-			box(_items, glass() if j < 5 else plank(), inside.x + rng.randf_range(-0.6, 0.6), inside.y + rng.randf_range(-0.4, 0.4), 0.0, 0.07 if j < 5 else 0.5, 0.05 if j < 5 else 0.16, 0.012, rng.randf() * TAU)
-		handprint(c.x - n.x * (T + 0.04) + along.x * 0.3, c.y - n.y * (T + 0.04) + along.y * 0.3, 0.5, face(c.x, c.y, c.x - n.x, c.y - n.y))
-		# The scaffold, down to the street.
-		_lz = 0.0
-		var lc := c + n * 1.25
-		var ext := Vector2(absf(n.x) * 1.1 + absf(along.x) * 1.3, absf(n.y) * 1.1 + absf(along.y) * 1.3)
-		gbox("HotelScaffold%d" % (i + first - 1), lc.x - ext.x, lc.y - ext.y, f - 0.3, lc.x + ext.x, lc.y + ext.y, f, plank_m)
-		for e in [-1.25, 1.25]:
-			for o in [0.25, 2.25]:
-				var p := c + along * float(e) + n * float(o)
-				seg(_items, pipe, Vector3(p.x, p.y, -0.07), Vector3(p.x, p.y, f + 1.1), 0.06, 0.06)
+		use(kit)
+		_climb_window("HotelPane%d" % (i + first - 1), c, n, f)
+		_climb_scaffold("HotelScaffold%d" % (i + first - 1), c, n, f)
+		_climb_spawn("Hotel%d" % (i + first), c, n, f)
+
+
+## The window itself, in an opening already in the wall: `c` on the wall line, `n`
+## pointing out, `f` the floor.
+func _climb_window(pane_name: String, c: Vector2, n: Vector2, f: float) -> void:
+	var along := Vector2(-n.y, n.x)
+	var half := Vector2(absf(along.x) * 0.8 + absf(n.x) * T, absf(along.y) * 0.8 + absf(n.y) * T)
+	pane(pane_name, c.x - half.x, c.y - half.y, f + SILL, c.x + half.x, c.y + half.y, f + WINDOW_HEAD)
+	_lz = f
+	for side in [-1.0, 1.0]:
+		var fc: Vector2 = c + n * float(side) * (T + 0.03)
+		var fr := X(fc.x, fc.y, 0.0, face(fc.x, fc.y, fc.x + n.x, fc.y + n.y))
+		for e in [-1.0, 1.0]:
+			lbox(_items, dark_wood(), fr, Vector3(e * 0.84, (SILL + WINDOW_HEAD) * 0.5, 0), Vector3(0.09, WINDOW_HEAD - SILL + 0.18, 0.06))
+		for z in [SILL - 0.04, WINDOW_HEAD + 0.04]:
+			lbox(_items, dark_wood(), fr, Vector3(0, z, 0), Vector3(1.77, 0.09, 0.06))
+	var of := c + n * (T + 0.09)
+	var bf := X(of.x, of.y, 0.0, face(of.x, of.y, of.x + n.x, of.y + n.y))
+	_items.box(plank(), bf * Transform3D(Basis(Vector3.BACK, 0.12), Vector3(0, 2.5, 0)), Vector3(2.0, 0.2, 0.035))
+	_items.box(plank(), bf * Transform3D(Basis(Vector3.BACK, 1.15), Vector3(-0.85, 1.6, 0)), Vector3(1.0, 0.2, 0.035))
+	var inside := c - n * (T + 0.7)
+	for j in 7:
+		box(_items, glass() if j < 5 else plank(), inside.x + rng.randf_range(-0.6, 0.6), inside.y + rng.randf_range(-0.4, 0.4), 0.0, 0.07 if j < 5 else 0.5, 0.05 if j < 5 else 0.16, 0.012, rng.randf() * TAU)
+	handprint(c.x - n.x * (T + 0.04) + along.x * 0.3, c.y - n.y * (T + 0.04) + along.y * 0.3, 0.5, face(c.x, c.y, c.x - n.x, c.y - n.y))
+	_lz = 0.0
+
+
+## The scaffold outside it, down to the street.
+func _climb_scaffold(deck_name: String, c: Vector2, n: Vector2, f: float) -> void:
+	var plank_m := M("Scaffold", Color(0.45, 0.33, 0.18), 0.8, 0.0, true)
+	var pipe := M("ScaffoldPipe", Color(0.55, 0.56, 0.58), 0.4)
+	var along := Vector2(-n.y, n.x)
+	var lc := c + n * 1.25
+	var ext := Vector2(absf(n.x) * 1.1 + absf(along.x) * 1.3, absf(n.y) * 1.1 + absf(along.y) * 1.3)
+	gbox(deck_name, lc.x - ext.x, lc.y - ext.y, f - 0.3, lc.x + ext.x, lc.y + ext.y, f, plank_m)
+	for e in [-1.25, 1.25]:
 		for o in [0.25, 2.25]:
-			for z in [f * 0.33, f * 0.66]:
-				var p0 := c + along * -1.25 + n * float(o)
-				var p1 := c + along * 1.25 + n * float(o)
-				seg(_items, pipe, Vector3(p0.x, p0.y, z), Vector3(p1.x, p1.y, z), 0.05, 0.05)
-		var m := Marker3D.new()
-		m.name = "Hotel%d" % (i + first)
-		var out := c + n * 1.3
-		var land := c - n * 1.1
-		m.position = b._p(out.x, out.y, f)
-		m.set_meta("window_inside", b._p(land.x, land.y, f))
-		m.set_meta("window_sill", SILL)
-		b._add(spawns, m)
+			var p := c + along * float(e) + n * float(o)
+			seg(_items, pipe, Vector3(p.x, p.y, -0.07), Vector3(p.x, p.y, f + 1.1), 0.06, 0.06)
+	for o in [0.25, 2.25]:
+		for z in [f * 0.33, f * 0.66]:
+			var p0 := c + along * -1.25 + n * float(o)
+			var p1 := c + along * 1.25 + n * float(o)
+			seg(_items, pipe, Vector3(p0.x, p0.y, z), Vector3(p1.x, p1.y, z), 0.05, 0.05)
+
+
+## The spawn outside it: RoundManager stands a zombie there and it climbs in.
+func _climb_spawn(marker_name: String, c: Vector2, n: Vector2, f: float) -> void:
+	var m := Marker3D.new()
+	m.name = marker_name
+	var out := c + n * 1.3
+	var land := c - n * 1.1
+	m.position = b._p(out.x, out.y, f)
+	m.set_meta("window_inside", b._p(land.x, land.y, f))
+	m.set_meta("window_sill", SILL)
+	b._add(b._root.get_node("ZombieSpawns"), m)
 
 
 func _drape(m: Material, f: Transform3D, w: float, top: float, z0: float, z1: float) -> void:
