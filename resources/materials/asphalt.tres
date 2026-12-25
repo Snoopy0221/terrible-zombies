@@ -17,3 +17,4 @@ shader_parameter/wetness = 1.0
 shader_parameter/wet_coverage = 0.38
 shader_parameter/grime_amount = 0.35
 shader_parameter/floor_grime = 0.0
+shader_parameter/tint = Color(1.45, 1.45, 1.5, 1)

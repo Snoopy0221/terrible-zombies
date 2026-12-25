@@ -29,8 +29,6 @@ const CLOTHES := Color(0.6, 0.56, 0.54)
 @export var table := 0.8
 @export_enum("Left:-1", "Right:1") var side := 1   ## the way the face turns
 
-static var _materials := {}   ## the dead version of each material
-
 var _sk: Skeleton3D
 var _chest: Area3D
 
@@ -48,13 +46,16 @@ func _ready() -> void:
 	var model: Node3D = (load("res://assets/models/%s.glb" % person) as PackedScene).instantiate()
 	add_child(model)
 	_sk = model.find_children("*", "Skeleton3D", true, false)[0]
+	var at := global_position
+	var vary := Vector4(fposmod(at.x * 0.37, 1.0), fposmod(at.z * 0.53, 1.0), fposmod(at.x + at.z, 1.0), 0.5)
 	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		var part := String(mi.name).trim_prefix(person.get_file() + "_")
 		if pose in [Pose.TABLE, Pose.FACE_DOWN, Pose.ON_BACK, Pose.SPRAWLED] and HATS.any(func(h: String) -> bool: return part.contains(h)):
 			mi.visible = false   # it fell off
 		mi.layers = Gore.BODY_LAYER
 		for i in mi.mesh.get_surface_count():
-			mi.set_surface_override_material(i, _dead(mi.get_active_material(i), SKIN if part.contains("body") else CLOTHES * clothes))
+			mi.set_surface_override_material(i, ZombieSkin.of(mi.get_active_material(i), String(mi.name), ZombieSkin.FRESH, SKIN if part.contains("body") else CLOTHES * clothes))
+		mi.set_instance_shader_parameter("vary", vary)
 	match pose:
 		Pose.TABLE: _pose_table()
 		Pose.SLUMPED, Pose.SPRAWLED: _pose_slumped(pose == Pose.SPRAWLED)
@@ -62,17 +63,6 @@ func _ready() -> void:
 		_: _pose_lying(pose == Pose.FACE_DOWN)
 	_add_hitboxes()
 	_stain()
-
-
-static func _dead(m: Material, tint: Color) -> Material:
-	if not m is BaseMaterial3D:
-		return m
-	var key := [m, tint]
-	if not _materials.has(key):
-		var d := m.duplicate() as BaseMaterial3D
-		d.albedo_color = Color(m.albedo_color * tint, m.albedo_color.a)
-		_materials[key] = d
-	return _materials[key]
 
 
 # --- Poses (x right, y up, -z forward, metres) ---------------------------------------

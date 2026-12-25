@@ -2,14 +2,17 @@ extends "res://scripts/weapons/mag_reload.gd"
 ## The pistol's magazine change (the pistol is part of player.tscn, so player.gd
 ## runs this): the gun rolls onto its side with the grip turned in, the magazine
 ## drops free, the left hand brings the next one up and slaps it home, and from
-## empty the slide runs forward. The hand is out of view the rest of the time.
+## empty the slide runs forward. The pistol is held in the right hand alone: the left is
+## out of view, below the screen, the rest of the time.
 
-const AXIS := Vector3(0.0, 0.9563, 0.2924)       ## up the grip
+const AXIS := Vector3(0.0, 0.9563, -0.2924)       ## up the grip (its bottom end leans back)
 const MAG_BASE := Vector3(0.0, -0.128, 0.0715)   ## the magazine's floor plate, seated
+const HAND_SCALE := 1.38   ## the pistol is life size, and so is the hand that loads it
 
 
 func setup_pistol(pistol: Node3D, mag_base: MeshInstance3D, hand: ViewHand) -> void:
 	setup(hand, null)
+	_scale = HAND_SCALE
 	setup_gun(pistol, mag_base, _plan())
 	home_pose = plan.pocket
 	pose = home_pose

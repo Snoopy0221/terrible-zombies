@@ -30,11 +30,14 @@ var refill_ammo_each_round := true
 var weapon_switch_time := 0.35
 ## Zombie hits it takes to kill the player. Every zombie hit takes this share
 ## of max health (rounded up, so the last hit always kills).
-var player_hits_to_die := 3
+var player_hits_to_die := 6
+## Seconds between zombie hits on one player, however many are around: the others
+## hold their swipe until then, so each hit can be seen and a crowd can't kill at once.
+var player_hit_gap := 1.2
 ## Health regen: after this many seconds without taking damage, the player
 ## heals player_regen_per_sec HP a second until full.
-var player_regen_delay := 8.0
-var player_regen_per_sec := 5.0
+var player_regen_delay := 5.0
+var player_regen_per_sec := 20.0
 
 # --- Zombie body model --------------------------------------------------
 ## Per-region HP as a fraction of the archetype's base HP.
@@ -151,7 +154,7 @@ var slot_bait_per_round := 2
 
 # --- Perks (sold by the perk machines, scripts/props/perk_machine.gd) ------------------
 var perk_costs := {&"full_house": 2500, &"quick_deal": 3000, &"rebuy": 1500, &"loaded_dice": 2000}
-var perk_full_house_hits := 5       ## zombie hits to go down with Full House (player_hits_to_die without)
+var perk_full_house_hits := 10      ## zombie hits to go down with Full House (player_hits_to_die without)
 var perk_reload_scale := 0.5        ## Quick Deal: reload time multiplier
 var perk_damage_scale := 1.5        ## Loaded Dice: damage multiplier against zombies
 var perk_rebuy_time := 4.0          ## Rebuy: seconds down before you get back up

@@ -111,8 +111,7 @@ const SWAY_VARY := 0.45         ## how much each step's sway differs from the la
 const SWAY_LAG := 0.7           ## rad the sway's timing drifts off the steps
 const SWAY_WEAVE := 0.05        ## rad of slow, wandering list to either side
 const ARM_SWAY := 0.05         ## slow, out-of-step drift of each arm
-const ARM_RAISE := 0.3         ## how high the arms come up for an attack (on top of where they're held)
-const ARM_RAISE_MAX := 0.25    ## and never past this (radians up from hanging along the torso)
+const ARM_RAISE_MAX := 0.25    ## most a walking arm is held up ahead (radians up from hanging along the torso)
 const ARM_HANG_COMP := 0.6     ## share of the stoop the arms hang back against: they hang toward the floor, not along the leaning torso
 const FOREARM_FLEX := 0.12   ## elbows bend a little, slowly
 const ARM_REACH_MAX := 0.25  ## most an arm is held up ahead while walking: a low reach, hands about waist high
@@ -120,6 +119,22 @@ const ARM_HANG := -0.6       ## and least: hanging straight down
 const ARM_OUT_MAX := 0.4     ## furthest an arm is held out to the side
 const ELBOW_MAX := -0.45     ## most the elbow bends while walking
 const ARM_LIFT := 0.22       ## (unused: each zombie's arm_lift comes from its ZombieGaitStyle)
+# Attack: reach (set by Zombie) brings the arms up and back over the wind-up, elbows bent, and
+# holds them there; when Zombie stops setting it they swing down through whoever is in front.
+# Shoulder and elbow are absolute: 0 hanging and straight, PI/2 level in front, PI overhead.
+const STRIKE_UP := [2.15, 1.85]      ## shoulder at the top: the arm that leads, the other one
+const STRIKE_BENT := [1.65, 1.45]    ## elbow
+const STRIKE_OUT := [0.38, 0.52]     ## and out to the side
+const STRIKE_DOWN := [1.10, 1.25]    ## shoulder at the end of the swing
+const STRIKE_ACROSS := 0.42          ## where the arms cross in front of it
+const STRIKE_SWING := 0.17           ## s from the top to the bottom
+const STRIKE_TIME := 0.62            ## s until the arms are back to walking
+const STRIKE_TONE := 2.4             ## arm strength on the way down
+const STRIKE_REAR := 0.17            ## rad it rears back
+const STRIKE_LUNGE := 0.40           ## and pitches forward with the blow
+const STRIKE_STRAIGHT := 0.7         ## share of its stoop it straightens up out of
+const STRIKE_TWIST := 0.30           ## the shoulder behind the leading arm drawn back
+const STRIKE_CLAW := 0.40            ## fingers (ZombieRig.grip) hooked
 # Hit reactions.
 const HIT_SLACK_TIME := 0.45   ## a hit chain goes slack this long
 const HIT_SLACK := 0.12        ## muscle tone left in it at the moment of the hit
@@ -326,6 +341,8 @@ var desired_heading := 0.0       ## yaw the body turns toward (zombie front = -Z
 var heading := 0.0               ## yaw the anchors hold right now
 var crawl_speed := 0.5
 var reach := 0.0                 ## 0..1: arms raised for an attack (set by Zombie)
+var _reach_left := 0.0            ## what it was after the last update: the same now means Zombie let go of it
+var _strike := -1.0              ## s since the blow began, -1 = none
 
 var dead := false
 var severed := {}                ## part name -> true (came off with an arm)
@@ -709,7 +726,8 @@ func _physics_process(tick: float) -> void:
 			if float(_slack[chain]) <= 0.0:
 				_slack.erase(chain)
 	_kick *= exp(-KICK_RECOVER * delta)
-	reach = maxf(0.0, reach - delta * 0.5) if reach > 0.0 else 0.0
+	if reach > 0.0:
+		_tick_strike(delta)
 	_buckle_hold = maxf(0.0, _buckle_hold - delta)
 	if _buckle_hold <= 0.0:
 		for side: String in _leg_buckle:
@@ -894,7 +912,7 @@ func _walk(tick: float) -> void:
 		if _kick.length_squared() < 0.000001:
 			_kick = Vector3.ZERO
 	if reach > 0.0:
-		reach = maxf(0.0, reach - delta * 0.5)
+		_tick_strike(delta)
 	if _leg_trauma.l > 0.0 or _leg_trauma.r > 0.0:
 		_leg_trauma.l = maxf(0.0, float(_leg_trauma.l) - LEG_TRAUMA_FADE * delta)
 		_leg_trauma.r = maxf(0.0, float(_leg_trauma.r) - LEG_TRAUMA_FADE * delta)
@@ -996,6 +1014,8 @@ func _walk(tick: float) -> void:
 			if away.length_squared() > max_reach * max_reach:
 				tgt = hip + away.normalized() * max_reach
 				tgt.y = ground_y
+			if _was_swinging[side] and Gore.pools_about and _gore_node():
+				_gore.tread(self, side, tgt, -foot.global_basis.z)
 			_plant[leg] = tgt
 			tgt.y = ground_y
 			_foot_goal[side] = tgt
@@ -1020,10 +1040,11 @@ func _walk(tick: float) -> void:
 	var i := 0
 	for side: String in SIDES:
 		if not hidden:
-			var arm := strength * lerpf(arm_motion.tone[side], 1.0, _run)
+			var arm := strength * _arm_tone(side)
 			var pose := _arm_pose(side, bob)
-			_walk_drives[i].bend(arm, pose.x, pose.y, share)
-			_walk_drives[i + 1].bend(arm, pose.z, _twist[side], share)
+			var quick := share if _strike < 0.0 else maxf(share, 0.5)
+			_walk_drives[i].bend(arm, pose.x, pose.y, quick)
+			_walk_drives[i + 1].bend(arm, pose.z, _twist[side], quick)
 			_walk_drives[i + 2].rest(strength, share)
 		# _leg_ik, with no buckle
 		var at_hip: Vector3 = _hip_local[side]
@@ -1041,10 +1062,10 @@ func _walk(tick: float) -> void:
 		i += 6
 		if hidden:
 			continue
-		# Half-clawed, twitching, spread as the arms come up to grab.
+		# Half-clawed, twitching, hooked as the arms come up to strike.
 		var salt := 0.0 if side == "l" else 2.0
 		var claw := lerpf(GRIP_CLAW.x, GRIP_CLAW.y, fposmod(_seed * (3.1 if side == "l" else 5.7), 1.0))
-		var want := lerpf(claw, 0.05, reach) + sin(_time * 2.3 + _seed * 4.0 + salt) * 0.08
+		var want := lerpf(claw, STRIKE_CLAW, reach) + sin(_time * 2.3 + _seed * 4.0 + salt) * 0.08
 		var grip := move_toward(_grip[side], clampf(want, 0.0, 1.0), GRIP_RATE * delta)
 		_grip[side] = grip
 		rig.grip[side] = grip
@@ -1052,10 +1073,11 @@ func _walk(tick: float) -> void:
 		_twist_used[side] = false
 	_walk_drives[12].rest(strength, share)
 	if not hidden:
-		var drop := lerpf(gait.head_drop, gait.run_head_drop, _run)
+		var drop := lerpf(gait.head_drop, gait.run_head_drop, _run) * _droop()
 		var tilt := (gait.head_tilt * 0.5 + sin(_time * 0.7 + _seed) * gait.head_loll) * (1.0 - _run) * 2.0
-		_walk_drives[13].bend(strength, drop * 0.6, tilt * 0.6, share)
-		_walk_drives[14].bend(strength, drop * 0.4, tilt * 0.4, share)
+		var crane := _strike_crane()
+		_walk_drives[13].bend(strength, drop * 0.6 + crane.x, tilt * 0.6, share)
+		_walk_drives[14].bend(strength, drop * 0.4 + crane.y, tilt * 0.4, share)
 	_walk_drives[15].rest(strength, share)
 	_walk_drives[16].rest(strength, share)
 	if not _bleeders.is_empty():
@@ -1103,8 +1125,11 @@ func _place_anchors() -> void:
 	var stride := clampf(speed / 0.6, 0.0, 1.0) * (1.0 - _run)
 	var amp := 1.0 + SWAY_VARY * _noise(1.3, 1.0)
 	var late := SWAY_LAG * _noise(1.7, 2.0)
+	var blow := _strike_trunk() if reach > 0.0 else Vector3.ZERO
+	var blow_up := STRIKE_STRAIGHT * _strike_at().x if reach > 0.0 else 0.0
+	stoop += blow.x - stoop * blow_up
 	stoop += gait.lurch * SWAY_LURCH * amp * (0.5 + 0.5 * cos(_phase * TAU * 2.0 + late)) * stride
-	var twist := Basis(Vector3.UP, sin(_phase * TAU + late) * gait.twist * SWAY_TWIST * amp * stride)
+	var twist := Basis(Vector3.UP, sin(_phase * TAU + late) * gait.twist * SWAY_TWIST * amp * stride + blow.y)
 	var pelvis_basis := face
 	var torso_basis := kick * face * twist * Basis(Vector3.RIGHT, -stoop)
 	if _getup_t >= 0.0:
@@ -1121,7 +1146,7 @@ func _place_anchors() -> void:
 		var walking := clampf(speed / 0.6, 0.0, 1.0) * (1.0 - _run)
 		var weave := SWAY_WEAVE * _noise(0.6, 3.0)   # drifts off upright now and then
 		roll += (sin(_phase * TAU + late) * gait.roll * SWAY_ROLL * amp * walking + gait.lean_side + weave * walking) * (1.0 - _run)
-		torso_basis = Basis(-face.z, roll * 0.6) * torso_basis
+		torso_basis = Basis(-face.z, roll * 0.6 + blow.z) * torso_basis
 		if _kick.length() > 0.001:
 			pelvis_basis = Basis(_kick.normalized(), _kick.length() * 0.4) * pelvis_basis
 	for nm in _anchors:
@@ -1146,9 +1171,13 @@ func _place_anchors_walking() -> void:
 		stoop += gait.lurch * SWAY_LURCH * amp * (0.5 + 0.5 * cos(_phase * TAU * 2.0 + late))
 		turn = swing * gait.twist * SWAY_TWIST * amp
 		roll += swing * gait.roll * SWAY_ROLL * amp + SWAY_WEAVE * _noise(0.6, 3.0) * walking
+	var blow := _strike_trunk() if reach > 0.0 else Vector3.ZERO
+	var blow_up := STRIKE_STRAIGHT * _strike_at().x if reach > 0.0 else 0.0
+	stoop += blow.x - stoop * blow_up
+	turn += blow.y
 	var face := Basis(Vector3.UP, heading)
 	(_anchors.pelvis as Node3D).global_transform = Transform3D(face, _pelvis.global_position)
-	(_anchors.torso as Node3D).global_transform = Transform3D(Basis(-face.z, roll * (1.0 - _run) * 0.6)
+	(_anchors.torso as Node3D).global_transform = Transform3D(Basis(-face.z, roll * (1.0 - _run) * 0.6 + blow.z)
 			* Basis(Vector3.UP, heading + turn) * Basis(Vector3.RIGHT, -stoop), (bodies.torso as Node3D).global_position)
 
 
@@ -1175,10 +1204,11 @@ func _drive_walk(tone: float) -> void:
 		if not _slack.is_empty():
 			arm *= 1.0 - (1.0 - HIT_SLACK) * _slack_share("arm_" + side)
 			leg *= 1.0 - (1.0 - HIT_SLACK) * _slack_share("leg_" + side)
-		var loose := lerpf(float(arm_motion.tone[side]), 1.0, _run) if arm_motion else 1.0   # a dropped or swinging arm goes loose
+		var loose := _arm_tone(side)
 		var pose := _arm_pose(side, bob)
-		_walk_drives[i].drive(arm * loose, Vector3(pose.x, 0.0, pose.y), share)
-		_walk_drives[i + 1].drive(arm * loose, Vector3(pose.z, 0.0, float(_twist[side])), share)
+		var quick := share if _strike < 0.0 else maxf(share, 0.5)
+		_walk_drives[i].drive(arm * loose, Vector3(pose.x, 0.0, pose.y), quick)
+		_walk_drives[i + 1].drive(arm * loose, Vector3(pose.z, 0.0, float(_twist[side])), quick)
 		_walk_drives[i + 2].drive(arm, Vector3.ZERO, share)
 		var ik := _leg_ik(side)
 		var lb := float(_leg_buckle[side])
@@ -1188,10 +1218,11 @@ func _drive_walk(tone: float) -> void:
 		_walk_drives[i + 5].drive(leg, Vector3.ZERO, share)
 		i += 6
 	_walk_drives[12].drive(tone, Vector3.ZERO, share)
-	var drop := lerpf(gait.head_drop, gait.run_head_drop, _run)
+	var drop := lerpf(gait.head_drop, gait.run_head_drop, _run) * _droop()
 	var tilt := (gait.head_tilt * 0.5 * (1.0 - _run) + sin(_time * 0.7 + _seed) * gait.head_loll * (1.0 - _run)) * 2.0
-	_walk_drives[13].drive(tone * trunk, Vector3(drop, 0.0, tilt) * 0.6, share)
-	_walk_drives[14].drive(tone * trunk, Vector3(drop, 0.0, tilt) * 0.4, share)
+	var crane := _strike_crane()
+	_walk_drives[13].drive(tone * trunk, Vector3(drop, 0.0, tilt) * 0.6 + Vector3(crane.x, 0, 0), share)
+	_walk_drives[14].drive(tone * trunk, Vector3(drop, 0.0, tilt) * 0.4 + Vector3(crane.y, 0, 0), share)
 	_walk_drives[15].drive(tone, Vector3.ZERO, share)
 	_walk_drives[16].drive(tone * (1.0 - 0.6 * trunk_slack), Vector3.ZERO, share)
 
@@ -1257,8 +1288,8 @@ func _drive_muscles(tone: float, limp := false) -> void:
 					t *= lerpf(1.0, 0.3, _guard)   # this one covers it
 				else:
 					target = _arm_target(nm, side, bob)
-					if arm_motion and not nm.begins_with("hand"):
-						t *= lerpf(float(arm_motion.tone[side]), 1.0, _run)   # a dropped or swinging arm goes loose
+					if not nm.begins_with("hand"):
+						t *= _arm_tone(side)
 					if _arm_settle > 0.0 and not nm.begins_with("hand"):
 						# Just up: the arms hang a moment, then come back up in front.
 						var ik := _arm_ik(side, _hang_goal(side))
@@ -1302,7 +1333,8 @@ func _drive_muscles(tone: float, limp := false) -> void:
 					# How this zombie carries its head (ZombieGaitStyle).
 					var share := 0.6 if nm == "neck" else 0.4
 					var loll := sin(_time * 0.7 + _seed) * gait.head_loll * (1.0 - _run)   # a heavy head rolls slowly
-					target = Vector3(lerpf(gait.head_drop, gait.run_head_drop, _run) * share, 0.0,
+					var crane := _strike_crane()
+					target = Vector3(lerpf(gait.head_drop, gait.run_head_drop, _run) * _droop() * share + (crane.x if nm == "neck" else crane.y), 0.0,
 							(gait.head_tilt * 0.5 * (1.0 - _run) + loll) * share * 2.0)
 		if _daze > 0.0 and (nm == "neck" or nm == "head"):
 			# Rung bell: the neck goes weak and the head lolls side to side.
@@ -1364,8 +1396,8 @@ func _arm_pose(side: String, bob: float) -> Vector3:
 		run_x -= float(arm_motion.lift[side]) * 0.35
 		walk_z = s * clampf(s * walk_z + float(arm_motion.out[side]), -0.1, ARM_OUT_MAX)
 	var run_z := s * gait.run_arm_out
-	var x := maxf(lerpf(walk_x, run_x, _run) - reach * ARM_RAISE, -ARM_RAISE_MAX)
-	var z := lerpf(walk_z, run_z, _run) * (1.0 - reach)
+	var x := maxf(lerpf(walk_x, run_x, _run), -ARM_RAISE_MAX)
+	var z := lerpf(walk_z, run_z, _run)
 	if _off_balance > 0.0:
 		# Off balance: the arms fly out to the sides and wave to catch it.
 		var flail := sin(_time * 7.0 + drift) * BALANCE_ARM_FLAIL
@@ -1374,7 +1406,87 @@ func _arm_pose(side: String, bob: float) -> Vector3:
 	var walk_f := minf(-FOREARM_FLEX * (0.5 + 0.5 * sin(_time * 1.7 + drift)) + float(gait.elbow[side])
 			+ (float(arm_motion.elbow[side]) if arm_motion else 0.0), 0.0)
 	walk_f = maxf(walk_f, ELBOW_MAX)   # a bent elbow on a raised arm would point the hand at the sky
-	return Vector3(x, z, lerpf(walk_f, -RUN_ELBOW * gait.run_elbow, _run) * (1.0 - reach))
+	var pose := Vector3(x, z, lerpf(walk_f, -RUN_ELBOW * gait.run_elbow, _run))
+	return _strike_pose(side, pose) if reach > 0.0 else pose
+
+
+# --- The blow -------------------------------------------------------------------
+
+## Zombie sets reach every frame while it winds up or waits its turn; the frame it doesn't, the
+## arms come down (or, stopped halfway, just sink).
+func _tick_strike(delta: float) -> void:
+	if reach != _reach_left:
+		_strike = -1.0
+		reach = maxf(0.0, reach - delta * 0.5)
+	elif _strike >= 0.0 or reach > 0.9:
+		_strike = maxf(_strike, 0.0) + delta
+		if _strike >= STRIKE_TIME:
+			_strike = -1.0
+			reach = 0.0
+	else:
+		reach = maxf(0.0, reach - delta * 2.5)
+	_reach_left = reach
+
+
+## The side whose arm goes higher and comes down first.
+func _strike_lead() -> String:
+	return "l" if fposmod(_seed, 1.0) < 0.5 else "r"
+
+
+## How far wound up, 0..1, and how far through the swing, 0..1; the second falls back to 0 as the
+## arms go back to walking.
+func _strike_at(late := 0.0) -> Vector2:
+	if _strike < 0.0:
+		return Vector2(smoothstep(0.0, 0.65, reach), 0.0)
+	var down := smoothstep(0.0, STRIKE_SWING, _strike - late)
+	return Vector2(1.0 - down, down * (1.0 - smoothstep(STRIKE_SWING + 0.10, STRIKE_TIME, _strike)))
+
+
+## An arm's pose (as _arm_pose) in the blow: up and back, elbow bent, then down across the front.
+func _strike_pose(side: String, walk: Vector3) -> Vector3:
+	var s := 1.0 if side == "l" else -1.0
+	var second := 0 if side == _strike_lead() else 1
+	var rest: Vector2 = _arm_rest.get(side, Vector2.ZERO)
+	var at := _strike_at(0.05 * second)
+	var shake := sin(_time * 5.2 + second * 2.0) * 0.07 + sin(_time * 13.0 + _seed) * 0.03
+	# (turned the other way about the chest than a hanging arm: raised, that is outwards)
+	var up := Vector3(rest.x - float(STRIKE_UP[second]) + shake, -s * (float(STRIKE_OUT[second]) + shake * 0.5),
+			rest.y - float(STRIKE_BENT[second]) - shake)
+	var down := Vector3(rest.x - float(STRIKE_DOWN[second]), -s * STRIKE_ACROSS, rest.y - 0.25)
+	return walk * maxf(1.0 - at.x - at.y, 0.0) + up * at.x + down * at.y
+
+
+## How hard an arm is held: a dropped or swinging one goes loose, one that strikes is stiff.
+func _arm_tone(side: String) -> float:
+	var walk := lerpf(float(arm_motion.tone[side]), 1.0, _run) if arm_motion else 1.0
+	if reach <= 0.0:
+		return walk
+	var at := _strike_at()
+	return walk * maxf(1.0 - at.x - at.y, 0.0) + 1.5 * at.x + STRIKE_TONE * at.y
+
+
+## (stoop, twist, roll) the trunk adds: rearing back, swaying as it waits, then thrown forward.
+func _strike_trunk() -> Vector3:
+	var at := _strike_at()
+	var side := 1.0 if _strike_lead() == "l" else -1.0
+	return Vector3(STRIKE_LUNGE * at.y - STRIKE_REAR * at.x, side * STRIKE_TWIST * (at.x - at.y * 1.1),
+			(sin(_time * 3.1 + _seed) * 0.09 - side * 0.05) * at.x)
+
+
+## How much of the way it lets its head hang is left in the blow.
+func _droop() -> float:
+	if reach <= 0.0:
+		return 1.0
+	var at := _strike_at()
+	return maxf(1.0 - at.x - at.y, 0.0)
+
+
+## (neck, head) in the blow: the face held up at the player.
+func _strike_crane() -> Vector2:
+	if reach <= 0.0:
+		return Vector2.ZERO
+	var at := _strike_at()
+	return Vector2(0.12, -0.42 + sin(_time * 4.3 + _seed) * 0.05) * at.x + Vector2(0.05, -0.40) * at.y
 
 
 ## Two-bone IK in the leg's forward/up plane: (hip flexion, knee bend) in
@@ -2126,8 +2238,8 @@ func _frame(palm: Vector3, fingers: Vector3):
 	return Basis(y.cross(z), y, z)
 
 
-## The fingers: half-clawed while it shambles (each zombie its own way), spread
-## to grab when it lunges and to catch the floor, squeezing a wound, digging
+## The fingers: half-clawed while it shambles (each zombie its own way), hooked
+## to strike, spread ## to catch the floor, squeezing a wound, digging
 ## in when it drags itself, and going slack as it dies.
 func _tick_grip(delta: float, active: bool) -> void:
 	if rig == null:
@@ -2151,7 +2263,7 @@ func _tick_grip(delta: float, active: bool) -> void:
 		elif _guard > 0.05 and not _clutch.is_empty():
 			goal = 0.3
 		else:
-			goal = lerpf(claw, 0.05, reach)   # fingers spread as the arms come up to grab
+			goal = lerpf(claw, STRIKE_CLAW, reach)   # fingers hooked as the arms come up to strike
 			goal += sin(_time * 2.3 + _seed * 4.0 + (0.0 if side == "l" else 2.0)) * 0.08   # twitching
 		_grip[side] = move_toward(float(_grip[side]), clampf(goal, 0.0, 1.0), rate * delta)
 		rig.grip[side] = _grip[side]

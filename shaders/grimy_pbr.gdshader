@@ -82,18 +82,25 @@ void fragment() {
 	alb = mix(alb * tint, grime_color, grime * 0.75);
 	float rough = clamp(orm.g * roughness_scale + grime * 0.1, 0.0, 1.0);
 
-	// Puddles: smooth, dark, flat where the noise dips, only on the floor.
+	// Puddles where the noise dips, only on the floor. From the edge in: the ground darkens,
+	// then the water fills its dents, and only once it lies flat does it mirror (a mirror as
+	// rough as the ground glittered all round the edge).
 	float pn = texture(grime_noise, wpos.xz / (grime_scale * 0.6) + vec2(0.37, 0.71)).r;
-	float puddle = smoothstep(1.0 - wet_coverage, 1.0 - wet_coverage + 0.06, 1.0 - pn) * wetness * smoothstep(0.7, 0.95, wnrm.y);
-	alb *= mix(1.0, 0.55, puddle);
-	rough = mix(rough, 0.04, puddle);
-	n = normalize(mix(n, wnrm, puddle));
+	float damp;
+	float pool;
+	float dip = wet_coverage - pn;
+	float lies = wetness * smoothstep(0.7, 0.95, wnrm.y);
+	damp = smoothstep(-0.07, 0.04, dip) * lies;
+	pool = smoothstep(0.05, 0.13, dip) * lies;
+	alb *= mix(1.0, 0.5, damp);
+	n = normalize(mix(n, wnrm, smoothstep(-0.02, 0.05, dip) * lies));
+	rough = mix(mix(rough, max(rough, 0.6), damp), 0.16, pool);
 
 	ALBEDO = alb;
 	AO = orm.r;
 	AO_LIGHT_AFFECT = 0.4;
 	ROUGHNESS = rough;
 	METALLIC = orm.b;
-	SPECULAR = 0.5;
+	SPECULAR = 0.5 * mix(1.0 - 0.95 * damp, 1.0, pool * pool * pool * pool);   // no glitter along the edge, half way to a mirror
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 }

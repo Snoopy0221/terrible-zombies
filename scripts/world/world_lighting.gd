@@ -28,9 +28,12 @@ const DYING_CYCLE := 11.0     ## s between a dying lamp's sputters (each lamp st
 const DYING_SPUTTER := 0.9    ## s it sputters
 const FLICKER_EVERY := 9.0    ## s between a flickering lamp's stutters
 const FLICKER_FOR := 0.3      ## s a stutter lasts
-const FLASHLIGHT_ENERGY := 9.0
+const FLASHLIGHT_ENERGY := 8.5
+const FLASHLIGHT_GLINT := 0.35     ## how much of it shines back off what is polished: at 1 a white disc
 const FLASHLIGHT_RANGE := 24.0
-const FLASHLIGHT_ANGLE := 26.0
+const FLASHLIGHT_ANGLE := 34.0
+const SPILL := Vector2(0.10, 0.42)   ## its strength with the flashlight off and on
+const SPILL_AT := Vector3(-0.35, 0.25, 0.1)   ## in the camera's space
 const FLASHLIGHT_LAG := 14.0   ## how quickly it catches up with the view, 1/s
 const FLASHLIGHT_AHEAD := 0.06   ## m past the muzzle, so the gun doesn't shade the beam
 ## The mist drifts this far back and forth, slowly.
@@ -52,6 +55,7 @@ const FLASHLIGHT_WARMUP := 0.18
 var _lamps := []   # [light, base_energy, kind, seed]
 var _time := 0.0
 var _flashlight: SpotLight3D
+var _spill: OmniLight3D      ## what the beam and the room throw back on the gun and hands
 var _camera: Camera3D
 var _mist_home := Vector3.ZERO
 var _flash_level := 1.0   ## 0 off .. 1 on, eased
@@ -187,12 +191,24 @@ func _update_flashlight(delta: float) -> void:
 			_flashlight.light_energy = FLASHLIGHT_ENERGY
 			_flashlight.spot_range = FLASHLIGHT_RANGE
 			_flashlight.spot_angle = FLASHLIGHT_ANGLE
-			_flashlight.spot_angle_attenuation = 1.8
+			_flashlight.spot_angle_attenuation = 0.6   # the beam texture shapes it
 			_flashlight.spot_attenuation = 0.6
+			_flashlight.light_specular = FLASHLIGHT_GLINT
 			_flashlight.light_volumetric_fog_energy = 0.7
+			_flashlight.light_projector = _beam()
+			_flashlight.light_size = 0.02
 			_flashlight.shadow_enabled = true
 			_flashlight.shadow_bias = 0.05
 			add_child(_flashlight)
+			_spill = OmniLight3D.new()
+			_spill.name = "Spill"
+			_spill.top_level = true
+			_spill.light_color = Color(1.0, 0.94, 0.86)
+			_spill.light_specular = 0.0   # a glint this near is a white disc
+			_spill.omni_range = 1.6
+			_spill.light_volumetric_fog_energy = 0.0
+			_spill.light_bake_mode = Light3D.BAKE_DISABLED
+			add_child(_spill)
 		_flashlight.global_transform = _camera.global_transform
 	# Mounted at the end of the gun's barrel (just past the muzzle, so the gun
 	# itself never shades the beam), pointing where the view looks and lagging
@@ -205,7 +221,27 @@ func _update_flashlight(delta: float) -> void:
 	_flashlight.global_transform = Transform3D(
 			_flashlight.global_basis.orthonormalized().slerp(want.basis.orthonormalized(), w),
 			want.origin)
+	_spill.global_position = _camera.global_transform * SPILL_AT
+	_spill.light_energy = lerpf(SPILL.x, SPILL.y, _flash_level)
 	_dust.global_position = _camera.global_position
+
+
+## The beam: a bright middle, a wide dimmer spill round it and the faint rings a
+## torch's reflector makes.
+func _beam() -> Texture2D:
+	var ramp := Gradient.new()
+	ramp.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	ramp.offsets = PackedFloat32Array([0.0, 0.16, 0.3, 0.42, 0.5, 0.58, 0.86, 1.0])
+	var levels := [1.0, 0.94, 0.55, 0.27, 0.24, 0.17, 0.09, 0.0]
+	ramp.colors = PackedColorArray(levels.map(func(v: float) -> Color: return Color(v, v * lerpf(0.93, 1.0, v), v * lerpf(0.84, 1.0, v))))
+	var t := GradientTexture2D.new()
+	t.gradient = ramp
+	t.width = 256
+	t.height = 256
+	t.fill = GradientTexture2D.FILL_RADIAL
+	t.fill_from = Vector2(0.5, 0.5)
+	t.fill_to = Vector2(1.0, 0.5)
+	return t
 
 
 ## The muzzle of the gun the camera's player is holding, or null.
@@ -216,7 +252,10 @@ func _gun_muzzle() -> Node3D:
 	if player == null:
 		return null
 	var view: Node3D = player.current_view()
-	if view == null or not view.is_visible_in_tree():
+	if view == null:   # the pistol: it has no GunView
+		var pistol := _camera.get_node_or_null("Pistol") as Node3D
+		return pistol.get_node_or_null("MuzzleFlash") as Node3D if pistol and pistol.visible else null
+	if not view.is_visible_in_tree():
 		return null
 	var m: Node3D = view.get_muzzle()
 	return m if m != view else null

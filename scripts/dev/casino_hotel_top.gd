@@ -149,7 +149,7 @@ func _tower() -> void:
 	use("HotelTower")
 	var stone := M("HotelTowerStone", Color(0.46, 0.43, 0.38), 0.9, 0.0, true)
 	var wall_m := M("HotelTowerWall", Color(0.13, 0.05, 0.12), 0.85, 0.0, true)
-	var stripe := M("HotelTowerStripe", Color(0.24, 0.11, 0.2), 0.75, 0.0, true)
+	var stripe := M("HotelTowerStripe", Color(0.18, 0.085, 0.16), 0.78, 0.0, true)
 	# The drum: solid from the street to the gallery's floor, hollow above.
 	_arc(_ceil, stone, RIM + 0.05, WALL_R, 27.0, 333.0, -0.1, -0.1, HROOF + 0.4, HROOF + 0.4, true, 6.5)
 	for z in [0.0, F2 - 0.15, F3 - 0.15, F4 - 0.15, HROOF - 0.1]:
@@ -358,7 +358,8 @@ func _wishing_pool() -> void:
 	var y := TY + sin(270.0 * DEG) * 3.6
 	ring(_furn, _tower_marble(), x, y, 0.0, 1.15, 1.15, 24, 0.28, 0.5)
 	ring(_items, gold(), x, y, 0.5, 1.15, 1.15, 24, 0.32, 0.03)
-	cyl(_items, M("HotelPool", Color(0.03, 0.09, 0.1), 0.04), x, y, 0.0, 1.05, 0.36, 24)
+	cyl(_items, dark_marble(), x, y, 0.0, 1.05, 0.34, 24)
+	water(_items, X(x, y, 0.36), 1.03, Color(0.035, 0.075, 0.075))
 	cyl(_furn, _tower_marble(), x, y, 0.0, 0.14, 0.95, 12, 0.09)
 	cyl(_furn, _tower_marble(), x, y, 0.95, 0.1, 0.16, 18, 0.46)
 	cyl(_furn, gold(), x, y, 1.11, 0.48, 0.03, 18)
@@ -375,8 +376,8 @@ func _wishing_pool() -> void:
 # --- The service stair ------------------------------------------------------------------------------
 
 func _service_stair() -> void:
-	var wall: Material = b._pbr("painted_concrete")
-	var bare: Material = b._pbr("concrete_block")
+	var wall: Material = b._pbr("painted_wall")
+	var bare: Material = b._pbr("staff_floor")
 	var y0 := HY1 + T
 	var y1 := SY - T
 	gbox("ServiceBase", SX[0] - T, y0, -0.1, SX[1] + T, SY + T, F3, wall)
@@ -427,7 +428,7 @@ func _service_stair() -> void:
 
 func _top_walls() -> void:
 	# The outer walls across the floor's edge.
-	var edge: Material = b._pbr("painted_concrete")
+	var edge: Material = b._pbr("painted_wall")
 	for r in [[HX0 - T, HY0 - T, HX0, HY1 + T], [HX1, HY0 - T, HX1 + T, HY1 + T], [HX0 - T, HY0 - T, HX1 + T, HY0], [HX0 - T, HY1, HX1 + T, HY1 + T]]:
 		gbox("Hotel4Edge", r[0], r[1], F4 - SLAB, r[2], r[3], F4, edge)
 	gbox("Hotel4Floor", HX0, MID4, F4 - SLAB, HX1, HY1, F4, b._pbr("casino_carpet"))
@@ -633,10 +634,11 @@ func _ballroom() -> void:
 	for i in 36:
 		box(_items, glass(), rng.randf_range(k[0], k[1]), rng.randf_range(k[2], k[3]), 0.01, rng.randf_range(0.05, 0.22), rng.randf_range(0.04, 0.16), 0.008, rng.randf() * TAU)
 	# Tables round the floor, still laid.
-	var cloth := M("HotelCloth", Color(0.72, 0.68, 0.58), 0.95, 0.0, true)
+	var cloth := M("HotelCloth", Color(0.46, 0.42, 0.35), 0.95, 0.0, true)
 	for t in [[-59.0, -31.6, 0.3], [-51.6, -31.0, 1.2], [-46.9, -36.4, 2.0], [-46.9, -40.4, 0.8], [-51.8, -40.9, 1.6]]:
 		round_table(t[0], t[1], 0.62, 0.76, cloth, gold())
-		cyl(_furn, cloth, t[0], t[1], 0.42, 0.66, 0.32, 20, 0.62)
+		cyl(_furn, null, t[0], t[1], 0.42, 0.66, 0.32, 20, 0.62)
+		round_cloth(_furn, cloth, X(t[0], t[1], 0.0), 0.63, 0.757, 0.34)
 		chairs_round(t[0], t[1], 1.0, 3, velvet(), gold(), t[2], 0.35)
 		for i in 3:
 			plate(t[0] + cos(t[2] + i * TAU / 3) * 0.38, t[1] + sin(t[2] + i * TAU / 3) * 0.38, 0.76)

@@ -10,9 +10,10 @@ extends RefCounted
 ##   - items (plates, food, glasses, chips, papers...) and floor clutter
 ##     (fallen chairs, cones, litter): no collision, no shadows, not baked into
 ##     the navmesh.
-## Plain materials are folded into a few shared ones that take their colour from
-## the vertices (matte or shiny, grimy or clean), so each mesh is only a handful
-## of surfaces; glass and glowing parts keep their own.
+## Plain materials are folded into one shared one (shaders/surface_detail.gdshader): the
+## vertices say what colour and kind of surface each part is (casino_surfaces.gd), which
+## way its grain runs and where its edges are, so each mesh is only a handful of surfaces;
+## glass and glowing parts keep their own.
 ## Placement is fixed (a seeded RNG), so every build makes the same map.
 ##
 ## Coordinates are the builder's blockout ones: metres, x east, y north, z up.
@@ -20,7 +21,15 @@ extends RefCounted
 ## moves everything placed after it out as one group, keeping its size and
 ## arrangement (a group against a wall gives the wall's line, to stay on it).
 
+const Surfaces := preload("res://scripts/dev/casino_surfaces.gd")
+const Kit := preload("res://scripts/dev/casino_kit.gd")
 const MESH_DIR := "res://assets/models/casino_details/"
+const FLOORS := [0.0, 3.0, 4.25, 8.5, 12.75]   ## m: every floor things stand on
+const PUDDLE := preload("res://resources/materials/puddle.tres")
+const WATER := preload("res://resources/materials/water.tres")
+const WATER_PLAIN := preload("res://resources/materials/water_plain.tres")
+const SHADE := preload("res://resources/materials/lamp_shade.tres")
+const CONTACT := preload("res://resources/materials/contact_shade.tres")
 
 var b: Object                     ## the builder (its _mat, _add, _props, _decor)
 var rng := RandomNumberGenerator.new()
@@ -28,132 +37,10 @@ var _shift := Vector2.ZERO        ## see g()
 var _off := Vector2.ZERO          ## how far the current room stands from the plan (the builder's SHIFT)
 
 var _kits: Array = []             ## [Kit, parent node, shadows]
+var _pairs: Array = []            ## [furniture, items] of each room
 var _furn: Kit                    ## the current room's
 var _items: Kit
 var _floor: Kit
-
-
-class Kit:
-	var name := ""
-	var tools := {}               ## Material -> SurfaceTool
-	var solids: Array = []        ## [Transform3D, Vector3 size]
-	var _color := Color.WHITE
-	static var shared := {}       ## "shiny/grime" -> vertex-coloured material
-
-	func _tool(m: Material) -> SurfaceTool:
-		var key: Material = m
-		_color = Color.WHITE
-		var sm := m as StandardMaterial3D
-		if sm and not sm.emission_enabled and sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
-			_color = sm.albedo_color
-			key = _shared(sm.roughness < 0.35, sm.albedo_texture)
-		if not tools.has(key):
-			var st := SurfaceTool.new()
-			st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			tools[key] = st
-		return tools[key]
-
-	static func _shared(shiny: bool, grime: Texture2D) -> Material:
-		var k := "%s/%s" % [shiny, grime != null]
-		if not shared.has(k):
-			var m := StandardMaterial3D.new()
-			m.resource_name = "Detail" + ("Shiny" if shiny else "Matte") + ("Grime" if grime else "")
-			m.vertex_color_use_as_albedo = true
-			m.vertex_color_is_srgb = true
-			m.roughness = 0.25 if shiny else 0.75
-			if grime:
-				m.albedo_texture = grime
-				m.uv1_scale = Vector3(0.4, 0.4, 0.4)
-				m.uv1_triplanar = true
-				m.uv1_world_triplanar = true
-			shared[k] = m
-		return shared[k]
-
-	func _tri(st: SurfaceTool, n: Vector3, a: Vector3, c: Vector3, d: Vector3) -> void:
-		# Godot's front faces are clockwise seen from outside.
-		for p in [a, c, d]:
-			st.set_color(_color)
-			st.set_normal(n)
-			st.add_vertex(p)
-
-	## A box of `size` centred on xf's origin.
-	func box(m: Material, xf: Transform3D, size: Vector3) -> void:
-		var st := _tool(m)
-		var h := size * 0.5
-		for axis in 3:
-			for sgn in [-1.0, 1.0]:
-				var n := Vector3.ZERO
-				n[axis] = sgn
-				var u := Vector3.ZERO
-				u[(axis + 1) % 3] = h[(axis + 1) % 3]
-				var v := Vector3.ZERO
-				v[(axis + 2) % 3] = h[(axis + 2) % 3]
-				var c := n * h[axis]
-				var p0 := xf * (c - u - v)
-				var p1 := xf * (c + u - v)
-				var p2 := xf * (c + u + v)
-				var p3 := xf * (c - u + v)
-				var wn := (xf.basis * n).normalized()
-				if (p1 - p0).cross(p2 - p0).dot(wn) > 0.0:
-					_tri(st, wn, p0, p2, p1)
-					_tri(st, wn, p0, p3, p2)
-				else:
-					_tri(st, wn, p0, p1, p2)
-					_tri(st, wn, p0, p2, p3)
-
-	## A cylinder (or cone, r1 != r0) standing on xf's origin, `h` tall.
-	func cyl(m: Material, xf: Transform3D, r0: float, r1: float, h: float, sides := 12) -> void:
-		var st := _tool(m)
-		var top := xf * Vector3(0, h, 0)
-		var bot := xf * Vector3.ZERO
-		var up := (xf.basis * Vector3.UP).normalized()
-		for i in sides:
-			var a0 := TAU * i / sides
-			var a1 := TAU * (i + 1) / sides
-			var d0 := Vector3(cos(a0), 0, sin(a0))
-			var d1 := Vector3(cos(a1), 0, sin(a1))
-			var b0 := xf * (d0 * r0)
-			var b1 := xf * (d1 * r0)
-			var t0 := xf * (d0 * r1 + Vector3(0, h, 0))
-			var t1 := xf * (d1 * r1 + Vector3(0, h, 0))
-			var sn := (xf.basis * ((d0 + d1) * 0.5 + Vector3(0, (r0 - r1) / maxf(h, 0.001), 0))).normalized()
-			_face(st, sn, b0, b1, t1)
-			_face(st, sn, b0, t1, t0)
-			if r1 > 0.0:
-				_face(st, up, top, t0, t1)
-			if r0 > 0.0:
-				_face(st, -up, bot, b1, b0)
-
-	func _face(st: SurfaceTool, n: Vector3, a: Vector3, c: Vector3, d: Vector3) -> void:
-		if (c - a).cross(d - a).dot(n) > 0.0:
-			_tri(st, n, a, d, c)
-		else:
-			_tri(st, n, a, c, d)
-
-	## A picture on a wall: a w x h quad at xf facing its -z, showing the part `uv` of
-	## a material with a texture (which must only be used for these).
-	func quad(m: Material, xf: Transform3D, w: float, h: float, uv: Rect2) -> void:
-		if not tools.has(m):
-			tools[m] = SurfaceTool.new()
-			tools[m].begin(Mesh.PRIMITIVE_TRIANGLES)
-		var st: SurfaceTool = tools[m]
-		var n := -xf.basis.z.normalized()
-		var t := -xf.basis.x.normalized()
-		for k in [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]:   # clockwise from the top left, as seen
-			st.set_normal(n)
-			st.set_tangent(Plane(t, 1.0))
-			st.set_uv(uv.position + uv.size * Vector2(k[0], k[1]))
-			st.add_vertex(xf * Vector3((0.5 - k[0]) * w, (0.5 - k[1]) * h, 0))
-
-	func solid(xf: Transform3D, size: Vector3) -> void:
-		solids.append([xf, size])
-
-	func mesh() -> ArrayMesh:
-		var am := ArrayMesh.new()
-		for m: Material in tools:
-			(tools[m] as SurfaceTool).commit(am)
-			am.surface_set_material(am.get_surface_count() - 1, m)
-		return am
 
 
 func _init(builder: Object) -> void:
@@ -194,9 +81,12 @@ func _room(name: String) -> void:
 	_floor = _items
 	_kits.append([_furn, b._props, true])
 	_kits.append([_items, b._decor, false])
+	_pairs.append([_furn, _items])
 
 
 func _finish() -> void:
+	for p in _pairs:
+		_contacts(p[0], p[1])
 	for k in _kits:
 		var kit: Kit = k[0]
 		if kit.tools.is_empty():
@@ -210,6 +100,7 @@ func _finish() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if k[2] \
 				else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		b._add(k[1], mi)
+		b.to_walk[mi] = kit.mesh_to_walk()
 		if kit.solids.is_empty():
 			continue
 		var body := StaticBody3D.new()
@@ -280,9 +171,24 @@ func black() -> Material: return M("Black", Color(0.04, 0.04, 0.045), 0.5)
 func plastic() -> Material: return M("Plastic", Color(0.15, 0.15, 0.16), 0.6)
 func ceramic() -> Material: return M("Ceramic", Color(0.9, 0.9, 0.87), 0.25)
 func paper() -> Material: return M("Paper", Color(0.86, 0.84, 0.76), 0.9)
-func brass() -> Material: return M("Brass", Color(0.8, 0.6, 0.25), 0.3)
-func velvet() -> Material: return M("Velvet", Color(0.42, 0.05, 0.08), 0.95, 0.0, true)
+func brass() -> Material: return M("Brass", Color(0.75, 0.57, 0.27), 0.4)
+func velvet() -> Material: return M("Velvet", Color(0.27, 0.032, 0.048), 0.95, 0.0, true)
 func leather() -> Material: return M("Leather", Color(0.2, 0.1, 0.06), 0.6, 0.0, true)
+## Shallow water on the floor: what is under it shows.
+func puddle(k: Kit, f: Transform3D, r: float, tone := Color(0.05, 0.05, 0.045)) -> void:
+	k.paint = Color(tone, r)
+	k.into = f.affine_inverse()
+	var rows: Array = [[], []]
+	for i in 17:
+		var a := TAU * (i % 16) / 16.0
+		rows[0].append(f * Vector3(cos(a) * r, 0.006, sin(a) * r))
+		rows[1].append(f * Vector3(0, 0.006, 0))
+	k.sheet(rows)
+	k.flush(PUDDLE, f * Vector3(0, -1, 0))
+	k.paint = Color.WHITE
+	k.into = Transform3D.IDENTITY
+
+
 func glass() -> Material:
 	var m: StandardMaterial3D = M("Glass", Color(0.7, 0.85, 0.9), 0.05)
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -305,20 +211,27 @@ func screen() -> Material: return M("Screen", Color(0.35, 0.9, 1.0), 0.2, 1.6)
 # --- Furniture ----------------------------------------------------------------------------
 
 ## Rectangular table: top `w` x `d` at height `h`, four legs.
-func table(x: float, y: float, w: float, d: float, h: float, top: Material, leg: Material, yaw := 0.0, z := 0.0) -> void:
+func table(x: float, y: float, w: float, d: float, h: float, top: Material, leg_m: Material, yaw := 0.0, z := 0.0) -> void:
 	var f := X(x, y, z, yaw)
-	lbox(_furn, top, f, Vector3(0, h - 0.025, 0), Vector3(w, 0.05, d))
-	for sx in [-1.0, 1.0]:
+	lbox(_furn, null, f, Vector3(0, h - 0.025, 0), Vector3(w, 0.05, d))
+	_furn.rbox(top, f.translated_local(Vector3(0, h - 0.02, 0)), Vector3(w, 0.04, d), 0.012)
+	for s in [-1.0, 1.0]:
+		lbox(_furn, leg_m, f, Vector3(0, h - 0.08, s * (d * 0.5 - 0.06)), Vector3(w - 0.14, 0.08, 0.022))
+		lbox(_furn, leg_m, f, Vector3(s * (w * 0.5 - 0.06), h - 0.08, 0), Vector3(0.022, 0.08, d - 0.14))
 		for sz in [-1.0, 1.0]:
-			lbox(_furn, leg, f, Vector3(sx * (w * 0.5 - 0.06), (h - 0.05) * 0.5, sz * (d * 0.5 - 0.06)), Vector3(0.06, h - 0.05, 0.06))
+			var lf := f.translated_local(Vector3(s * (w * 0.5 - 0.06), 0, sz * (d * 0.5 - 0.06))) * Transform3D(Basis(Vector3.UP, PI * 0.25), Vector3.ZERO)
+			_furn.cyl(leg_m, lf, 0.026, 0.042, h - 0.04, 4)
 	_furn.solid(f.translated_local(Vector3(0, h * 0.5, 0)), Vector3(w, h, d))
 
 
 ## Round café table on a pedestal.
-func round_table(x: float, y: float, r: float, h: float, top: Material, leg: Material) -> void:
-	cyl(_furn, top, x, y, h - 0.04, r, 0.04, 20)
-	cyl(_furn, leg, x, y, 0, 0.05, h - 0.04, 8)
-	cyl(_furn, leg, x, y, 0, r * 0.45, 0.03, 12)
+func round_table(x: float, y: float, r: float, h: float, top: Material, leg_m: Material) -> void:
+	var f := X(x, y, 0)
+	cyl(_furn, null, x, y, h - 0.04, r, 0.04, 20)
+	cyl(_furn, null, x, y, 0, r * 0.45, 0.03, 12)
+	_furn.lathe(top, f, [Vector2(r * 0.5, h - 0.042), Vector2(r - 0.012, h - 0.04), Vector2(r, h - 0.028), Vector2(r, h - 0.012), Vector2(r - 0.012, h), Vector2(r - 0.012, h), Vector2(0, h)], 28)
+	_furn.lathe(leg_m, f, [Vector2(r * 0.45, 0), Vector2(r * 0.45, 0.018), Vector2(r * 0.40, 0.034), Vector2(r * 0.16, 0.06), Vector2(0.055, 0.12), Vector2(0.034, 0.2),
+			Vector2(0.034, h * 0.55), Vector2(0.05, h * 0.62), Vector2(0.036, h * 0.68), Vector2(0.036, h - 0.12), Vector2(0.11, h - 0.05), Vector2(0.14, h - 0.042)], 14)
 	solid(x, y, 0, r * 1.6, r * 1.6, h)
 
 
@@ -328,12 +241,20 @@ func chair(x: float, y: float, yaw: float, seat: Material, frame: Material, fall
 	var f := X(x, y, 0, yaw)
 	if fallen:
 		f = X(x, y, 0.23, yaw) * Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 0, 0.2))
-	lbox(k, seat, f, Vector3(0, 0.45, 0), Vector3(0.44, 0.06, 0.44))
-	lbox(k, seat, f, Vector3(0, 0.72, 0.2), Vector3(0.44, 0.5, 0.05))
+	k.cushion(seat, f.translated_local(Vector3(0, 0.455, -0.005)), Vector3(0.43, 0.075, 0.43), piping(seat), 0.012, 2)
+	k.rbox(frame, f.translated_local(Vector3(0, 0.405, 0)), Vector3(0.42, 0.045, 0.42), 0.012)
+	var lean := Basis(Vector3.RIGHT, 0.12)
+	k.cushion(seat, f * Transform3D(lean * Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 0.74, 0.208)), Vector3(0.36, 0.055, 0.34), piping(seat), 0.0, 2)
 	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			lbox(k, frame, f, Vector3(sx * 0.19, 0.21, sz * 0.19), Vector3(0.04, 0.42, 0.04))
+		leg(k, frame, f.translated_local(Vector3(sx * 0.185, 0, -0.185)), 0.40, 0.024, 7)
+		# The back legs run on up past the seat and lean back.
+		k.tube(frame, [f * Vector3(sx * 0.18, 0.0, 0.235), f * Vector3(sx * 0.188, 0.22, 0.195), f * Vector3(sx * 0.19, 0.44, 0.190),
+				f * Vector3(sx * 0.196, 0.70, 0.215), f * Vector3(sx * 0.19, 0.955, 0.252)], [0.015, 0.018, 0.02, 0.018, 0.014], 6)
+	k.tube(frame, [f * Vector3(-0.20, 0.945, 0.25), f * Vector3(-0.1, 0.975, 0.262), f * Vector3(0, 0.985, 0.266), f * Vector3(0.1, 0.975, 0.262), f * Vector3(0.20, 0.945, 0.25)],
+			[0.014, 0.022, 0.025, 0.022, 0.014], 6)
 	if not fallen:
+		lbox(_furn, null, f, Vector3(0, 0.45, 0), Vector3(0.44, 0.06, 0.44))
+		lbox(_furn, null, f, Vector3(0, 0.72, 0.2), Vector3(0.44, 0.5, 0.05))
 		b.seats.append(P(x, y, 0))
 		_furn.solid(f.translated_local(Vector3(0, 0.45, 0)), Vector3(0.46, 0.9, 0.46))
 
@@ -352,41 +273,60 @@ func chairs_round(cx: float, cy: float, dist: float, n: int, seat: Material, fra
 
 
 func stool(x: float, y: float, z: float, seat: Material, fallen := false) -> void:
+	var f := X(x, y, z)
+	var k := _furn
+	if not fallen:
+		cyl(_furn, null, x, y, z, 0.2, 0.03, 12)
+		cyl(_furn, null, x, y, z + 0.66, 0.17, 0.08, 14)
 	if fallen:
-		var f := X(x, y, z + 0.17, rng.randf() * TAU) * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3.ZERO)
-		_floor.cyl(chrome(), f.translated_local(Vector3(0, -0.35, 0)), 0.03, 0.03, 0.7, 8)
-		_floor.cyl(seat, f.translated_local(Vector3(0, 0.35, 0)), 0.17, 0.17, 0.08, 14)
+		f = X(x, y, z + 0.17, rng.randf() * TAU) * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3.ZERO) * Transform3D(Basis(), Vector3(0, -0.35, 0))
+		k = _floor
+	k.lathe(chrome(), f, [Vector2(0.205, 0), Vector2(0.205, 0.008), Vector2(0.19, 0.02), Vector2(0.10, 0.034), Vector2(0.045, 0.06), Vector2(0.030, 0.11), Vector2(0.026, 0.2),
+			Vector2(0.026, 0.60), Vector2(0.05, 0.63), Vector2(0.10, 0.655)], 14)
+	k.lathe(chrome(), f, [Vector2(0.10, 0.65), Vector2(0.168, 0.652), Vector2(0.176, 0.66), Vector2(0.176, 0.684), Vector2(0.168, 0.692)], 18)
+	k.lathe(seat, f, [Vector2(0.166, 0.685), Vector2(0.178, 0.70), Vector2(0.178, 0.722), Vector2(0.160, 0.742), Vector2(0.10, 0.757), Vector2(0.02, 0.757), Vector2(0, 0.752)], 18)
+	var ring_at: Array = []
+	for i in 16:
+		ring_at.append(f * Vector3(cos(TAU * i / 16.0) * 0.15, 0.26, sin(TAU * i / 16.0) * 0.15))
+	k.tube(chrome(), ring_at, 0.009, 5, true)
+	for i in 3:
+		var a := TAU * i / 3.0
+		k.tube(chrome(), [f * Vector3(0, 0.26, 0), f * Vector3(cos(a) * 0.15, 0.26, sin(a) * 0.15)], 0.006, 4)
+	if fallen:
 		return
-	cyl(_furn, chrome(), x, y, z, 0.2, 0.03, 12)
-	cyl(_furn, chrome(), x, y, z, 0.03, 0.66, 8)
-	cyl(_furn, seat, x, y, z + 0.66, 0.17, 0.08, 14)
 	solid(x, y, z, 0.36, 0.36, 0.74)
 	b.seats.append(P(x, y, z))
 
 
 func plant(x: float, y: float, z := 0.0, h := 1.4) -> void:
-	cyl(_furn, M("Pot", Color(0.45, 0.25, 0.15), 0.8, 0.0, true), x, y, z, 0.24, 0.45, 12, 0.3)
-	cyl(_furn, M("Soil", Color(0.12, 0.08, 0.05), 1.0), x, y, z + 0.4, 0.28, 0.04, 12)
-	var leaf := M("Leaf", Color(0.12, 0.3, 0.1), 0.7)
-	cyl(_furn, M("Stem", Color(0.25, 0.18, 0.1), 0.8), x, y, z + 0.4, 0.03, h - 0.4, 6)
-	for i in 7:
-		var a := TAU * i / 7.0 + rng.randf() * 0.4
-		var f := X(x, y, z + h * rng.randf_range(0.55, 0.95), a) * Transform3D(Basis(Vector3.RIGHT, 0.9), Vector3.ZERO)
-		_furn.box(leaf, f.translated_local(Vector3(0, 0, -0.22)), Vector3(0.12, 0.02, 0.45))
+	var luck := 0.0
+	cyl(_furn, null, x, y, z, 0.24, 0.45, 12, 0.3)
+	cyl(_furn, null, x, y, z + 0.4, 0.03, h - 0.4, 6)
+	for i in 7:   # as many draws as ever: what comes after stays where it was
+		var turn := rng.randf()
+		var up := rng.randf_range(0.55, 0.95)
+		luck += turn + up
+		var leaf := X(x, y, z + h * up, TAU * i / 7.0 + turn * 0.4) * Transform3D(Basis(Vector3.RIGHT, 0.9), Vector3.ZERO)
+		_furn.box(null, leaf.translated_local(Vector3(0, 0, -0.22)), Vector3(0.12, 0.02, 0.45))
+	palm(_furn, X(x, y, z, luck * 5.0), h, int(luck * 1000.0))
 	solid(x, y, z, 0.6, 0.6, h)
 
 
 # --- Things on tables ----------------------------------------------------------------------
 
 func plate(x: float, y: float, z: float, with_food := true) -> void:
-	cyl(_items, ceramic(), x, y, z, 0.11, 0.015, 14)
+	cyl(_items, null, x, y, z, 0.11, 0.015, 14)
+	_items.lathe(ceramic(), X(x, y, z), [Vector2(0.06, 0), Vector2(0.11, 0.012), Vector2(0.112, 0.016), Vector2(0.105, 0.017), Vector2(0.075, 0.009), Vector2(0, 0.007)], 18)
 	if with_food and rng.randf() < 0.7:
-		cyl(_items, food(rng.randi() % 6), x + rng.randf_range(-0.03, 0.03), y + rng.randf_range(-0.03, 0.03), z + 0.015,
-				0.05, 0.025, 8, 0.03)
+		var at := X(x + 0, y, z + 0.008)
+		var m := food(rng.randi() % 6)
+		at.origin += Vector3(rng.randf_range(-0.03, 0.03), 0, -rng.randf_range(-0.03, 0.03))
+		_items.lathe(m, at, [Vector2(0.052, 0), Vector2(0.05, 0.012), Vector2(0.036, 0.024), Vector2(0.018, 0.022), Vector2(0, 0.028)], 9)
 
 
 func cup(x: float, y: float, z: float, m: Material = null) -> void:
-	cyl(_items, m if m else ceramic(), x, y, z, 0.04, 0.09, 10)
+	cyl(_items, null, x, y, z, 0.04, 0.09, 10)
+	_items.lathe(m if m else ceramic(), X(x, y, z), [Vector2(0.028, 0), Vector2(0.036, 0.008), Vector2(0.040, 0.05), Vector2(0.041, 0.09), Vector2(0.037, 0.09), Vector2(0.034, 0.02), Vector2(0, 0.018)], 12)
 
 
 func glass_(x: float, y: float, z: float, tall := false) -> void:
@@ -394,14 +334,14 @@ func glass_(x: float, y: float, z: float, tall := false) -> void:
 
 
 func bottle_(x: float, y: float, z: float, i: int, fallen := false) -> void:
-	var m := bottle(i)
+	var f := X(x, y, z)
 	if fallen:
-		var f := X(x, y, z + 0.04, rng.randf() * TAU) * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, -0.13, 0))
-		_items.cyl(m, f, 0.04, 0.04, 0.2, 8)
-		_items.cyl(m, f.translated_local(Vector3(0, 0.2, 0)), 0.04, 0.015, 0.08, 8)
-		return
-	cyl(_items, m, x, y, z, 0.04, 0.2, 8)
-	cyl(_items, m, x, y, z + 0.2, 0.04, 0.08, 8, 0.015)
+		f = X(x, y, z + 0.04, rng.randf() * TAU) * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, -0.13, 0))
+	_items.cyl(null, f, 0.04, 0.04, 0.2, 8)
+	_items.cyl(null, f.translated_local(Vector3(0, 0.2, 0)), 0.04, 0.015, 0.08, 8)
+	_items.lathe(bottle(i), f, [Vector2(0, 0), Vector2(0.034, 0), Vector2(0.039, 0.006), Vector2(0.040, 0.165), Vector2(0.034, 0.19), Vector2(0.018, 0.222), Vector2(0.0135, 0.24),
+			Vector2(0.0135, 0.27), Vector2(0.0165, 0.272), Vector2(0.0165, 0.283), Vector2(0, 0.284)], 10)
+	_items.lathe(M("BottleLabel%d" % (i % 3), [Color(0.45, 0.40, 0.28), Color(0.30, 0.05, 0.04), Color(0.10, 0.12, 0.10)][i % 3], 0.8, 0.0, true), f, [Vector2(0.0405, 0.05), Vector2(0.0405, 0.13)], 10)
 
 
 func chips_(x: float, y: float, z: float, n: int, i: int) -> void:
@@ -515,10 +455,11 @@ func _lobby() -> void:
 	for s in [[-7.25, -11.8, -PI * 0.5], [7.25, -11.8, PI * 0.5]]:
 		g(signf(s[0]) * 8, s[1])
 		var f := X(s[0], s[1], 0, s[2])
-		lbox(_furn, velvet(), f, Vector3(0, 0.22, 0), Vector3(2.0, 0.44, 0.8))
-		lbox(_furn, velvet(), f, Vector3(0, 0.6, 0.32), Vector3(2.0, 0.7, 0.18))
-		lbox(_furn, dark_wood(), f, Vector3(-1.05, 0.32, 0), Vector3(0.12, 0.64, 0.8))
-		lbox(_furn, dark_wood(), f, Vector3(1.05, 0.32, 0), Vector3(0.12, 0.64, 0.8))
+		lbox(_furn, null, f, Vector3(0, 0.22, 0), Vector3(2.0, 0.44, 0.8))
+		lbox(_furn, null, f, Vector3(0, 0.6, 0.32), Vector3(2.0, 0.7, 0.18))
+		for e in [-1.05, 1.05]:
+			lbox(_furn, null, f, Vector3(e, 0.32, 0), Vector3(0.12, 0.64, 0.8))
+		couch(f.translated_local(Vector3(0, 0, 0.03)), 2.2, velvet(), 2, 0.86, 0.96)
 		_furn.solid(f.translated_local(Vector3(0, 0.45, 0.05)), Vector3(2.2, 0.9, 0.85))
 	for p in [[-7.3, -13.3], [7.3, -13.3], [-7.3, -0.7], [-5.6, -0.6]]:
 		g(signf(p[0]) * 8 if absf(p[0]) > 7 else p[0], -14 if p[1] < -7 else 0)
@@ -543,20 +484,16 @@ func _lobby() -> void:
 		_floor.box(M("Bag%d" % (rng.randi() % 3), [Color(0.35, 0.2, 0.1), Color(0.15, 0.2, 0.35), Color(0.4, 0.05, 0.05)][rng.randi() % 3], 0.6), f, Vector3(0.3, 0.6, 0.45))
 	# Fountain: a spout column and coins.
 	g(0, -9)
-	cyl(_furn, M("Marble", Color(0.75, 0.75, 0.78), 0.3), 0, -9, 0.6, 0.25, 1.1, 14)
-	cyl(_furn, M("Marble", Color(0.75, 0.75, 0.78), 0.3), 0, -9, 1.7, 0.6, 0.12, 16, 0.3)
-	for i in 30:
-		var a := rng.randf() * TAU
-		var r := rng.randf_range(0.4, 1.5)
-		cyl(_items, brass(), cos(a) * r, -9 + sin(a) * r, 0.62, 0.012, 0.003, 6)
+	_fountain()
 	# Velvet rope posts in front of the desk.
 	g(0, -3.5)
 	for i in 5:
 		var x := -4.0 + i * 2.0
-		cyl(_furn, brass(), x, -5.0, 0, 0.15, 0.03, 10)
-		cyl(_furn, brass(), x, -5.0, 0.03, 0.03, 0.9, 8)
+		post(X(x, -5.0, 0.0))
+		cyl(_furn, null, x, -5.0, 0, 0.15, 0.03, 10)
 		if i < 4:
-			box(_furn, velvet(), x + 1.0, -5.0, 0.78, 1.9, 0.04, 0.04)
+			box(_furn, null, x + 1.0, -5.0, 0.78, 1.9, 0.04, 0.04)
+			rope(P(x, -5.0, 0.86), P(x + 2.0, -5.0, 0.86), velvet())
 	solid(0, -5.0, 0, 8.3, 0.3, 0.95)
 	# A wet floor sign.
 	var sign := M("WetSign", Color(1.0, 0.85, 0.05), 0.5)
@@ -593,10 +530,11 @@ func _buffet() -> void:
 			cyl(_floor, ceramic(), x, y, 0.0, 0.11, 0.015, 14)
 			cyl(_floor, food(rng.randi() % 6), x + 0.15, y, 0.0, rng.randf_range(0.12, 0.25), 0.01, 10)
 	# The two round tables: chairs and place settings.
-	var cloth := M("TableCloth", Color(0.85, 0.83, 0.78), 0.9, 0.0, true)
+	var cloth := M("TableCloth", Color(0.52, 0.49, 0.43), 0.9, 0.0, true)
 	for t in [[-16.0, -7.0], [-12.0, -7.0]]:
 		g(t[0], t[1])
-		cyl(_items, cloth, t[0], t[1], 0.8, 0.92, 0.012, 20)
+		cyl(_items, null, t[0], t[1], 0.8, 0.92, 0.012, 20)
+		round_cloth(_items, cloth, X(t[0], t[1], 0.0), 0.92, 0.806, 0.3)
 		chairs_round(t[0], t[1], 1.25, 4, M("DinerSeat", Color(0.5, 0.15, 0.1), 0.8, 0.0, true), dark_wood(), PI * 0.25)
 		for i in 4:
 			var a := PI * 0.25 + TAU * i / 4.0
@@ -759,7 +697,7 @@ func _security() -> void:
 
 func _slots() -> void:
 	# A stool in front of most machines, some knocked over; coin buckets about.
-	var seat := M("StoolSeat", Color(0.5, 0.05, 0.1), 0.8, 0.0, true)
+	var seat := M("StoolSeat", Color(0.30, 0.035, 0.055), 0.8, 0.0, true)
 	var bucket := M("CoinBucket", Color(0.8, 0.15, 0.1), 0.5)
 	for x in [-27.0, -22.5, -18.0]:
 		g(x, 0)
@@ -797,7 +735,7 @@ func _slots() -> void:
 
 func _main_floor() -> void:
 	# Roulette tables: chip stacks and a rake on the felt, stools round the edge.
-	var seat := M("StoolSeat", Color(0.5, 0.05, 0.1), 0.8, 0.0, true)
+	var seat := M("StoolSeat", Color(0.30, 0.035, 0.055), 0.8, 0.0, true)
 	for t in [[-7.0, 4.0], [7.0, 4.0], [-7.0, 10.0], [7.0, 10.0]]:
 		g(t[0], t[1])
 		var z := 0.93
@@ -965,3 +903,206 @@ func _lounge() -> void:
 	for p in [[-9.4, 21.0], [9.3, 35.3], [-9.4, 35.3], [9.4, 21.5]]:
 		g(signf(p[0]) * 10, 20 if p[1] < 28 else 36)
 		plant(p[0], p[1], z, 1.7)
+
+
+func water(k: Kit, f: Transform3D, r: float, murk: Color, m: Material = null) -> void:
+	k.paint = Color(murk, r)
+	k.into = f.affine_inverse()
+	var rows: Array = [[], []]
+	for i in 33:
+		var a := TAU * (i % 32) / 32.0
+		rows[0].append(f * Vector3(cos(a) * r, 0, sin(a) * r))
+		rows[1].append(f * Vector3(0, 0, 0))
+	k.sheet(rows)
+	k.flush(m if m else WATER, f * Vector3(0, -1, 0))
+	k.paint = Color.WHITE
+	k.into = Transform3D.IDENTITY
+
+
+func shade(k: Kit, f: Transform3D, r0: float, r1: float, h: float, on: bool, cloth := Color(0.62, 0.50, 0.34)) -> void:
+	k.paint = Color(cloth, 0.8 if on else 0.0)
+	k.into = Transform3D(Basis.from_scale(Vector3(1, 1.0 / h, 1)), Vector3.ZERO) * f.affine_inverse()
+	k.lathe(SHADE, f, [Vector2(r0, 0), Vector2(lerpf(r0, r1, 0.55), h * 0.5), Vector2(r1, h)], 18)
+	k.paint = Color.WHITE
+	k.into = Transform3D.IDENTITY
+
+
+func wall_lamp(f: Transform3D, on: bool, out := 0.2) -> void:
+	var face_out := f * Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3.ZERO)
+	_items.rbox(brass(), f.translated_local(Vector3(0, 0, -0.008)), Vector3(0.105, 0.27, 0.026), 0.012)
+	_items.lathe(brass(), face_out, [Vector2(0.044, 0.014), Vector2(0.042, 0.028), Vector2(0.026, 0.036), Vector2(0.018, 0.05), Vector2(0, 0.056)], 12)
+	var arm: Array = []
+	for i in 8:
+		var t := i / 7.0
+		arm.append(f * Vector3(0, -0.085 * sin(PI * minf(t * 1.25, 1.0)) + 0.045 * t, -0.03 - (out - 0.03) * sin(t * PI * 0.5)))
+	_items.tube(brass(), arm, 0.0085, 6)
+	var tip := f.translated_local(Vector3(0, 0.045, -out))
+	_items.lathe(brass(), tip, [Vector2(0.006, -0.012), Vector2(0.03, 0.004), Vector2(0.036, 0.014), Vector2(0.030, 0.014), Vector2(0.012, 0.010)], 12)
+	_items.lathe(M("CandleTube", Color(0.62, 0.57, 0.46), 0.6), tip, [Vector2(0.011, 0.01), Vector2(0.011, 0.075), Vector2(0, 0.075)], 8)
+	_items.lathe(M("OvBulb", Color(1.0, 0.78, 0.45), 0.3, 3.0) if on else M("OvBulbDead", Color(0.35, 0.32, 0.28), 0.3), tip,
+			[Vector2(0.008, 0.075), Vector2(0.017, 0.095), Vector2(0.012, 0.118), Vector2(0, 0.137)], 8)
+	shade(_items, tip.translated_local(Vector3(0, 0.055, 0)), 0.092, 0.055, 0.125, on)
+
+
+func leg(k: Kit, m: Material, f: Transform3D, h: float, r: float, sides := 8) -> void:
+	k.lathe(m, f, [Vector2(0, 0), Vector2(r * 0.55, 0), Vector2(r * 0.62, h * 0.05), Vector2(r * 0.45, h * 0.12), Vector2(r * 0.72, h * 0.55),
+			Vector2(r * 0.95, h * 0.72), Vector2(r * 0.6, h * 0.78), Vector2(r, h * 0.83), Vector2(r, h)], sides)
+
+
+func piping(m: Material) -> Material:
+	var c := (m as StandardMaterial3D).albedo_color
+	return M(m.resource_name.trim_prefix("Detail") + "Cord", c.darkened(0.35), 0.8, 0.0, true)
+
+
+func palm(k: Kit, f: Transform3D, h: float, seed: int, upright := true) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed
+	k.lathe(M("Pot", Color(0.36, 0.20, 0.13), 0.8, 0.0, true), f, [Vector2(0, 0), Vector2(0.19, 0), Vector2(0.20, 0.012), Vector2(0.225, 0.06), Vector2(0.27, 0.34), Vector2(0.278, 0.38),
+			Vector2(0.278, 0.38), Vector2(0.300, 0.385), Vector2(0.305, 0.40), Vector2(0.305, 0.44), Vector2(0.295, 0.452), Vector2(0.275, 0.452), Vector2(0.268, 0.43), Vector2(0.262, 0.38)], 20)
+	k.lathe(M("Soil", Color(0.07, 0.05, 0.035), 1.0), f, [Vector2(0.268, 0.405), Vector2(0.18, 0.425), Vector2(0.06, 0.445), Vector2(0, 0.45)], 14)
+	var greens := [M("Leaf", Color(0.075, 0.15, 0.05), 0.55), M("Leaf2", Color(0.10, 0.17, 0.055), 0.6), M("LeafDry", Color(0.22, 0.16, 0.07), 0.85)]
+	var stem := M("Stem", Color(0.17, 0.12, 0.07), 0.9)
+	for s in 3:
+		var a := TAU * s / 3.0 + r.randf()
+		var foot := f * Vector3(cos(a) * 0.06, 0.42, sin(a) * 0.06)
+		var top := h * r.randf_range(0.42, 0.62)
+		var crown := f * Vector3(cos(a) * 0.12, top, sin(a) * 0.12)
+		k.tube(stem, [foot, foot.lerp(crown, 0.5) + f.basis * Vector3(0.01, 0, 0.01), crown], [0.022, 0.017, 0.012], 6)
+		for n in 5:
+			var dead := r.randf() < 0.22
+			var turn := a + (n - 2) * 0.95 + r.randf_range(-0.2, 0.2)
+			var rise := r.randf_range(-0.5, -0.1) if dead else r.randf_range(0.7, 1.5)
+			var long := h * r.randf_range(0.36, 0.5)
+			_frond(k, greens[2] if dead else greens[r.randi() % 2], stem, crown, (f.basis * Vector3(cos(turn), rise, sin(turn))).normalized(), long, 0.5 if dead else r.randf_range(0.7, 1.0), r)
+
+
+func _frond(k: Kit, m: Material, rib: Material, at: Vector3, dir: Vector3, long: float, droop: float, r: RandomNumberGenerator) -> void:
+	var line: Array = []
+	for i in 6:
+		var t := i / 5.0
+		line.append(at + dir * long * t + Vector3.DOWN * droop * long * t * t * 0.75)
+	k.tube(rib, line, [0.006, 0.005, 0.004, 0.0035, 0.003, 0.002], 3)
+	for i in 8:
+		var t := 0.24 + 0.74 * i / 7.0
+		var seg := minf(t * 5.0, 4.99)
+		var a: Vector3 = line[int(seg)]
+		var c: Vector3 = line[int(seg) + 1]
+		var p := a.lerp(c, seg - int(seg))
+		var on := (c - a).normalized()
+		var side := on.cross(Vector3.UP).normalized()
+		var size := long * (0.42 * sin(PI * (0.18 + 0.72 * t)) + 0.05)
+		for s: float in [-1.0, 1.0]:
+			k.blade(m, p, on * 0.75 + side * s + Vector3.UP * 0.15, size * r.randf_range(0.85, 1.1), 0.032, r.randf_range(0.25, 0.6), 2)
+
+
+func couch(f: Transform3D, w: float, m: Material, n: int, deep := 0.9, back := 0.95) -> void:
+	var cord := piping(m)
+	var arm := 0.2
+	var inner := w - arm * 2.0
+	var z1 := deep * 0.5
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_furn.lathe(dark_wood(), f.translated_local(Vector3(sx * (w * 0.5 - 0.1), 0, sz * (z1 - 0.09))), [Vector2(0.018, 0), Vector2(0.03, 0.03), Vector2(0.042, 0.075), Vector2(0.036, 0.1), Vector2(0.045, 0.125)], 8)
+	_furn.rbox(dark_wood(), f.translated_local(Vector3(0, 0.125, 0)), Vector3(w - 0.05, 0.05, deep - 0.04), 0.012)
+	_furn.rbox(m, f.translated_local(Vector3(0, 0.24, -0.01)), Vector3(inner + 0.06, 0.2, deep - 0.06), 0.03)
+	for i in n:
+		var a := -inner * 0.5 + (i + 0.5) * inner / n
+		_furn.cushion(m, f * Transform3D(Basis(Vector3.UP, 0.02 * (i % 3 - 1)), Vector3(a, 0.405, -0.06)), Vector3(inner / n - 0.01, 0.15, deep - 0.18), cord, 0.03, 4)
+	# The back: its frame, buttoned in front, rolled over at the top.
+	_furn.rbox(m, f.translated_local(Vector3(0, (0.16 + back - 0.06) * 0.5, z1 - 0.09)), Vector3(w - 0.12, back - 0.22, 0.15), 0.04)
+	var bh := back - 0.42
+	_furn.tufted(m, f * Transform3D(Basis(Vector3.RIGHT, -0.1), Vector3(0, 0.38 + bh * 0.5, z1 - 0.17)), inner + 0.02, bh, int(round(inner / 0.17 / 2.0)) * 2, 4, 0.05, cord, 4)
+	_furn.tube(m, [f * Vector3(-w * 0.5 + 0.08, back - 0.075, z1 - 0.09), f * Vector3(0, back - 0.06, z1 - 0.09), f * Vector3(w * 0.5 - 0.08, back - 0.075, z1 - 0.09)], [0.07, 0.075, 0.07], 10)
+	for sx in [-1.0, 1.0]:
+		var ax: float = sx * (w * 0.5 - arm * 0.5)
+		_furn.rbox(m, f.translated_local(Vector3(ax, 0.36, -0.01)), Vector3(arm - 0.05, 0.46, deep - 0.05), 0.035)
+		var roll := f * Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(ax, 0.60, z1 - 0.06))
+		var long := deep - 0.08
+		_furn.lathe(m, roll, [Vector2(0.085, 0), Vector2(0.092, 0.05), Vector2(0.094, long * 0.5), Vector2(0.10, long - 0.03), Vector2(0.092, long), Vector2(0.092, long), Vector2(0.055, long + 0.012), Vector2(0.02, long + 0.004), Vector2(0, long + 0.004)], 14)
+		var scroll: Array = []
+		for i in 14:
+			scroll.append(roll * Vector3(cos(TAU * i / 14.0) * 0.092, long, sin(TAU * i / 14.0) * 0.092))
+		_furn.tube(cord, scroll, 0.006, 4, true)
+
+
+func padded_bench(f: Transform3D, w: float, d: float, h: float, seat: Material) -> void:
+	_furn.cushion(seat, f.translated_local(Vector3(0, h - 0.05, 0)), Vector3(w, 0.11, d), piping(seat), 0.014, 5)
+	_furn.rbox(dark_wood(), f.translated_local(Vector3(0, h - 0.135, 0)), Vector3(w - 0.03, 0.07, d - 0.03), 0.012)
+	for sx in ([-1.0, 1.0] if w < 1.75 else [-1.0, 0.0, 1.0]):
+		for sz in [-1.0, 1.0]:
+			leg(_furn, dark_wood(), f.translated_local(Vector3(sx * (w * 0.5 - 0.08), 0, sz * (d * 0.5 - 0.07))), h - 0.15, 0.034, 8)
+	for i in int(w / 0.06):   # brass nails along the front
+		var a := -w * 0.5 + 0.04 + i * 0.06
+		if a < w * 0.5 - 0.02:
+			_items.box(brass(), f.translated_local(Vector3(a, h - 0.108, -d * 0.5 + 0.012)), Vector3(0.012, 0.012, 0.012))
+
+
+func _contacts(furn: Kit, items: Kit) -> void:
+	for s in furn.solids:
+		var f: Transform3D = s[0]
+		var size: Vector3 = s[1]
+		var low := f.origin.y - size.y * 0.5
+		if f.basis.y.y < 0.99 or size.y > 3.0 or size.x > 14.0 or size.z > 14.0:
+			continue
+		if absf(low - _floor_under(low)) > 0.03:
+			continue   # it stands on something else
+		var h := Vector2(size.x, size.z) * 0.5
+		var out := h + Vector2.ONE * 0.27
+		var st := items._tool(CONTACT)
+		for c in [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]:
+			var p := f * Vector3(c[0] * out.x, -size.y * 0.5 + 0.014, c[1] * out.y)
+			items._corner(st, p, Vector3.UP, f.basis.x, -f.basis.z, Vector2.ZERO, Color(c[0] * out.x, c[1] * out.y, h.x, h.y))
+
+
+func _floor_under(y: float) -> float:
+	var best := 0.0
+	for z: float in FLOORS:
+		if absf(z - y) < absf(best - y):
+			best = z
+	return best
+
+
+func _fountain() -> void:
+	for i in 60:
+		rng.randf()   # the coins once lay on top: as many draws as they took
+	var stone := M("Marble", Color(0.50, 0.49, 0.47), 0.42, 0.0, true)
+	var f := X(0, -9, 0)
+	cyl(_furn, null, 0, -9, 0.6, 0.25, 1.1, 14)
+	cyl(_furn, null, 0, -9, 1.7, 0.6, 0.12, 16, 0.3)
+	_furn.lathe(stone, f, [Vector2(0.40, 0.58), Vector2(0.40, 0.70), Vector2(0.36, 0.73), Vector2(0.27, 0.76), Vector2(0.19, 0.86), Vector2(0.155, 1.0), Vector2(0.17, 1.14),
+			Vector2(0.235, 1.26), Vector2(0.235, 1.30), Vector2(0.17, 1.33), Vector2(0.14, 1.42), Vector2(0.17, 1.52), Vector2(0.20, 1.55), Vector2(0.36, 1.61),
+			Vector2(0.52, 1.70), Vector2(0.605, 1.79), Vector2(0.625, 1.82), Vector2(0.60, 1.835), Vector2(0.57, 1.82), Vector2(0.48, 1.755), Vector2(0.30, 1.72)], 28)
+	_furn.lathe(brass(), f, [Vector2(0.09, 1.72), Vector2(0.075, 1.77), Vector2(0.04, 1.82), Vector2(0.05, 1.88), Vector2(0.03, 1.93), Vector2(0.035, 1.97), Vector2(0.014, 1.99), Vector2(0.014, 1.90)], 12)
+	water(_items, f.translated_local(Vector3(0, 1.755, 0)), 0.48, Color(0.10, 0.105, 0.075), WATER_PLAIN)
+	water(_items, f.translated_local(Vector3(0, 0.624, 0)), 1.75, Color(0.085, 0.10, 0.075))
+
+
+func post(f: Transform3D) -> void:
+	_furn.lathe(brass(), f, [Vector2(0.155, 0), Vector2(0.155, 0.012), Vector2(0.14, 0.026), Vector2(0.07, 0.042), Vector2(0.035, 0.06), Vector2(0.024, 0.09), Vector2(0.022, 0.82),
+			Vector2(0.034, 0.835), Vector2(0.034, 0.875), Vector2(0.024, 0.89), Vector2(0.022, 0.905), Vector2(0.036, 0.925), Vector2(0.040, 0.945), Vector2(0.030, 0.968), Vector2(0, 0.98)], 14)
+
+
+func rope(a: Vector3, c: Vector3, m: Material) -> void:
+	var line: Array = []
+	var sag := a.distance_to(c) * 0.11
+	for i in 11:
+		var t := i / 10.0
+		line.append(a.lerp(c, t) + Vector3.DOWN * sag * 4.0 * t * (1.0 - t))
+	_furn.tube(m, line, 0.021, 7)
+	for e in [[0, 1], [10, 9]]:
+		_furn.tube(brass(), [line[e[0]], line[e[0]].lerp(line[e[1]], 0.45)], 0.026, 7)
+
+
+func round_cloth(k: Kit, m: Material, f: Transform3D, r: float, h: float, drop: float, folds := 11) -> void:
+	var rows: Array = []
+	for q in [[0.0, 0.0], [0.6, 0.0], [0.97, 0.0], [1.0, 0.02], [1.0, 0.35], [1.0, 0.7], [1.0, 1.0]]:
+		var row: Array = []
+		for i in 67:
+			var a := TAU * (i % 66) / 66.0
+			var wave := sin(a * folds + 0.7 * sin(a * 3.0))
+			var out: float = r * q[0] + q[1] * (0.028 + 0.034 * wave)
+			var down: float = q[1] * (drop + 0.02 * wave)
+			row.append(f * Vector3(cos(a) * out, h + 0.005 - down, sin(a) * out))
+		rows.append(row)
+	k.sheet(rows)
+	k.flush(m, f * Vector3(0, h - 0.5, 0), true)

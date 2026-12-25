@@ -65,15 +65,51 @@ func column(x: float, y: float, h: float, plain := false) -> void:
 
 ## A round velvet settee built round a column.
 func settee(x: float, y: float) -> void:
-	cyl(_furn, dark_wood(), x, y, 0.0, 1.12, 0.12, 28)
-	cyl(_furn, velvet(), x, y, 0.12, 1.2, 0.26, 28)
-	cyl(_furn, velvet(), x, y, 0.38, 1.17, 0.07, 28, 1.08)
-	cyl(_furn, velvet(), x, y, 0.45, 0.66, 0.6, 28, 0.5)
-	cyl(_furn, brass(), x, y, 1.05, 0.54, 0.04, 28)
+	var f := X(x, y, 0.0)
+	cyl(_furn, null, x, y, 0.0, 1.12, 0.12, 28)
+	cyl(_furn, null, x, y, 0.12, 1.2, 0.26, 28)
+	cyl(_furn, null, x, y, 0.38, 1.17, 0.07, 28, 1.08)
+	cyl(_furn, null, x, y, 1.05, 0.54, 0.04, 28)
+	cyl(_furn, null, x, y, 0.45, 0.66, 0.6, 28, 0.5)
+	var v := velvet()
+	var cord := piping(v)
+	_furn.lathe(dark_wood(), f, [Vector2(1.10, 0.05), Vector2(1.14, 0.07), Vector2(1.14, 0.11), Vector2(1.17, 0.14)], 36)
+	_furn.lathe(v, f, [Vector2(1.15, 0.13), Vector2(1.18, 0.16), Vector2(1.185, 0.30), Vector2(1.15, 0.33), Vector2(1.10, 0.335)], 36)
+	for i in 12:   # a wedge of a cushion each
+		var rows: Array = []
+		for r in 8:
+			var q: Vector2 = [Vector2(1.15, 0.33), Vector2(1.195, 0.355), Vector2(1.205, 0.395), Vector2(1.18, 0.44), Vector2(1.10, 0.465), Vector2(0.9, 0.468), Vector2(0.7, 0.45), Vector2(0.60, 0.43)][r]
+			var row: Array = []
+			for c in 6:
+				var u := c / 5.0
+				var a := TAU * (i + 0.012 + u * 0.976) / 12.0
+				var puffed := 1.0 - pow(absf(u * 2.0 - 1.0), 5.0)
+				row.append(f * Vector3(cos(a) * (q.x - 0.03 * (1.0 - puffed)), q.y - (0.05 if r > 2 else 0.0) * (1.0 - puffed), sin(a) * (q.x - 0.03 * (1.0 - puffed))))
+			rows.append(row)
+		_furn.sheet(rows)
+		_furn.flush(v, f * Vector3(0, 0.2, 0))
+	var pipe: Array = []
+	for i in 48:
+		pipe.append(f * Vector3(cos(TAU * i / 48.0) * 1.19, 0.338, sin(TAU * i / 48.0) * 1.19))
+	_furn.tube(cord, pipe, 0.007, 4, true)
+	var back: Array = []
+	for r in 13:
+		var row: Array = []
+		var t := r / 12.0
+		for c in 97:
+			var a := TAU * (c % 96) / 96.0
+			var p := c / 4.0
+			var q := t * 3.0
+			var fold := absf(sin(PI * (p + q) * 0.5)) * absf(sin(PI * (p - q) * 0.5))
+			var rad := lerpf(0.635, 0.505, t) + 0.045 * pow(fold, 0.45) * smoothstep(0.0, 0.12, minf(t, 1.0 - t))
+			row.append(f * Vector3(cos(a) * rad, lerpf(0.42, 1.05, t), sin(a) * rad))
+		back.append(row)
+	_furn.sheet(back)
+	_furn.flush(v, f * Vector3(0, 0.7, 0))
+	_furn.lathe(dark_wood(), f, [Vector2(0.54, 1.03), Vector2(0.565, 1.045), Vector2(0.565, 1.075), Vector2(0.54, 1.09), Vector2(0.36, 1.09)], 36)
 	for i in 12:
-		var a := TAU * i / 12.0
-		box(_furn, M("HallSeam", Color(0.24, 0.025, 0.045), 0.95), x + cos(a) * 0.86, y + sin(a) * 0.86, 0.44, 0.56, 0.02, 0.016, a)
-		cyl(_furn, brass(), x + cos(a) * 1.13, y + sin(a) * 1.13, 0.0, 0.03, 0.12, 6)
+		var a := TAU * (i + 0.5) / 12.0
+		_furn.lathe(brass(), f.translated_local(Vector3(cos(a) * 1.08, 0, sin(a) * 1.08)), [Vector2(0.02, 0), Vector2(0.036, 0.02), Vector2(0.036, 0.045), Vector2(0.022, 0.065), Vector2(0.03, 0.09)], 8)
 	for k in 3:
 		solid(x, y, 0.0, 2.0, 1.2, 0.47, PI * k / 3.0)
 
@@ -162,12 +198,13 @@ func craps(x: float, y: float, yaw: float) -> void:
 ## An armchair against a wall.
 func armchair(a: float, turn := 0.0) -> void:
 	var f := W(a, 1.0) * Transform3D(Basis(Vector3.UP, turn), Vector3(0, 0, -0.5))
-	lbox(_furn, dark_wood(), f, Vector3(0, 0.06, 0), Vector3(0.7, 0.12, 0.66))
-	lbox(_furn, velvet(), f, Vector3(0, 0.29, -0.02), Vector3(0.82, 0.34, 0.76))
-	lbox(_furn, velvet(), f, Vector3(0, 0.75, 0.3), Vector3(0.82, 0.75, 0.16))
+	lbox(_furn, null, f, Vector3(0, 0.06, 0), Vector3(0.7, 0.12, 0.66))
+	lbox(_furn, null, f, Vector3(0, 0.29, -0.02), Vector3(0.82, 0.34, 0.76))
+	lbox(_furn, null, f, Vector3(0, 0.75, 0.3), Vector3(0.82, 0.75, 0.16))
 	for e in [-1.0, 1.0]:
-		lbox(_furn, velvet(), f, Vector3(e * 0.38, 0.52, -0.02), Vector3(0.14, 0.22, 0.74))
-		_furn.cyl(velvet(), f * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(e * 0.38, 0.63, -0.39)), 0.085, 0.085, 0.72, 8)
+		lbox(_furn, null, f, Vector3(e * 0.38, 0.52, -0.02), Vector3(0.14, 0.22, 0.74))
+		_furn.cyl(null, f * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(e * 0.38, 0.63, -0.39)), 0.085, 0.085, 0.72, 8)
+	couch(f, 0.94, velvet(), 1, 0.84, 1.08)
 	_furn.solid(f.translated_local(Vector3(0, 0.5, 0)), Vector3(0.92, 1.0, 0.82))
 
 
@@ -231,7 +268,7 @@ func _main_more() -> void:
 	rug(-11.0, 22.4, 6.6, 4.4, Color(0.05, 0.13, 0.09), Color(0.33, 0.05, 0.05))
 	craps(-11.0, 22.4, 0.0)
 	for s in [[-12.6, 20.7, false], [-9.6, 24.2, true], [-11.6, 24.0, false]]:
-		stool(s[0], s[1], 0.0, M("StoolSeat", Color(0.5, 0.05, 0.1), 0.8, 0.0, true), s[2])
+		stool(s[0], s[1], 0.0, M("StoolSeat", Color(0.30, 0.035, 0.055), 0.8, 0.0, true), s[2])
 	wall(-18, 30, Vector2(0, -1))
 	armchair(3.56, 0.2)
 	console(5.06, 1.0, 1.2, true)
@@ -272,8 +309,8 @@ func _slots_more() -> void:
 	_light_box(24.94, 1.0, "TONIGHT", "ONLY", Color(1.0, 0.35, 0.75), true)
 	_light_box(4.5, 1.0, "PENNY", "PARADISE", Color(0.3, 0.9, 1.0), true)
 	_light_box(7.5, 1.0, "HOT", "7s", Color(1.0, 0.4, 0.2), false)
-	bench(4.5, 1.0, 1.8, M("StoolSeat", Color(0.5, 0.05, 0.1), 0.8, 0.0, true))
-	bench(7.5, 1.0, 1.8, M("StoolSeat", Color(0.5, 0.05, 0.1), 0.8, 0.0, true))
+	bench(4.5, 1.0, 1.8, M("StoolSeat", Color(0.30, 0.035, 0.055), 0.8, 0.0, true))
+	bench(7.5, 1.0, 1.8, M("StoolSeat", Color(0.30, 0.035, 0.055), 0.8, 0.0, true))
 	broken_plaster(28.31, 1.0, 2.4, 1.1)
 	# The south and north walls.
 	wall(-45, 0, Vector2(1, 0))
@@ -281,8 +318,8 @@ func _slots_more() -> void:
 	_light_box(18.79, 1.0, "FREE", "SPINS", Color(1.0, 0.35, 0.75), false)
 	hall_plant(8.6, 1.0, 1.6)
 	wall(-18, 30, Vector2(-1, 0))
-	bench(5.06, 1.0, 1.8, M("StoolSeat", Color(0.5, 0.05, 0.1), 0.8, 0.0, true))
-	bench(21.94, 1.0, 1.8, M("StoolSeat", Color(0.5, 0.05, 0.1), 0.8, 0.0, true))
+	bench(5.06, 1.0, 1.8, M("StoolSeat", Color(0.30, 0.035, 0.055), 0.8, 0.0, true))
+	bench(21.94, 1.0, 1.8, M("StoolSeat", Color(0.30, 0.035, 0.055), 0.8, 0.0, true))
 	hall_plant(8.2, 1.0, 1.6)
 	pool(-22.0, 17.2, 0.45)
 	blood_trail(-22.0, 17.2, -21.6, 20.0, 9, true)
@@ -380,7 +417,7 @@ func _security_more() -> void:
 			box(_floor, amber, 13.2 + i * 0.62, -8.6, 0.0, 0.56, 0.09, 0.003)
 	# Broken ceiling tiles under the hole.
 	for i in 9:
-		box(_floor, M("OvTileCeil", Color(0.55, 0.55, 0.52), 0.9, 0.0, true), 25.6 + rng.randf_range(-0.9, 0.9), -17.4 + rng.randf_range(-0.7, 0.7), 0.0, rng.randf_range(0.12, 0.45), rng.randf_range(0.1, 0.35), 0.015, rng.randf() * TAU)
+		box(_floor, M("OvTileCeil", Color(0.38, 0.38, 0.355), 0.9, 0.0, true), 25.6 + rng.randf_range(-0.9, 0.9), -17.4 + rng.randf_range(-0.7, 0.7), 0.0, rng.randf_range(0.12, 0.45), rng.randf_range(0.1, 0.35), 0.015, rng.randf() * TAU)
 	wall(12, 0, Vector2(0, -1))
 	broken_plaster(4.4, 1.0, 2.2, 1.1)
 

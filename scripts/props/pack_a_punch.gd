@@ -22,7 +22,7 @@ const SINK_SHARE := 0.4            ## last share of the take time spent sliding 
 const SHOW_OTHER_TIME := 3.0       ## seconds a teammate's gun stays in view
 const BACK := -0.6
 const FRONT := 0.3
-const WIDTH := 1.9
+const WIDTH := 1.9                 ## as in scripts/dev/casino_machines.gd, which makes the cabinet
 const SLOT := Rect2(-0.68, 0.98, 1.36, 0.46)   ## the opening: x, bottom, width, height
 const SLOT_IN := Vector3(0, 1.2, -0.12)
 const SLOT_OUT := Vector3(0, 1.27, 0.62)
@@ -74,100 +74,41 @@ func _ready() -> void:
 
 # --- How it's built --------------------------------------------------------------
 
-## Satin, not polished: you stand right in front of it, and the flashlight would
-## burn a white spot over the slot.
-func _gold() -> StandardMaterial3D:
-	var m := _mat(HudStyle.GOLD, 0.65, 0.3)
-	m.metallic_specular = 0.2
-	return m
-
-
 func _build_cabinet() -> void:
-	var body := _mat(INK, 0.6)
-	var dark := _mat(Color("0b0708"), 0.5)
-	var gold := _gold()
-	var steel := _mat(Color("6d6f76"), 0.6, 0.3)
-	var depth := FRONT - BACK
-	var mid := (FRONT + BACK) * 0.5
-	var slot_top := SLOT.position.y + SLOT.size.y
-	var side := (WIDTH - SLOT.size.x) * 0.5
-	# A plinth, the lower and upper halves, and the sides: the slot is a real hole.
-	_box(Vector3(WIDTH + 0.14, 0.1, depth + 0.1), Vector3(0, 0.05, mid), gold)
-	_box(Vector3(WIDTH, SLOT.position.y - 0.1, depth), Vector3(0, (SLOT.position.y + 0.1) * 0.5, mid), body)
-	_box(Vector3(WIDTH, 0.62, depth), Vector3(0, slot_top + 0.31, mid), body)
-	for x: float in [-1.0, 1.0]:
-		_box(Vector3(side, SLOT.size.y, depth), Vector3(x * (WIDTH - side) * 0.5, SLOT.get_center().y, mid), body)
-		_box(Vector3(0.07, 1.96, 0.07), Vector3(x * (WIDTH * 0.5 - 0.03), 1.08, FRONT + 0.01), gold)
-	_box(Vector3(SLOT.size.x, SLOT.size.y, 0.04), Vector3(0, SLOT.get_center().y, BACK + 0.08), dark)
-	# The furnace light at the back of the slot, and the rollers the gun rides on.
+	_model("PackCabinet")
+	# The furnace light at the back of the slot.
 	_slot_glow = _mat(Color("3a0a08"), 0.6)
 	_slot_glow.emission_enabled = true
 	_slot_glow.emission = Color("ff5a20")
 	_box(Vector3(SLOT.size.x - 0.1, SLOT.size.y - 0.1, 0.02), Vector3(0, SLOT.get_center().y, BACK + 0.12), _slot_glow)
-	for i in 4:
-		var roller := _cylinder(0.028, SLOT.size.x - 0.04, Vector3(0, SLOT.position.y + 0.02, FRONT - 0.08 - i * 0.18), steel)
-		roller.rotation.z = PI * 0.5
-	# A gold frame round it, a shelf in front, and the shutter up inside the top.
-	for y: float in [SLOT.position.y - 0.025, slot_top + 0.025]:
-		_box(Vector3(SLOT.size.x + 0.12, 0.05, 0.06), Vector3(0, y, FRONT + 0.02), gold)
-	for x: float in [-1.0, 1.0]:
-		_box(Vector3(0.05, SLOT.size.y + 0.1, 0.06), Vector3(x * (SLOT.size.x * 0.5 + 0.03), SLOT.get_center().y, FRONT + 0.02), gold)
-	_box(Vector3(SLOT.size.x, 0.03, 0.2), Vector3(0, SLOT.position.y - 0.05, FRONT + 0.1), steel)
+	# The shutter, up inside the top until it works.
+	var steel := _mat(Color("4a4b50"), 0.5, 0.7)
+	var dark := _mat(Color("0b0708"), 0.5)
 	_shutter = _box(Vector3(SLOT.size.x, SLOT.size.y, 0.03), Vector3.ZERO, steel)
 	for i in 5:
 		_box(Vector3(SLOT.size.x - 0.04, 0.02, 0.02), Vector3(0, (i - 2) * 0.09, 0.02), dark, _shutter)
 	_place_shutter(1.0)
-	# The lower front: stepped deco panels, each with a suit.
+	# A suit on each of the lower front's panels.
 	var suits := ["heart", "spade", "diamond", "club"]
 	for i in 4:
-		var x := (i - 1.5) * 0.42
-		_box(Vector3(0.36, 0.62, 0.012), Vector3(x, 0.5, FRONT + 0.006), gold)
-		_box(Vector3(0.32, 0.58, 0.012), Vector3(x, 0.5, FRONT + 0.014), body)
 		var suit: String = suits[i]
 		var badge := _picture(Vector2i(128, 128), func(c: Control) -> void:
 			PerkCard._suit(c, suit, Vector2(64, 64), 100, HudStyle.GOLD))
-		_panel(Vector2(0.22, 0.22), Vector3(x, 0.5, FRONT + 0.024), badge, 0.3, true)
+		_panel(Vector2(0.22, 0.22), Vector3((i - 1.5) * 0.42, 0.5, FRONT + 0.012), badge, 0.3, true)
 
 
 ## Two meshed gears on the face, above the slot, and a flywheel on the side.
 func _build_gears() -> void:
-	var gold := _gold()
-	var steel := _mat(Color("6d6f76"), 0.6, 0.3)
-	_gears.append(_gear(0.17, 14, Vector3(-0.19, 1.77, FRONT + 0.03), gold))
-	_gears.append(_gear(0.17, 14, Vector3(0.19, 1.77, FRONT + 0.03), steel))
+	for g: Array in [["PackGearGold", Vector3(-0.19, 1.77, FRONT + 0.045)], ["PackGearSteel", Vector3(0.19, 1.77, FRONT + 0.045)], ["PackFlywheel", Vector3(WIDTH * 0.5 + 0.06, 1.1, -0.15)]]:
+		var gear := _model(g[0])
+		gear.position = g[1]
+		_gears.append(gear)
 	_gears[1].rotation.z = PI / 14.0   # so the teeth mesh
-	var wheel := _gear(0.36, 20, Vector3(WIDTH * 0.5 + 0.06, 1.1, -0.15), gold)
-	wheel.rotation.y = PI * 0.5
-	_gears.append(wheel)
-
-
-func _gear(radius: float, teeth: int, at: Vector3, m: Material) -> Node3D:
-	var gear := Node3D.new()
-	gear.position = at
-	add_child(gear)
-	var disc := _cylinder(radius * 0.88, 0.05, Vector3.ZERO, m, gear)
-	disc.rotation.x = PI * 0.5
-	var hub := _cylinder(radius * 0.3, 0.09, Vector3.ZERO, _mat(Color("0b0708"), 0.4, 0.5), gear)
-	hub.rotation.x = PI * 0.5
-	for i in teeth:
-		var a := TAU * i / teeth
-		var tooth := _box(Vector3(radius * 0.17, radius * 0.24, 0.045), Vector3(sin(a), cos(a), 0) * radius * 0.96, m, gear)
-		tooth.rotation.z = -a
-	for i in 3:
-		var a := TAU * i / 3.0
-		var spoke := _box(Vector3(radius * 0.12, radius * 0.6, 0.06), Vector3(sin(a), cos(a), 0) * radius * 0.5, _mat(INK, 0.4), gear)
-		spoke.rotation.z = -a
-	return gear
+	_gears[2].rotation.y = PI * 0.5
 
 
 func _build_sign() -> void:
-	var gold := _gold()
-	var body := _mat(Color("5a0d1c"), 0.5)
 	var z := FRONT - 0.16
-	_box(Vector3(2.06, 0.42, 0.3), Vector3(0, 2.27, z), gold)
-	_box(Vector3(2.0, 0.36, 0.31), Vector3(0, 2.27, z), body)
-	for i in 3:
-		_box(Vector3(1.4 - i * 0.42, 0.08, 0.22 - i * 0.05), Vector3(0, 2.52 + i * 0.08, z), gold if i % 2 == 0 else body)
 	var title := Label3D.new()
 	title.text = "PACK-A-PUNCH"
 	title.font = HudStyle.title_font()
@@ -179,8 +120,8 @@ func _build_sign() -> void:
 	title.position = Vector3(0, 2.27, z + 0.165)
 	add_child(title)
 	var spots: Array[Vector3] = []
-	_ring(spots, Vector2(2.03, 0.39), Vector3(0, 2.27, z + 0.155), 0.1)
-	_ring(spots, Vector2(SLOT.size.x + 0.2, SLOT.size.y + 0.2), Vector3(0, SLOT.get_center().y, FRONT + 0.03), 0.1)
+	_ring(spots, Vector2(2.02, 0.38), Vector3(0, 2.27, z + 0.150), 0.1)
+	_ring(spots, Vector2(SLOT.size.x + 0.2, SLOT.size.y + 0.2), Vector3(0, SLOT.get_center().y, FRONT + 0.008), 0.1)
 	_bulbs = add_bulbs(spots)
 
 

@@ -5,14 +5,14 @@ shader_type canvas_item;
 // distortion, and a slow, barely-there exposure breathing.
 
 uniform sampler2D screen : hint_screen_texture, filter_linear;
-uniform float vignette_strength : hint_range(0.0, 1.0) = 0.62;
+uniform float vignette_strength : hint_range(0.0, 1.0) = 0.3;
 uniform float vignette_softness : hint_range(0.1, 1.5) = 0.85;
-uniform float edge_desaturate : hint_range(0.0, 1.0) = 0.55;
+uniform float edge_desaturate : hint_range(0.0, 1.0) = 0.15;
 // Fine and faint: per screen pixel, averaged from two hashes so it is soft,
 // and only a touch stronger in the dark. Heavier grain reads as dots in fog.
 uniform float grain_strength : hint_range(0.0, 0.3) = 0.018;
-uniform float aberration : hint_range(0.0, 0.02) = 0.0035;
-uniform float distortion : hint_range(-0.2, 0.2) = 0.035;
+uniform float aberration : hint_range(0.0, 0.02) = 0.0014;
+uniform float distortion : hint_range(-0.2, 0.2) = 0.02;
 uniform float breathing : hint_range(0.0, 0.1) = 0.025;
 
 float hash(vec2 p) {

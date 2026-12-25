@@ -88,60 +88,25 @@ func _build_door() -> void:
 	shape.position.x = REACH
 	shape.rotation.x = PI * 0.5
 	_swing.add_child(shape)
-	var steel := _mat(Color(0.5, 0.51, 0.55), 0.5, 0.35)
-	var dark := _mat(Color(0.28, 0.28, 0.31), 0.5, 0.3)
-	var chrome := _mat(Color(0.75, 0.75, 0.78), 0.35, 0.5)
-	var brass := _mat(HudStyle.GOLD, 0.55, 0.35)
 	var door := Node3D.new()
 	door.position.x = REACH
 	_swing.add_child(door)
-	_disc(RADIUS, 0.28, -0.06, steel, door)
-	_disc(RADIUS - 0.15, 0.12, 0.14, dark, door)
+	_model("VaultDoorLeaf", door)
+	_model("VaultDoorHinge", _swing)
 	for side: float in [-1.0, 1.0]:
-		var face := 0.2 * side
-		_disc(0.34, 0.1, face + 0.05 * side, brass, door)
-		var wheel := Node3D.new()
-		wheel.position.z = face + 0.14 * side
-		door.add_child(wheel)
+		var wheel := _model("VaultDoorWheel", door)
+		wheel.position.z = 0.34 * side
 		_wheels.append(wheel)
-		for i in 5:
-			var a := TAU * i / 5.0
-			var spoke := _box(Vector3(0.62, 0.05, 0.05), Vector3(cos(a), sin(a), 0) * 0.32, chrome, wheel)
-			spoke.rotation.z = a
-		var rim := TorusMesh.new()
-		rim.inner_radius = 0.58
-		rim.outer_radius = 0.66
-		rim.rings = 32
-		rim.ring_segments = 8
-		rim.material = chrome
-		var ring := MeshInstance3D.new()
-		ring.mesh = rim
-		ring.rotation.x = PI * 0.5
-		wheel.add_child(ring)
-		for i in 16:
-			var a := TAU * i / 16.0
-			var rivet := _cylinder(0.06, 0.05, Vector3(cos(a) * 1.7, sin(a) * 1.7, face + 0.02 * side), steel, door)
-			rivet.rotation.x = PI * 0.5
 	for i in 12:
-		var a := TAU * i / 12.0
 		var bolt := Node3D.new()
-		bolt.rotation.z = a - PI * 0.5   # its Y points outwards
+		bolt.rotation.z = TAU * i / 12.0 - PI * 0.5   # its Y points outwards
 		door.add_child(bolt)
 		_bolts.append(bolt)
-		_cylinder(0.07, 0.3, Vector3(0, RADIUS - 0.05, -0.06), chrome, bolt)
-	for y: float in [-0.7, 0.7]:   # hinge arms
-		_box(Vector3(0.7, 0.24, 0.16), Vector3(0.3, y, 0.02), dark, _swing)
-
-
-func _disc(radius: float, thick: float, z: float, m: Material, parent: Node) -> void:
-	var disc := _cylinder(radius, thick, Vector3(0, 0, z), m, parent)
-	(disc.mesh as CylinderMesh).radial_segments = 48
-	disc.rotation.x = PI * 0.5
-
+		_model("VaultDoorBolt", bolt).position = Vector3(0, RADIUS - 0.05, -0.06)
 
 func _build_lights() -> void:
 	var n := buttons().size()
-	var gold := _mat(HudStyle.GOLD, 0.6, 0.3)
+	var gold := _mat(Color(0.45, 0.32, 0.14), 0.55, 0.6)
 	var dark := _mat(Color("0b0708"), 0.6)
 	var width := n * LIGHT_GAP + 0.2
 	_box(Vector3(width + 0.08, 0.68, 0.05), PANEL, gold)

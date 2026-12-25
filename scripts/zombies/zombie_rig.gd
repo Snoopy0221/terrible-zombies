@@ -12,6 +12,10 @@ extends RefCounted
 ## model, showing only that arm, follows the flying parts instead.
 
 const SHRUNK := Vector3(0.001, 0.001, 0.001)
+## The jaw's hinge, from the Head bone. The bodies are made to it (assets/models/zombies/bodies/make_bodies.gd).
+const JAW_AT := Vector3(0, 0.012, 0.022)
+const JAW_WIDE := 0.50       ## rad it opens with the hands up to strike
+const JAW_SLACK := Vector2(0.06, 0.20)   ## rad it hangs open otherwise, each zombie its own way
 ## Bone name -> part. Bones not listed (fingers, jaw, Root) take their parent's part.
 const BONE_PART := {
 	"Hips": "pelvis",
@@ -36,6 +40,7 @@ var stand_height := 0.92
 
 var _scene: PackedScene
 var _owner: Node3D
+var _who := randi()   ## what it looks like up close (ZombieSkin)
 var _skel_xform := Transform3D()   # skeleton space -> zombie space
 var _rest_bones := {}              # bone name -> Transform3D in zombie space (idle stance)
 var _bone_part := {}               # bone index -> part name ("" = not driven)
@@ -51,6 +56,10 @@ var _fingers := {"l": [], "r": []}  # side -> [{bone, base: Transform3D, axis: V
 var grip_step := 0.01
 var _grip_shown := {"l": -1.0, "r": -1.0}
 var _palm := {"l": Vector3.BACK, "r": Vector3.BACK}   # side -> palm direction in the hand bone's frame
+var _jaw := -1
+var _jaw_rest := 0.1
+var _jaw_open := 0.1
+var _jaw_shown := -1.0
 
 
 func _init(scene: PackedScene, owner: Node3D) -> void:
@@ -59,6 +68,8 @@ func _init(scene: PackedScene, owner: Node3D) -> void:
 	root = _instance(owner)
 	root.name = "Model"
 	skeleton = _find_skeleton(root)
+	_jaw = skeleton.find_bone("Jaw")
+	_jaw_rest = lerpf(JAW_SLACK.x, JAW_SLACK.y, fposmod(_who * 0.618034, 1.0))
 	# The first idle frame is the stance the parts are built from.
 	var player := root.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if player and player.has_animation("idle"):
@@ -220,6 +231,30 @@ func _pose_fingers() -> void:
 			skeleton.set_bone_pose(f.bone, Transform3D(base.basis * Basis(f.axis, g * float(f.max)), base.origin))
 
 
+## The mouth: hanging open, working now and then, wide as the hands come up to strike. It goes by
+## where the parts are, so a zombie drawn from what the host sends (ZombiePuppet) does it too.
+func _pose_jaw() -> void:
+	if _jaw == -1 or grip_step > 0.02 and _jaw_shown >= 0.0 and Engine.get_process_frames() % 4 != _who % 4:
+		return
+	var torso: Transform3D = _shown[_part_index["torso"]]
+	var up := torso.basis.y
+	var neck := (_shown[_part_index["neck"]] as Transform3D).origin
+	var high := -1.0
+	for hand: int in [_part_index["hand_l"], _part_index["hand_r"]]:
+		if not _part_lost[hand]:
+			high = maxf(high, (_shown[hand].origin - neck).dot(up))
+	var t := Time.get_ticks_msec() * 0.001 + _who % 97
+	var goal := _jaw_rest
+	if not _still:
+		goal += 0.10 * maxf(0.0, sin(t * 1.1) + sin(t * 2.7) * 0.6 - 0.6)
+	var strike := smoothstep(-0.02, 0.13, high)
+	goal = lerpf(goal, JAW_WIDE + 0.04 * sin(t * 17.0), strike)
+	_jaw_open = goal if _jaw_shown < 0.0 else lerpf(_jaw_open, goal, minf(skeleton.get_process_delta_time() * 9.0, 1.0))
+	if absf(_jaw_open - _jaw_shown) > maxf(grip_step, 0.01) * 0.6:
+		_jaw_shown = _jaw_open
+		skeleton.set_bone_pose_rotation(_jaw, Quaternion(Vector3.RIGHT, _jaw_open))
+
+
 const CULL_MARGIN := 0.4
 const BROWS_RANGE := 9.0    ## m: brows and lashes are under a pixel thick past here
 const EYES_RANGE := 16.0    ## m: and so are the eyes past here
@@ -323,6 +358,7 @@ func update(bodies: Dictionary) -> void:
 			var over := _bone_over[n]
 			var parent_inv := inv if over < 0 else _shown[over].affine_inverse()
 			skeleton.set_bone_pose(_top[n], _bone_pre[n] * parent_inv * _shown[at] * _bone_post[n])
+	_pose_jaw()
 	_pose_fingers()
 	for part in _lost:
 		var top := _top_bone(part)
@@ -401,7 +437,13 @@ func _pos(bone_name: String) -> Vector3:
 
 func _instance(owner: Node3D) -> Node3D:
 	var node := _scene.instantiate() as Node3D
+	var sk := _find_skeleton(node)
+	var jaw := sk.add_bone("Jaw")
+	sk.set_bone_parent(jaw, sk.find_bone("Head"))
+	sk.set_bone_rest(jaw, Transform3D(Basis.IDENTITY, JAW_AT))
+	sk.set_bone_pose_position(jaw, JAW_AT)
 	owner.add_child(node)
+	ZombieSkin.dress(node, _who)
 	# The renderer follows the bones for the skin's bounds; the margin covers a
 	# frame's lag. (A wide one puts every zombie in shadow maps it isn't near.)
 	for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):

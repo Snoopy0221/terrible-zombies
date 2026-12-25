@@ -99,8 +99,8 @@ func build() -> void:
 # --- Materials and small pieces ------------------------------------------------------------
 
 func walnut() -> Material: return M("OvWalnut", Color(0.22, 0.12, 0.065), 0.45, 0.0, true)
-func linen() -> Material: return M("HotelLinen", Color(0.72, 0.69, 0.6), 0.95, 0.0, true)
-func dirty_linen() -> Material: return M("HotelLinenDirty", Color(0.42, 0.37, 0.28), 0.95, 0.0, true)
+func linen() -> Material: return M("HotelLinen", Color(0.47, 0.44, 0.37), 0.95, 0.0, true)
+func dirty_linen() -> Material: return M("HotelLinenDirty", Color(0.33, 0.29, 0.22), 0.95, 0.0, true)
 func curtain() -> Material: return M("HotelCurtain", Color(0.3, 0.04, 0.06), 0.95, 0.0, true)
 func plank() -> Material: return M("HotelBoard", Color(0.36, 0.24, 0.13), 0.85, 0.0, true)
 
@@ -108,11 +108,11 @@ func plank() -> Material: return M("HotelBoard", Color(0.36, 0.24, 0.13), 0.85, 
 ## The wallpaper of each kind of room: [ground, stripe].
 func _wallpaper(style: String) -> Array:
 	match style:
-		"Bar": return [M("PaperBar", Color(0.05, 0.12, 0.1), 0.8, 0.0, true), M("PaperBarS", Color(0.08, 0.18, 0.14), 0.7, 0.0, true)]
-		"Hall": return [M("PaperHall", Color(0.26, 0.07, 0.08), 0.85, 0.0, true), M("PaperHallS", Color(0.34, 0.12, 0.1), 0.8, 0.0, true)]
-		"Room": return [M("PaperRoom", Color(0.3, 0.25, 0.16), 0.9, 0.0, true), M("PaperRoomS", Color(0.37, 0.3, 0.19), 0.85, 0.0, true)]
-		"Suite": return [M("PaperSuite", Color(0.14, 0.05, 0.13), 0.8, 0.0, true), M("PaperSuiteS", Color(0.22, 0.09, 0.18), 0.7, 0.0, true)]
-	return [M("PaperLobby", Color(0.24, 0.05, 0.06), 0.85, 0.0, true), M("PaperLobbyS", Color(0.32, 0.09, 0.08), 0.8, 0.0, true)]
+		"Bar": return [M("PaperBar", Color(0.05, 0.12, 0.1), 0.8, 0.0, true), M("PaperBarS", Color(0.06, 0.14, 0.115), 0.75, 0.0, true)]
+		"Hall": return [M("PaperHall", Color(0.26, 0.07, 0.08), 0.85, 0.0, true), M("PaperHallS", Color(0.29, 0.085, 0.085), 0.8, 0.0, true)]
+		"Room": return [M("PaperRoom", Color(0.3, 0.25, 0.16), 0.9, 0.0, true), M("PaperRoomS", Color(0.325, 0.268, 0.17), 0.85, 0.0, true)]
+		"Suite": return [M("PaperSuite", Color(0.14, 0.05, 0.13), 0.8, 0.0, true), M("PaperSuiteS", Color(0.165, 0.063, 0.145), 0.75, 0.0, true)]
+	return [M("PaperLobby", Color(0.24, 0.05, 0.06), 0.85, 0.0, true), M("PaperLobbyS", Color(0.265, 0.062, 0.066), 0.8, 0.0, true)]
 
 
 ## Dressing on one stretch of wall face, `length` long round `fc`: wainscot and
@@ -164,7 +164,7 @@ func _dress(style: String, fc: Vector2, nrm: Vector2, length: float, h: float) -
 ## towards south/west and north/east; `hh` the height each is dressed to.
 func hwall(name: String, along_x: bool, line: float, a0: float, a1: float, f: float, h: float, gaps: Array, neg: String, pos: String, hh := 0.0) -> void:
 	_lz = f
-	var wall: Material = b._pbr("painted_concrete")
+	var wall: Material = b._pbr("painted_wall")
 	var top := hh if hh > 0.0 else h
 	var at := a0
 	for g: Array in gaps + [[a1, a1, 0.0]]:
@@ -264,30 +264,55 @@ func _bell_cart(x: float, y: float, yaw: float) -> void:
 
 ## A bed with its head at the back: `yaw` is the way someone sitting up in it
 ## looks. `w` wide, 2.1 long.
+## Blood lying on something: like blood_mark(), at a frame.
+func _blood_on(f: Transform3D, w: float, l: float, cell: int) -> void:
+	_floor.quad(load("res://resources/materials/blood_floor.tres"), f * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3.ZERO),
+			w, l, Rect2(Vector2(cell % 4, cell / 4) * Vector2(0.25, 0.5), Vector2(0.25, 0.5)))
+
+
 func _bed(x: float, y: float, yaw: float, w: float, cover: Material, bloody := false) -> void:
 	var f := X(x, y, 0.0, yaw)
-	lbox(_furn, dark_wood(), f, Vector3(0, 0.17, 0), Vector3(w, 0.26, 2.1))
-	lbox(_furn, dirty_linen(), f, Vector3(0, 0.42, 0), Vector3(w - 0.04, 0.24, 2.06))
-	lbox(_furn, walnut(), f, Vector3(0, 0.65, 1.08), Vector3(w + 0.2, 1.3, 0.09))
-	lbox(_furn, gold(), f, Vector3(0, 1.31, 1.08), Vector3(w + 0.24, 0.04, 0.12))
-	lbox(_furn, velvet(), f, Vector3(0, 0.95, 1.02), Vector3(w - 0.1, 0.5, 0.05))
-	# The cover, dragged to one side and off the end.
-	lbox(_items, cover, f, Vector3(0.12, 0.56, -0.35), Vector3(w, 0.05, 1.3))
-	lbox(_items, cover, f, Vector3(w * 0.5 + 0.1, 0.32, -0.4), Vector3(0.04, 0.46, 1.1))
+	lbox(_furn, null, f, Vector3(0, 0.42, 0), Vector3(w - 0.04, 0.24, 2.06))
+	lbox(_items, null, f, Vector3(0.12, 0.56, -0.35), Vector3(w, 0.05, 1.3))
+	lbox(_items, null, f, Vector3(w * 0.5 + 0.1, 0.32, -0.4), Vector3(0.04, 0.46, 1.1))
+	lbox(_furn, null, f, Vector3(0, 0.17, 0), Vector3(w, 0.26, 2.1))
+	lbox(_furn, null, f, Vector3(0, 0.65, 1.08), Vector3(w + 0.2, 1.3, 0.09))
+	lbox(_furn, null, f, Vector3(0, 1.31, 1.08), Vector3(w + 0.24, 0.04, 0.12))
+	_furn.rbox(dark_wood(), f.translated_local(Vector3(0, 0.22, -0.02)), Vector3(w, 0.18, 2.08), 0.02)
+	for sx in [-1.0, 1.0]:
+		leg(_furn, dark_wood(), f.translated_local(Vector3(sx * (w * 0.5 - 0.07), 0, -0.95)), 0.16, 0.045, 10)
+		_furn.lathe(walnut(), f.translated_local(Vector3(sx * (w * 0.5 + 0.06), 0, 1.07)), [Vector2(0.035, 0), Vector2(0.05, 0.1), Vector2(0.045, 0.5), Vector2(0.052, 1.2), Vector2(0.03, 1.27),
+				Vector2(0.05, 1.32), Vector2(0.045, 1.38), Vector2(0.02, 1.41), Vector2(0, 1.41)], 12)
+	_furn.cushion(dirty_linen(), f.translated_local(Vector3(0, 0.42, -0.02)), Vector3(w - 0.03, 0.25, 2.04), piping(dirty_linen()), 0.035, 6)
+	_furn.rbox(walnut(), f.translated_local(Vector3(0, 0.72, 1.09)), Vector3(w + 0.06, 1.05, 0.06), 0.012)
+	_furn.rbox(gold(), f.translated_local(Vector3(0, 1.25, 1.08)), Vector3(w + 0.1, 0.04, 0.09), 0.015)
+	_furn.tufted(velvet(), f.translated_local(Vector3(0, 0.93, 1.06)), w - 0.06, 0.56, int(round(w / 0.36)) * 2, 4, 0.045, piping(velvet()), 4)
+	_drape(cover, f, w, 0.565, -1.03, 0.36)
 	for e in ([-0.25, 0.25] if w > 1.3 else [0.0]):
-		_items.box(linen(), f * Transform3D(Basis(Vector3.UP, rng.randf_range(-0.3, 0.3)), Vector3(e * w, 0.6, 0.74)), Vector3(0.6, 0.13, 0.38))
+		var turn := rng.randf_range(-0.3, 0.3)
+		_items.cushion(linen(), f * Transform3D(Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, 0.12), Vector3(e * w, 0.615, 0.74)), Vector3(0.58, 0.13, 0.38), piping(linen()), 0.03, 4)
 	if bloody:
-		lbox(_items, blood(), f, Vector3(-0.1, 0.59, -0.1), Vector3(0.6, 0.008, 0.8))
-		lbox(_items, old_blood(), f, Vector3(0.15, 0.592, -0.5), Vector3(0.45, 0.008, 0.5))
+		_blood_on(f.translated_local(Vector3(-0.1, 0.612, -0.1)), 1.1, 1.2, 0)
+		_blood_on(f.translated_local(Vector3(0.15, 0.614, -0.5)), 0.9, 0.9, 7)
 	_furn.solid(f.translated_local(Vector3(0, 0.28, 0)), Vector3(w, 0.56, 2.15))
 
 
 ## A bedside table and its lamp.
 func _nightstand(x: float, y: float, on := true) -> void:
-	box(_furn, walnut(), x, y, 0.0, 0.48, 0.45, 0.58)
-	box(_items, brass(), x, y, 0.36, 0.1, 0.49, 0.03)
-	cyl(_items, brass(), x, y, 0.58, 0.07, 0.24, 10, 0.03)
-	cyl(_items, M("OvShadeOn", Color(0.9, 0.75, 0.55), 0.6, 0.6) if on else M("OvShadeOff", Color(0.9, 0.75, 0.55), 0.6), x, y, 0.8, 0.17, 0.2, 14, 0.11)
+	var f := X(x, y, 0.0)
+	box(_furn, null, x, y, 0.0, 0.48, 0.45, 0.58)
+	cyl(_items, null, x, y, 0.58, 0.07, 0.24, 10, 0.03)
+	cyl(_items, null, x, y, 0.8, 0.17, 0.2, 14, 0.11)
+	_furn.rbox(walnut(), f.translated_local(Vector3(0, 0.33, 0)), Vector3(0.44, 0.42, 0.41), 0.01)
+	_furn.rbox(walnut(), f.translated_local(Vector3(0, 0.565, 0)), Vector3(0.48, 0.03, 0.45), 0.01)
+	for e in [-1.0, 1.0]:
+		_items.rbox(dark_wood(), f.translated_local(Vector3(0, 0.33 + e * 0.1, e * 0.0 - 0.207)), Vector3(0.38, 0.17, 0.012), 0.005)
+		_items.rbox(dark_wood(), f.translated_local(Vector3(0, 0.33 + e * 0.1, 0.207)), Vector3(0.38, 0.17, 0.012), 0.005)
+		for s in [-1.0, 1.0]:
+			_items.lathe(brass(), f * Transform3D(Basis(Vector3.RIGHT, -s * PI * 0.5), Vector3(0, 0.33 + e * 0.1, -s * 0.213)), [Vector2(0.007, 0), Vector2(0.007, 0.012), Vector2(0.015, 0.02), Vector2(0.012, 0.028), Vector2(0, 0.031)], 10)
+			leg(_furn, walnut(), f.translated_local(Vector3(e * 0.18, 0, s * 0.165)), 0.13, 0.03)
+	_items.lathe(brass(), f, [Vector2(0.078, 0.58), Vector2(0.075, 0.592), Vector2(0.04, 0.605), Vector2(0.018, 0.63), Vector2(0.034, 0.68), Vector2(0.040, 0.715), Vector2(0.022, 0.755), Vector2(0.012, 0.79), Vector2(0.012, 0.85), Vector2(0, 0.85)], 14)
+	shade(_items, f.translated_local(Vector3(0, 0.80, 0)), 0.17, 0.105, 0.21, on)
 	solid(x, y, 0.0, 0.48, 0.45, 0.58)
 
 
@@ -326,7 +351,7 @@ func _boarded(x: float, y: float, z: float, yaw: float, w := 1.5, h := 1.9, lit 
 # --- Structure -------------------------------------------------------------------------------
 
 func _shell() -> void:
-	var wall: Material = b._pbr("painted_concrete")
+	var wall: Material = b._pbr("painted_wall")
 	var top := HROOF + SLAB
 	# The street floor: solid walls, nothing inside.
 	gbox("HotelBaseS", HX0 - T, HY0 - T, -0.1, HX1 + T, HY0 + T, F2, wall)
@@ -337,7 +362,7 @@ func _shell() -> void:
 	# Floors: carpet, the bar's planks, the laundry's concrete.
 	var carpet: Material = b._pbr("casino_carpet")
 	var planks: Material = b._pbr("dark_planks")
-	var bare: Material = b._pbr("concrete_block")
+	var bare: Material = b._pbr("staff_floor")
 	gbox("HotelFloor", HX0, MID, F2 - SLAB, HX1 - T, HY1, F2, carpet)
 	gbox("HotelFloorBar", BAR_X, HY0, F2 - SLAB, HX1, MID, F2, planks)
 	gbox("HotelFloorLaundry", HX0, HY0, F2 - SLAB, BAR_X, MID, F2, bare)
@@ -587,7 +612,10 @@ func _hotel_ceilings() -> void:
 		# Damp coming through.
 		for i in 3:
 			var s := rng.randf_range(0.25, 0.7)
-			cyl(_ceil, M("HotelDamp", m.albedo_color.darkened(0.35), 0.95, 0.0, true) if r[0].begins_with("Hotel30") else M("RoofStain", Color(0.07, 0.065, 0.05), 0.9), cx + rng.randf_range(-0.35, 0.35) * w, cy + rng.randf_range(-0.35, 0.35) * d, ROOM_H - 0.004, s, 0.004, 12)
+			var at := Vector2(cx + rng.randf_range(-0.35, 0.35) * w, cy + rng.randf_range(-0.35, 0.35) * d)
+			for k in 4:   # tide marks, each a little darker than the ceiling
+				cyl(_ceil, M("%sDamp%d" % [m.resource_name.trim_prefix("Detail"), k], m.albedo_color.darkened(0.05 + 0.05 * k), 0.95, 0.0, true),
+						at.x + 0.07 * s * k, at.y - 0.05 * s * k, ROOM_H - 0.004 - 0.001 * k, s * (1.0 - 0.19 * k), 0.004, 26)
 	_lz = F3
 	use("HotelGallery")
 	box(_ceil, ceiling_c(), (HX0 + HX1) * 0.5, (MID + HY1) * 0.5, z - 0.02, HX1 - HX0, HY1 - MID, 0.02)
@@ -625,7 +653,7 @@ func _reception() -> void:
 		box(_furn, M("OvWalnutLight", Color(0.3, 0.17, 0.09), 0.45, 0.0, true), dx - 3.125 + i * 1.25, dy - 0.44, 0.22, 1.05, 0.03, 0.72)
 		box(_furn, brass(), dx - 3.75 + i * 1.25, dy - 0.44, 0.12, 0.05, 0.035, 0.9)
 	box(_furn, brass(), dx + 3.75, dy - 0.44, 0.12, 0.05, 0.035, 0.9)
-	box(_items, M("OvDeskGlow", Color(1.0, 0.72, 0.35), 0.3, 1.4), dx, dy - 0.48, 0.97, 7.2, 0.02, 0.03)
+	box(_items, M("OvDeskGlow", Color(1.0, 0.66, 0.32), 0.3, 0.45), dx, dy - 0.48, 0.97, 7.2, 0.02, 0.03)
 	solid(dx, dy, 0.0, 7.5, 0.9, 1.1)
 	computer(dx - 2.2, dy + 0.1, 1.1, 0.0)
 	computer(dx + 1.6, dy + 0.1, 1.1, 0.3)
@@ -634,7 +662,7 @@ func _reception() -> void:
 	papers(dx + 0.3, dy - 0.1, 1.15, 2)
 	papers(dx - 1.2, dy + 0.1, 1.1, 4)
 	box(_items, crack(), dx + 2.6, dy, 1.1, 1.1, 0.008, 0.002, 0.5)
-	box(_items, blood(), dx - 3.0, dy, 1.1, 0.7, 0.4, 0.003, 0.3)
+	blood_mark(dx - 3.0, dy, 1.1, 0.3, 0.9, 0.7, 1)
 	handprint(dx - 2.8, dy - 0.47, 0.75, 0.0)
 	# Pigeonholes and keys on the wall behind.
 	box(_furn, dark_wood(), dx, HY1 - T - 0.13, 1.0, 5.2, 0.2, 1.7)
@@ -715,7 +743,7 @@ func _bar() -> void:
 	box(_furn, walnut(), -33.4, -38.0, 0.0, 0.7, 5.6, 1.02)
 	box(_furn, dark_marble(), -33.4, -38.0, 1.02, 0.95, 5.9, 0.06)
 	for i in 5:
-		box(_furn, M("OvPanelLounge", Color(0.32, 0.04, 0.09), 0.9, 0.0, true), -33.76, -40.24 + i * 1.12, 0.2, 0.03, 0.92, 0.7)
+		box(_furn, M("OvPanelLounge", Color(0.17, 0.028, 0.048), 0.9, 0.0, true), -33.76, -40.24 + i * 1.12, 0.2, 0.03, 0.92, 0.7)
 	seg(_items, brass(), Vector3(-33.95, -40.8, 0.2), Vector3(-33.95, -35.2, 0.2), 0.05, 0.05)
 	solid(-33.4, -38.0, 0.0, 0.75, 5.7, 1.08)
 	box(_furn, walnut(), -30.85, -38.0, 0.0, 0.4, 5.6, 0.95)
@@ -736,7 +764,7 @@ func _bar() -> void:
 			glass_(-33.4 + rng.randf_range(-0.25, 0.25), by, 1.08, rng.randf() < 0.4)
 		else:
 			bottle_(-33.4 + rng.randf_range(-0.2, 0.2), by, 1.08, rng.randi() % 4, rng.randf() < 0.4)
-	box(_items, blood(), -33.45, -36.4, 1.08, 0.6, 0.9, 0.004, 0.2)
+	blood_mark(-33.45, -36.4, 1.08, 0.2, 0.8, 1.1, 2)
 	handprint(-33.78, -36.2, 0.75, PI * 0.5)
 	pool(-31.9, -36.9, 0.4)
 	for i in 24:
@@ -830,7 +858,7 @@ func _laundry() -> void:
 	# Pipes, a leak.
 	for y in [-41.4, -40.9]:
 		seg(_ceil, M("Conduit", Color(0.5, 0.52, 0.5), 0.4), Vector3(HX0 + 0.2, y, 2.85), Vector3(BAR_X - 0.2, y, 2.85), 0.12, 0.12)
-	cyl(_items, M("Puddle", Color(0.03, 0.035, 0.04), 0.04), -49.4, -38.9, 0.0, 0.9, 0.005, 16)
+	puddle(_items, X(-49.4, -38.9, 0.0), 1.15)
 	for t in [[-56.0, -37.6, true], [-50.0, -37.6, false]]:
 		box(_ceil, M("OvFixture", Color(0.6, 0.6, 0.62), 0.5), t[0], t[1], ROOM_H - 0.1, 0.25, 1.3, 0.1)
 		box(_items, tube(t[2]), t[0], t[1], ROOM_H - 0.14, 0.1, 1.2, 0.05)
@@ -844,12 +872,7 @@ func _laundry() -> void:
 
 ## A wall lamp, its back at (x, y), facing `yaw`.
 func _sconce(x: float, y: float, z: float, yaw: float, on := true) -> void:
-	var f := X(x, y, z, yaw)
-	lbox(_items, gold(), f, Vector3(0, 0, -0.02), Vector3(0.12, 0.34, 0.04))
-	lbox(_items, gold(), f, Vector3(0, -0.08, -0.1), Vector3(0.03, 0.03, 0.16))
-	_items.cyl(gold(), f.translated_local(Vector3(0, -0.07, -0.17)), 0.05, 0.07, 0.04, 10)
-	_items.cyl(bulb(on), f.translated_local(Vector3(0, -0.03, -0.17)), 0.06, 0.085, 0.17, 10)
-	_items.cyl(gold(), f.translated_local(Vector3(0, 0.14, -0.17)), 0.09, 0.075, 0.02, 10)
+	wall_lamp(X(x, y, z, yaw), on, 0.17)
 
 
 ## A flat half pillar on a wall, `h` tall, its back at (x, y).
@@ -867,11 +890,8 @@ func _pilaster(x: float, y: float, yaw: float, h: float) -> void:
 ## A bench with a buttoned seat against a wall.
 func _bench(x: float, y: float, yaw: float, w := 1.5) -> void:
 	var f := X(x, y, 0.0, yaw)
-	lbox(_furn, velvet(), f, Vector3(0, 0.42, 0), Vector3(w, 0.12, 0.42))
-	lbox(_furn, gold(), f, Vector3(0, 0.34, 0), Vector3(w + 0.03, 0.04, 0.45))
-	for e in [-1.0, 1.0]:
-		for d in [-0.16, 0.16]:
-			lbox(_furn, dark_wood(), f, Vector3(e * (w * 0.5 - 0.08), 0.16, d), Vector3(0.06, 0.32, 0.06))
+	lbox(_furn, null, f, Vector3(0, 0.34, 0), Vector3(w + 0.03, 0.04, 0.45))
+	padded_bench(f, w, 0.43, 0.48, velvet())
 	_furn.solid(f.translated_local(Vector3(0, 0.25, 0)), Vector3(w, 0.5, 0.45))
 
 
@@ -962,8 +982,8 @@ func _gallery() -> void:
 	litter(9, -43.0, -32.5, -32.0, -26.8)
 	for p in [[-37.0, -29.5, true], [-57.9, -27.0, false]]:
 		pendant(p[0], p[1], DECK_H, 2.85, gold(), p[2])
-	lamp("HotelLanding", -37.0, -29.5, 2.7, Color(1.0, 0.72, 0.42), 2.2, 10.0)
-	lamp("HotelGalleryW", -57.8, -27.0, 2.7, Color(1.0, 0.55, 0.3), 1.3, 8.0, "dying_lamp")
+	lamp("HotelLanding", -37.0, -29.5, 2.7, Color(1.0, 0.77, 0.52), 3.0, 11.0)
+	lamp("HotelGalleryW", -57.8, -27.0, 2.7, Color(1.0, 0.68, 0.44), 2.2, 9.5, "dying_lamp")
 	lamp("HotelVending", -32.2, -31.8, 1.3, Color(0.8, 0.92, 1.0), 0.8, 4.0, "flicker_lamp")
 	_lz = 0.0
 
@@ -1029,7 +1049,7 @@ func _room_302() -> void:
 	box(_furn, ceramic(), -44.9, -40.9, 0.0, 0.85, 1.8, 0.55)
 	box(_items, blood(), -44.9, -40.9, 0.545, 0.65, 1.55, 0.012)
 	solid(-44.9, -40.9, 0.0, 0.85, 1.8, 0.55)
-	cyl(_items, M("Puddle", Color(0.03, 0.035, 0.04), 0.04), -43.7, -40.4, 0.012, 0.95, 0.004, 16)
+	puddle(_items, X(-43.7, -40.4, 0.012), 1.2)
 	box(_furn, ceramic(), -43.6, -39.45, 0.75, 0.6, 0.45, 0.16)
 	cyl(_furn, ceramic(), -43.6, -39.45, 0.0, 0.08, 0.75, 10)
 	box(_items, M("HotelMirror", Color(0.25, 0.27, 0.28), 0.05), -43.6, -39.18, 1.3, 0.7, 0.02, 0.9)
@@ -1085,14 +1105,21 @@ func _suite() -> void:
 	var bx := -58.7
 	var by := -36.6
 	cyl(_furn, dark_marble(), bx, by, 0.0, 1.5, 0.1, 32)
-	cyl(_furn, M("OvPanelLounge", Color(0.32, 0.04, 0.09), 0.9, 0.0, true), bx, by, 0.1, 1.2, 0.3, 32)
-	cyl(_furn, linen(), bx, by, 0.4, 1.17, 0.18, 32)
-	cyl(_items, velvet(), bx + 0.12, by - 0.1, 0.58, 1.12, 0.03, 32)
+	cyl(_furn, M("OvPanelLounge", Color(0.17, 0.028, 0.048), 0.9, 0.0, true), bx, by, 0.1, 1.2, 0.3, 32)
+	cyl(_items, null, bx + 0.12, by - 0.1, 0.58, 1.12, 0.03, 32)
+	cyl(_furn, null, bx, by, 0.4, 1.17, 0.18, 32)
+	_furn.lathe(linen(), X(bx, by, 0.0), [Vector2(1.13, 0.39), Vector2(1.18, 0.42), Vector2(1.19, 0.49), Vector2(1.17, 0.55), Vector2(1.08, 0.585), Vector2(0.6, 0.578), Vector2(0, 0.57)], 40)
+	var pipe: Array = []
+	for i in 40:
+		pipe.append(P(bx + cos(TAU * i / 40.0) * 1.185, by + sin(TAU * i / 40.0) * 1.185, 0.545))
+	_furn.tube(piping(linen()), pipe, 0.008, 5, true)
+	_round_cover(X(bx + 0.12, by - 0.1, 0.0), 1.13)
 	for i in 7:
 		var a := -0.9 + i * 0.3
 		_furn.box(gold(), X(HX0 + T + 0.08, by + a, 0.0) * Transform3D(Basis(Vector3.RIGHT, 0.0), Vector3(0, 0.5 + 0.35 * (1.3 - absf(a)), 0)), Vector3(0.1, 1.0 + 0.7 * (1.3 - absf(a)), 0.27))
 	for i in 4:
-		box(_items, linen() if i % 2 else gold(), bx - 0.65, by - 0.6 + i * 0.4, 0.6, 0.3, 0.42, 0.14, rng.randf_range(-0.3, 0.3))
+		var pm: Material = linen() if i % 2 else M("SuiteCushionVelvet", Color(0.36, 0.24, 0.09), 0.9, 0.0, true)
+		_items.cushion(pm, X(bx - 0.65, by - 0.6 + i * 0.4, 0.67, rng.randf_range(-0.3, 0.3)) * Transform3D(Basis(Vector3.BACK, -0.25), Vector3.ZERO), Vector3(0.34, 0.15, 0.44), piping(pm), 0.02, 4)
 	solid(bx, by, 0.0, 2.3, 2.3, 0.58)
 	for i in 26:      # last night's winnings
 		box(_items, M("OvBill", Color(0.45, 0.6, 0.42), 0.9), bx + rng.randf_range(-0.9, 2.2), by + rng.randf_range(-0.9, 0.9), 0.615 if i < 12 else 0.105, 0.16, 0.07, 0.003, rng.randf() * TAU)
@@ -1100,7 +1127,8 @@ func _suite() -> void:
 	var tx := -58.7
 	var ty := -40.25
 	ring(_furn, marble(), tx, ty, 0.0, 1.2, 1.2, 28, 0.3, 0.6)
-	cyl(_items, M("HotelTubWater", Color(0.16, 0.02, 0.025), 0.05), tx, ty, 0.0, 1.1, 0.5, 28)
+	cyl(_items, dark_marble(), tx, ty, 0.0, 1.1, 0.48, 28)
+	water(_items, X(tx, ty, 0.5), 1.08, Color(0.16, 0.022, 0.022), WATER_PLAIN)
 	ring(_items, gold(), tx, ty, 0.6, 1.2, 1.2, 28, 0.08, 0.02)
 	box(_items, gold(), tx - 1.2, ty, 0.6, 0.1, 0.1, 0.25)
 	box(_items, gold(), tx - 1.08, ty, 0.82, 0.3, 0.06, 0.05)
@@ -1140,8 +1168,8 @@ func _suite() -> void:
 	pool(-55.0, -39.4, 0.45)
 	blood_trail(-53.2, -41.0, -57.2, -39.4, 9, true)
 	litter(5, -56.0, -41.0, -48.0, -34.0)
-	lamp("HotelSuite", -50.4, -38.2, 2.3, Color(1.0, 0.72, 0.45), 1.9, 8.5)
-	lamp("HotelSuiteBed", -57.6, -38.2, 1.8, Color(1.0, 0.28, 0.42), 1.9, 7.5, "flicker_lamp")
+	lamp("HotelSuite", -50.4, -38.2, 2.7, Color(1.0, 0.78, 0.54), 2.8, 10.0)
+	lamp("HotelSuiteBed", -57.6, -38.2, 2.4, Color(1.0, 0.40, 0.42), 2.3, 8.5, "flicker_lamp")
 	_lz = 0.0
 
 
@@ -1268,3 +1296,47 @@ func _climb_spawn(marker_name: String, c: Vector2, n: Vector2, f: float) -> void
 	m.set_meta("window_inside", b._p(land.x, land.y, f))
 	m.set_meta("window_sill", SILL)
 	b._add(b._root.get_node("ZombieSpawns"), m)
+
+
+func _drape(m: Material, f: Transform3D, w: float, top: float, z0: float, z1: float) -> void:
+	var rows: Array = []
+	var h := w * 0.5 + 0.015
+	for r in 15:
+		var v := r / 14.0
+		var row: Array = []
+		for c in 25:
+			var u := c / 24.0
+			# Along the cloth's own width: 0.22 hangs on the left, 0.42 on the right.
+			var s := lerpf(-h - 0.22, h + 0.42, u)
+			var fold := 0.010 * sin(u * 15.0 + v * 7.0) + 0.007 * sin(v * 23.0 - u * 9.0)
+			var z := lerpf(z0, z1 + 0.10 * sin(u * 5.0) + 0.05 * sin(u * 17.0), v)
+			var over := absf(s) - h
+			var p: Vector3
+			if over <= 0.0:
+				p = Vector3(s, top + 0.012 + fold * 0.6 - 0.018 * smoothstep(-0.12, 0.0, over), z)
+			else:
+				var flare := 0.02 + 0.03 * over + 0.016 * sin(z * 21.0 + 1.0) * smoothstep(0.0, 0.2, over)
+				p = Vector3(signf(s) * (h + flare), top - 0.006 - over - 0.02 * sin(z * 3.0) * over, z)
+			row.append(f * p)
+		rows.append(row)
+	_items.sheet(rows)
+	_items.flush(m, f * Vector3(0, 0.0, -0.3), true)
+
+
+func _round_cover(f: Transform3D, r: float) -> void:
+	var rows: Array = []
+	for i in 9:
+		var row: Array = []
+		var t := i / 8.0
+		for c in 49:
+			var a := TAU * (c % 48) / 48.0
+			var hang := 0.10 + 0.13 * maxf(0.0, sin(a * 1.0 + 0.6)) + 0.03 * sin(a * 9.0)
+			var fold := sin(a * 14.0) * 0.022 + sin(a * 5.0 + 1.0) * 0.015
+			var d := (r + hang) * t
+			if d <= r:
+				row.append(f * Vector3(cos(a) * d, 0.592 + 0.006 * sin(d * 19.0 + a * 3.0) * t - 0.02 * smoothstep(r - 0.12, r, d), sin(a) * d))
+			else:
+				row.append(f * Vector3(cos(a) * (r + 0.03 + fold), 0.572 - (d - r), sin(a) * (r + 0.03 + fold)))
+		rows.append(row)
+	_items.sheet(rows)
+	_items.flush(velvet(), f * Vector3(0, 0.1, 0), true)

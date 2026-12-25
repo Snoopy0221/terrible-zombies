@@ -46,7 +46,7 @@ func build() -> void:
 			for i in 4:
 				var a := rng.randf() * TAU
 				var r := 0.0 if i == 0 else rng.randf_range(0.12, 0.2)
-				cyl(_items, blood(), head.x + cos(a) * r, -head.z + sin(a) * r, c[4] + c[8] + 0.003, 0.13 if i == 0 else rng.randf_range(0.02, 0.06), 0.003, 14)
+				blood_mark(head.x + cos(a) * r, -head.z + sin(a) * r, c[4] + c[8] + 0.001 * i, a, (0.13 if i == 0 else rng.randf_range(0.02, 0.06)) * 3.4, (0.13 if i == 0 else rng.randf_range(0.02, 0.06)) * 3.4, i % 3)
 	for c: Array in OTHERS:
 		var at := _at(c[3], c[4], c[5])
 		_corpse(all, c[0], c[1], c[2], at, _at(c[6], c[7], c[5]) - at, c[8], 0.0, c[9], c[10])
@@ -87,9 +87,10 @@ func _corpse(parent: Node3D, name: String, who: String, pose: int, at: Vector3, 
 
 
 func _blood(x: float, y: float, floor_z: float, r: float) -> void:
-	for i in 12:   # a pool of overlapping blobs, then drops round it
-		var a := rng.randf() * TAU
-		var inside := i < 6
-		var d := r * (rng.randf_range(0.2, 0.65) if inside else rng.randf_range(1.1, 1.7))
-		cyl(_floor, blood() if inside else old_blood(), x + cos(a) * d, y + sin(a) * d, floor_z + 0.003 + i * 0.0004,
-				r * (rng.randf_range(0.35, 0.65) if inside else rng.randf_range(0.06, 0.18)), 0.003, 14)
+	var turn := 0.0
+	for i in 12:
+		turn = rng.randf() * TAU
+		rng.randf()
+		rng.randf()
+	blood_mark(x, y, floor_z + 0.0055, turn, r * 3.7, r * 3.7, int(turn * 10.0) % 3)
+	blood_mark(x, y, floor_z + 0.005, turn * 2.0, r * 4.6, r * 4.6, 3)

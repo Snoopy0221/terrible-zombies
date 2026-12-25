@@ -15,7 +15,7 @@ sky_material = SubResource("Sky_night")
 
 [sub_resource type="Gradient" id="Grade_ramp"]
 offsets = PackedFloat32Array(0, 0.18, 0.55, 1)
-colors = PackedColorArray(0.0, 0.012, 0.02, 1, 0.13, 0.17, 0.18, 1, 0.53, 0.56, 0.55, 1, 1, 0.97, 0.9, 1)
+colors = PackedColorArray(0.004, 0.008, 0.012, 1, 0.165, 0.18, 0.185, 1, 0.545, 0.555, 0.55, 1, 1, 0.98, 0.94, 1)
 
 [sub_resource type="GradientTexture1D" id="Grade"]
 gradient = SubResource("Grade_ramp")
@@ -36,8 +36,8 @@ ssr_fade_in = 0.2
 ssr_fade_out = 2.5
 ssao_enabled = true
 ssao_radius = 1.2
-ssao_intensity = 3.2
-ssao_power = 1.8
+ssao_intensity = 2.2
+ssao_power = 1.5
 ssao_detail = 0.8
 ssao_horizon = 0.08
 ssao_sharpness = 0.9
@@ -58,11 +58,11 @@ glow_levels/1 = 1.0
 glow_levels/2 = 0.8
 glow_levels/3 = 0.6
 glow_levels/5 = 0.4
-glow_intensity = 0.85
-glow_strength = 1.1
-glow_bloom = 0.06
+glow_intensity = 0.7
+glow_strength = 1.0
+glow_bloom = 0.02
 glow_blend_mode = 1
-glow_hdr_threshold = 0.85
+glow_hdr_threshold = 1.1
 fog_enabled = true
 fog_light_color = Color(0.045, 0.06, 0.07, 1)
 fog_density = 0.018
@@ -79,6 +79,6 @@ volumetric_fog_gi_inject = 0.6
 volumetric_fog_ambient_inject = 0.08
 volumetric_fog_sky_affect = 0.1
 adjustment_enabled = true
-adjustment_contrast = 1.12
-adjustment_saturation = 0.72
+adjustment_contrast = 1.08
+adjustment_saturation = 0.8
 adjustment_color_correction = SubResource("Grade")

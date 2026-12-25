@@ -17,7 +17,7 @@ extends Node3D
 
 enum State { IDLE, CHASE, ATTACK, STAGGERED, DOWN, GETTING_UP, DEAD, CLIMB }
 
-const ATTACK_WINDUP := 0.45
+const ATTACK_WINDUP := 0.65   ## seconds the arms are up before a swipe lands (the player is warned meanwhile)
 ## Looks without a model of their own wear this one (the body is fitted to a rig).
 const FALLBACK_MODEL := "res://assets/models/zombies/office_worker.glb"
 const STAGGER_TIME := 0.4
@@ -576,10 +576,16 @@ func _update_attack() -> void:
 	_face(to)
 	if not _attack_done:
 		body.reach = clampf(_timer / ATTACK_WINDUP, 0.0, 1.0)   # arms come up for the swipe
+		if target != _lure and target.has_method("warn_swipe") and to.length() <= def.attack_range + 0.5:
+			target.warn_swipe(self)
 	if not _attack_done and _timer >= ATTACK_WINDUP:
+		var in_reach := to.length() <= def.attack_range + 0.5
+		if in_reach and target.has_method("can_be_hit") and not target.can_be_hit(self):
+			_timer = ATTACK_WINDUP   # arms up, waiting for its turn
+			return
 		_attack_done = true
 		_lunge(to.normalized())
-		if target != _lure and to.length() <= def.attack_range + 0.5:
+		if target != _lure and in_reach:
 			# Every hit is one of Config.player_hits_to_die, whatever the zombie.
 			var damage := ceilf(Config.player_max_health / maxf(Config.player_hits_to_die, 1))
 			Combat.apply_hit(target, Hit.new(self, Hit.Kind.BLUNT, damage, 2.0,

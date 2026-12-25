@@ -9,6 +9,10 @@ extends CharacterBody3D
 
 ## Something hurt this player (the hit-direction markers listen; co-op hits too).
 signal hurt(hit: Hit)
+## A zombie in reach has its arms up to swipe (sent every tick until it lands or gives
+## up). `who` is null for a co-op guest: only where it stands is known.
+## `key` tells zombies apart.
+signal swipe_coming(who: Node3D, from: Vector3, key: int)
 ## Back on the ground after a jump or a fall, at this speed (m/s, downwards).
 signal landed(impact: float)
 
@@ -65,6 +69,7 @@ var perks: PlayerPerks
 var _pill: PillView
 var _pill_cost := 0                  # given back if you go down before swallowing it
 var _mercy := 0.0                    # seconds nothing can hurt you (just got back up)
+var _turns := HitTurns.new()         # zombies take turns hitting you
 var _down := 0.0                     # 0..1 slumped on the floor (Rebuy)
 var _down_goal := 0.0
 const DOWN_DROP := 1.05              ## m the view sinks while down
@@ -86,25 +91,32 @@ const CAMERA_SNAP := 1.5   ## m in one tick: a teleport, not a step
 @onready var _magazine: Node3D = $Head/Camera3D/Pistol/Frame/MagBase
 
 # Viewmodel animation (graybox: driven from code, no AnimationPlayer yet).
-const PISTOL_REST := Vector3(0.18, -0.16, -0.36)
+## (Its back end stays behind the flashlight, 0.35 m out, however it swings: past it the beam burns a white spot on it.)
+const PISTOL_REST := Vector3(0.16, -0.14, -0.395)
 ## Aimed: the sight line (rear and front dots sit 0.0235 above the pistol's
 ## origin, at x = 0) lies on the camera's centre line, rear sight 0.17 m out.
 const PISTOL_ADS := Vector3(0.0, -0.0235, -0.24)
 const SWING_TIME := 0.88    # knife slash, seconds (was 0.38)
 const SLIDE_TRAVEL := 0.022
 const SLIDE_RUN := 0.04      # s the slide takes to run forward
-# Where the pistol's right hand holds it (the middle of the grip, pistol space)
-# and how big the hand is next to the SPAS-12 grip the hands were made for.
-const PISTOL_GRIP := Vector3(0.0, -0.085, 0.05)
-const PISTOL_HAND_SCALE := 0.9
+# The right hand on the pistol (FPHands "HandPistol"): the middle of the grip, pistol space,
+# and its scale up to life size.
+const PISTOL_GRIP := Vector3(0.0, -0.075, 0.058)
+const PISTOL_HAND_SCALE := 1.4706
+## In one hand it kicks up further, twists a little and drifts further with every step (looks only; not aimed).
+const PISTOL_KICK := Vector3(0.34, 0.03, -0.07)
+const PISTOL_LOOSE := 1.3
 # The knife hand's forearm direction (knife pivot space).
 const KNIFE_FOREARM := Vector3(0.35, -0.9, 0.25)
 
 ## Weapon switch: how far the old gun dips out and the new one rises from (metres).
 const SWITCH_DIP := 0.3
 ## Sprinting with the pistol: held up near the chest, muzzle tipped up and in.
-const PISTOL_SPRINT_OFFSET := Vector3(-0.06, 0.1, 0.03)
-const PISTOL_SPRINT_ROTATION := Vector3(0.55, 0.35, 0.3)
+const PISTOL_SPRINT_OFFSET := Vector3(-0.03, 0.045, 0.05)
+const PISTOL_SPRINT_ROTATION := Vector3(0.38, 0.3, 0.26)
+## The arm with the pistol pumps as you run: this far at each end of the swing.
+const PISTOL_PUMP := Vector3(-0.022, 0.022, -0.055)
+const PISTOL_PUMP_TURN := Vector3(0.17, 0.06, 0.07)
 ## Projectiles start this far along the aim line if the gun has no muzzle node.
 const PROJECTILE_FALLBACK_OFFSET := 0.5
 ## Keys for the weapon_1..weapon_N actions, registered at runtime if missing.
@@ -115,10 +127,12 @@ var _swing := -1.0   # 0..1 while the knife is slashing, -1 when idle
 var _ads := 0.0      # 0 = hip, 1 = fully aimed down the sights
 var _base_fov := 80.0
 const EffectWarmup := preload("res://scripts/weapons/effect_warmup.gd")
+const GunFinish := preload("res://scripts/weapons/gun_finish.gd")
 const PistolReload := preload("res://scripts/weapons/pistol_reload.gd")
 var _pistol_reload := PistolReload.new()   # its magazine change (the other guns' are in their views)
 var _slide := 0.0    # 0..1 back
 var _reload_hand: ViewHand
+var _pistol_hand: MeshInstance3D
 
 # Movement feel: camera bob, the sprint pose, look sway, landing dip.
 ## Metres walked per footstep, walking and sprinting (one bob cycle = two steps).
@@ -137,6 +151,17 @@ const SPRINT_JOLT := Vector3(0.0, 0.009, 0.014)
 const SPRINT_JOLT_PITCH := 0.035
 const SPRINT_PUMP := 0.007
 const GUN_BOB_TURN := Vector2(0.012, 0.04)
+## Sprinting, the gun swings across the body with the stride (m sideways, down, back), and
+## turns with it (rad: pitch, yaw, roll) a little later: the hands lead, the barrel follows.
+const RUN_SWING := Vector3(0.021, 0.014, 0.015)
+const RUN_TURN := Vector3(0.028, 0.07, 0.065)
+## Into and out of the sprint pose the gun goes by way of a low arc.
+const SPRINT_ARC := 0.035
+## Standing still the arms breathe (m, rad) and drift; out of breath from running, more and faster.
+const BREATH := Vector2(0.0022, 0.0045)
+const BREATH_RATE := Vector2(1.5, 3.1)    ## rad/s: calm, out of breath
+const WINDED := Vector2(5.0, 7.0)         ## s of sprinting to be out of breath, and to get it back
+const WINDED_MORE := 2.4
 const SPRINT_IN := 0.3    ## s into the sprint pose
 const SPRINT_OUT := 0.18  ## s back to ready (quicker: you want to shoot)
 const SPRINT_FOV := 4.0   ## degrees wider at full sprint
@@ -149,6 +174,10 @@ var _move := 0.0          ## smoothed ground speed / walking speed
 var _phase := 0.0         ## bob phase (radians, PI per footstep)
 var _since_shot := 10.0
 var _look_sway := Vector2.ZERO
+var _stride := 0.0         ## -1..1: where the running arms are in their swing
+var _breath := 0.0         ## radians
+var _drift := 0.0          ## s, for the slow drift of a held gun
+var _winded := 0.0         ## 0 calm .. 1 out of breath
 var _was_on_floor := true
 
 # --- How the body moves (scripts/dev/movement_check.gd measures all of this) ---
@@ -230,7 +259,10 @@ func _ready() -> void:
 	_reload_hand.name = "ReloadHand"
 	_reload_hand.visible = false
 	camera.add_child(_reload_hand)
+	_rake_grip()
 	_pistol_reload.setup_pistol(_pistol, _magazine, _reload_hand)
+	GunFinish.apply(_pistol)
+	GunFinish.apply(_knife_pivot)
 	_add_hands()
 	health.max_health = Config.player_max_health
 	health.changed.connect(func(current: float, maximum: float) -> void:
@@ -665,13 +697,15 @@ func _process(delta: float) -> void:
 	# (Put away, it needn't be placed; it is again before it's next drawn.)
 	if _pistol.visible or not _pistol_reload.is_idle():
 		var kick := lerpf(1.0, 0.4, aim)
+		var loose := lerpf(PISTOL_LOOSE, 1.0, aim)
 		_pistol_reload.animate(delta)
 		_pistol.position = PISTOL_REST.lerp(PISTOL_ADS, aim) \
 				+ Vector3(0.0, -dip, _recoil * 0.08 * kick) + _pistol_reload.pos \
-				+ GunView.HOLSTER_OFFSET * holster + PISTOL_SPRINT_OFFSET * sprint_pose + gun_bob[0]
-		_pistol.rotation = Vector3(_recoil * 0.25 * kick, 0.0, 0.0) + _pistol_reload.rot \
-				+ GunView.HOLSTER_ROTATION * holster + PISTOL_SPRINT_ROTATION * sprint_pose + gun_bob[1]
+				+ GunView.HOLSTER_OFFSET * holster + PISTOL_SPRINT_OFFSET * sprint_pose + PISTOL_PUMP * _stride + gun_bob[0] * loose
+		_pistol.rotation = PISTOL_KICK.lerp(Vector3(0.1, 0.0, 0.0), aim) * _recoil + _pistol_reload.rot \
+				+ GunView.HOLSTER_ROTATION * holster + PISTOL_SPRINT_ROTATION * sprint_pose + PISTOL_PUMP_TURN * _stride + gun_bob[1]
 		_pistol_reload.follow(camera.global_transform)
+		FPHands.reach(_pistol_hand, camera.global_transform, FPHands.ELBOW_PISTOL)
 	_reload_hand.visible = _reload_hand.visible and _pistol.visible
 	# Slide snaps back on the shot and returns before the kick settles. On the
 	# last round it locks back until a reload lets it run forward near the end.
@@ -775,9 +809,47 @@ func _update_motion(delta: float) -> Array:
 	var jolt := pow(0.5 + 0.5 * cos(lag * 2.0), 6.0) * run
 	offset += Vector3(0.0, -jolt * SPRINT_JOLT.y, jolt * SPRINT_JOLT.z + sin(lag) * SPRINT_PUMP * run)
 	rot.x -= jolt * SPRINT_JOLT_PITCH
+	_run_and_breathe(delta, s, w)
+	offset += _held[0]
+	rot += _held[1]
 	offset += Vector3(_gun_x.x, _gun_y.x, _gun_z.x) * calm
 	rot += Vector3(_gun_pitch.x, 0.0, _gun_roll.x) * calm
 	return [offset, rot]
+
+
+var _held := [Vector3.ZERO, Vector3.ZERO]   ## what _run_and_breathe adds to the gun: offset, rotation
+
+
+## The arms' own movement: their swing while running (`s` into the sprint, `w` how much the
+## walk counts), and breathing and a slow drift, which are all there is when you stand still.
+func _run_and_breathe(delta: float, s: float, w: float) -> void:
+	_winded = move_toward(_winded, 1.0 if _sprint > 0.5 else 0.0, delta / (WINDED.x if _sprint > 0.5 else WINDED.y))
+	_breath = fmod(_breath + delta * lerpf(BREATH_RATE.x, BREATH_RATE.y, _winded), TAU)
+	_drift = fmod(_drift + delta, 2000.0)
+	var run := s * w
+	var a := _phase - 0.7
+	_stride = sin(a) * run
+	# One side of the stride is a little stronger, as nobody runs evenly.
+	var swing := sin(a) + 0.16 * sin(a * 2.0 + 0.6)
+	var offset := Vector3(swing * RUN_SWING.x, -(0.5 - 0.5 * cos(a * 2.0)) * RUN_SWING.y, sin(a + 0.4) * RUN_SWING.z) * run
+	var rot := Vector3(cos(a * 2.0 - 0.5) * RUN_TURN.x, sin(a - 0.35) * RUN_TURN.y, sin(a - 0.2) * RUN_TURN.z) * run
+	offset.y -= sin(_sprint * PI) * SPRINT_ARC
+	var still := lerpf(1.0, 0.06, smoothstep(0.0, 1.0, _ads)) * (1.0 - 0.6 * w) * (1.0 + (WINDED_MORE - 1.0) * _winded)
+	# In quicker than out, then a pause.
+	var chest := sin(_breath + 0.45 * sin(_breath))
+	offset += Vector3(sin(_drift * 0.53) * 0.4, chest, 0.35 * chest) * BREATH.x * still
+	rot += Vector3(chest * 0.8 + 0.4 * sin(_drift * 0.71 + 1.0), 0.6 * sin(_drift * 0.43), 0.7 * sin(_drift * 0.37 + 2.0)) * BREATH.y * still
+	_held = [offset, rot]
+
+
+## Zombies ask before a swipe lands, and wait if it isn't their turn (HitTurns).
+func can_be_hit(by: Node) -> bool:
+	return _turns.ask(by)
+
+
+func warn_swipe(who: Node3D, from := Vector3.ZERO, key := 0) -> void:
+	if _mercy <= 0.0 and not health.is_dead:
+		swipe_coming.emit(who, who.global_position if who else from, who.get_instance_id() if who else key)
 
 
 func take_hit(hit: Hit) -> void:
@@ -785,6 +857,7 @@ func take_hit(hit: Hit) -> void:
 		return
 	health.damage(hit.damage)
 	if hit.damage > 0.0:
+		_turns.landed()
 		hurt.emit(hit)
 	var push := Vector3(hit.direction.x, 0.0, hit.direction.z)
 	velocity += push * minf(hit.impulse, 10.0)
@@ -1148,11 +1221,21 @@ func _current_spread(weapon: WeaponDef) -> float:
 	return spread * lerpf(1.0, weapon.ads_spread_multiplier, _ads)
 
 
+## The pistol in player.tscn has its grip leaning forwards (its magazine's floor plate is where
+## it should be): turned to lean back, as a hand holds one.
+func _rake_grip() -> void:
+	for part in ["Grip", "GripPanelL", "GripPanelR", "MagBase"]:
+		var n := _pistol.get_node_or_null("Frame/" + part) as Node3D
+		if n:
+			n.rotation.x = -absf(n.rotation.x)
+
+
 ## The pistol's right hand on its grip, and the knife held in a closed right fist
 ## (FPHands, coloured for the character being played). The knife's old box glove
 ## is hidden.
 func _add_hands() -> void:
-	var on_grip := FPHands.make("HandR")
+	var on_grip := FPHands.make("HandPistol")
+	_pistol_hand = on_grip
 	_pistol.add_child(on_grip)
 	on_grip.transform = Transform3D(Basis().scaled(Vector3.ONE * PISTOL_HAND_SCALE), PISTOL_GRIP)
 	for part in ["Fist", "KnucklePad", "Thumb", "Wrist", "Forearm"]:

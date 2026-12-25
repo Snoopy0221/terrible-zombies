@@ -2,7 +2,8 @@ extends CanvasLayer
 ## Blood on the screen when a zombie hurts the player: it floods in from the
 ## edges on each hit (more for bigger hits), then fades. At low health a
 ## faint stain stays at the edges and throbs like a heartbeat.
-## Listens to Events only, so it needs no reference to the player.
+## Listens to the local player (its `hurt`), so co-op guests see their own hits
+## and nobody sees another player's.
 
 ## How much of the screen one hit covers, plus extra for its share of max health.
 @export var hit_flash := 0.3
@@ -17,6 +18,7 @@ extends CanvasLayer
 
 @onready var _rect: ColorRect = $Blood
 var _material: ShaderMaterial
+var _player: Node
 var _flash := 0.0
 var _hold := 0.0
 var _health_frac := 1.0
@@ -28,11 +30,11 @@ var _warm := 3             # frames it's drawn, clear, at the start: the first h
 func _ready() -> void:
 	_material = _rect.material as ShaderMaterial
 	_rect.visible = false
-	Events.hit_applied.connect(_on_hit_applied)
 	Events.player_health_changed.connect(_on_player_health_changed)
 
 
 func _process(delta: float) -> void:
+	_hook_player()
 	_clock += delta
 	if _hold > 0.0:
 		_hold -= delta
@@ -53,9 +55,16 @@ func _process(delta: float) -> void:
 		_material.set_shader_parameter("intensity", intensity)
 
 
-func _on_hit_applied(target: Node, hit: Hit) -> void:
-	if not target.is_in_group("player") or not hit.attacker is Zombie or hit.damage <= 0.0:
+func _hook_player() -> void:
+	if is_instance_valid(_player):
 		return
+	var scene := get_tree().current_scene
+	_player = scene.get_node_or_null("Player") if scene else null
+	if _player and _player.has_signal("hurt"):
+		_player.hurt.connect(_on_hurt)
+
+
+func _on_hurt(hit: Hit) -> void:
 	var max_health := Config.player_max_health
 	_flash = clampf(maxf(_flash, hit_flash) + hit_flash_per_damage * hit.damage / max_health, 0.0, 1.0)
 	_hold = flash_hold

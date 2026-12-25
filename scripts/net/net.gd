@@ -182,6 +182,12 @@ func hurt_peer(peer: int, hit: Hit) -> void:
 		_hurt.rpc_id(peer, hit.damage, hit.impulse, hit.direction, int(hit.kind))
 
 
+## Host: a zombie is about to swipe at another player's puppet; that player is warned.
+func warn_peer(peer: int, zombie: Node3D) -> void:
+	if is_host():
+		_warn.rpc_id(peer, zombie.get_instance_id() & 0x7fffffff, zombie.global_position)
+
+
 ## Host: points earned by another player (Points works them out from hits).
 func award(peer: int, amount: int, reason: StringName) -> void:
 	if is_host():
@@ -408,6 +414,13 @@ func _melee(origin: Vector3, forward: Vector3) -> void:
 	if not is_host() or p == null or lp == null:
 		return
 	Combat.melee(p, origin, forward, lp.get("melee_weapon"), [])
+
+
+@rpc("authority", "unreliable")
+func _warn(key: int, from: Vector3) -> void:
+	var p := local_player()
+	if p and p.has_method("warn_swipe"):
+		p.warn_swipe(null, from, key)
 
 
 @rpc("authority", "reliable")
