@@ -242,7 +242,7 @@ func _lobby_more() -> void:
 	armchair(8.75, 0.25)
 	armchair(10.35, -0.3)
 	wall_painting(9.56, 1.0, 2.25, 1.6, 1.1, Color(0.3, 0.35, 0.3))
-	broken_plaster(-4.69, 1.0, 2.6, 1.0)
+	broken_plaster(-9.56, 1.0, 2.6, 1.0)   # the panel nearer the door has a window
 	# North wall, west of the way to the casino.
 	wall(0, 0, Vector2(-1, 0))
 	clock(5.25)
@@ -347,7 +347,7 @@ func _pit_more() -> void:
 	_suits(2.74, 1.0)
 	console(8.21, 1.0, 1.4, false)
 	mirror(8.21, 2.25, 1.2, 1.4)
-	broken_plaster(22.33, 1.0, 2.4, 1.0)
+	broken_plaster(19.22, 1.0, 2.4, 1.0)
 	bench(25.44, 1.0, 1.8, leather())
 	_suits(25.44, 1.0)
 	wall(45, 30, Vector2(-1, 0))

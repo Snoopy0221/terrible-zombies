@@ -81,7 +81,9 @@ func _run() -> void:
 		var z: Node3D = load("res://scenes/zombie.tscn").instantiate()
 		z.look = looks[i % looks.size()]
 		z.setup_for_round(1.0, 3.145)   # a round-1 walker
-		z.position = NavigationServer3D.map_get_closest_point(map, lure + Vector3(cos(a), 0, sin(a)) * 13.0)
+		# As near as it can walk to, so not on a ledge outside a window.
+		var way := NavigationServer3D.map_get_path(map, NavigationServer3D.map_get_closest_point(map, lure), lure + Vector3(cos(a), 0, sin(a)) * 13.0, true)
+		z.position = way[-1]
 		current_scene.add_child(z)
 		zombies.append(z)
 	print("machine %s, player %.0f m from it" % [lure.snapped(Vector3.ONE * 0.1), player.global_position.distance_to(lure)])

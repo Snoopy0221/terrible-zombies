@@ -957,6 +957,22 @@ hotel 83 to 92, 24 zombies 78 to 91, 42 zombies 55 to 80, 64 zombies 25 to 61, c
   Graphics card on High, standing on the main floor: no limit 98% and 169 W, 90 fps 72% and 148 W, 60 fps 45% and 119 W.
 - `perf_bench.gd` takes `--quality=0..2` and measures High unless told otherwise.
 
+## 2026-12-23: Zombie windows in most rooms
+- 17 more windows zombies climb in through, 31 spawns in all (was 14). The casino had none; its lobby, buffet, kitchen,
+  security and offices have one now, the slot hall, main floor, pit and lounge two. In the hotel: lobby, gallery, sky lounge, owner's bedroom.
+- **Without one on purpose:** the vault (it stays shut until you open it), rooms 302 and 303 (furniture along every outside wall; the rooms beside
+  them have windows), the hallways, stairs and tower.
+- New pass `scripts/dev/casino_windows.gd`. To add a casino window: a line in `ROOM_WINDOWS` (`build_casino_map.gd`), rebuild, run the check.
+  The trim, `WallOccluder` and navmesh follow. Hotel ones are `MORE_SPAWNS` in `casino_hotel.gd`, and need a gap in their wall too.
+- **Bug fixed:** the hotel's older windows (bar, laundry, 301, suite) had no frames, boards or scaffold pipes, nor did its front have boarded windows: the
+  top floor's build saved its mesh over the lower floors' (both called `HotelFront`). Two passes must not share a `use()` name.
+- **Bug fixed** (`zombie.gd`): a zombie knocked off its feet on a ledge could stand outside for good, and the round couldn't end. It walks back to
+  the window and climbs again; after 8 s of trying it's taken away and RoundManager sends another. One that falls off is replaced, as before.
+- New check `scripts/dev/room_windows_check.gd`: every room has its window, each opening is clear, the player can't get out, a zombie at each one gets in
+  and reaches a player, also when it's hit on the ledge. `-- shots=<folder>` for pictures. `hotel_check.gd` covers the four new hotel windows.
+  `sound_bait_check.gd` starts its zombies where they can walk to the machine: the nearest navmesh can now be a ledge outside.
+- `casino.tscn` is rebuilt. If it clashes in a merge, merge the scripts and rebuild. Navmesh 4465 polygons.
+
 ## 2026-12-24: Realistic look: surfaces, light, hands, guns and zombies
 - **Surfaces:** `art/make_surfaces.py` (Blender's Python) makes the two texture sheets in `assets/textures/surfaces/`. `scripts/dev/casino_surfaces.gd` says what each material is made of (wood, marble, brass, cloth, concrete...). Props share `surface_detail`, solid boxes use `surface_box`. `scenes/casino.tscn` and `casino_details/*.res` are generated: change the builders and run `build_casino_map.gd`.
 - **Light and camera:** softer lamps, glow and shading, less vignette and lens distortion, a real flashlight beam pattern.
@@ -984,3 +1000,9 @@ hotel 83 to 92, 24 zombies 78 to 91, 42 zombies 55 to 80, 64 zombies 25 to 61, c
 - **Standing up:** the body is 1.1 m tall in a slide and only stands where a standing body fits. Stopped under something you creep until you're out. The windows' player-only panes count as something overhead.
 - **Co-op:** the pose message has one more value (`low`), and others see you sit into the slide and hear it. Everyone needs the same build.
 - **Check:** `slide_check.gd` (starting, speed, ending, cooldown, low ceilings, ramps, edges, walls, jumping, pills, going down, Rebuy, respawn, the lounge stairs). It also walks the whole casino on a grid for places only a slide can reach, and finds none: run it again after changing the map, such as when the room windows go in.
+
+## 2026-12-24: The windows and the realistic look together
+- `casino.tscn` and its meshes are rebuilt from both sides' scripts. Apart from the rooms with new windows the map is the realistic look's,
+  piece for piece. Navmesh 4492 polygons.
+- The hotel front's two mesh files stay apart (`HotelFront`, `HotelFrontTop`; see "Zombie windows in most rooms").
+- A zombie on a ledge doesn't warn or swipe until it's inside.

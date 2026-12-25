@@ -13,7 +13,7 @@ extends SceneTree
 const F2 := 4.25
 const F3 := 8.5
 const F4 := 12.75
-const SPAWNS := 6
+const SPAWNS := 10
 const ROOMS := {
 	"stairs P2": Vector3(-29.5, -27.5, F2), "stairs P3": Vector3(-29.5, -27.5, F3),
 	"lobby": Vector3(-38.0, -28.0, F2), "behind the desk": Vector3(-37.8, -22.4, F2),
