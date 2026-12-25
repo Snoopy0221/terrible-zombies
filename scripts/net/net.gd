@@ -266,7 +266,12 @@ func _send_pose() -> void:
 	var pitch := head.rotation.x if head else 0.0
 	var alive: bool = p.is_alive() if p.has_method("is_alive") else true
 	var weapon: WeaponDef = p.get("primary_weapon")
-	_pose.rpc(p.global_position, p.rotation.y, pitch, _weapon_index(p, weapon), alive)
+	_pose.rpc(p.global_position, p.rotation.y, pitch, _weapon_index(p, weapon), alive, _is_low(p))
+
+
+## Sliding (or still under something after one).
+func _is_low(p: Node) -> bool:
+	return p.has_method("is_low") and p.is_low()
 
 
 # --- Players ---------------------------------------------------------------------
@@ -340,7 +345,7 @@ func _update_self_body() -> void:
 		FPHands.set_look(i)
 	var head := p.get_node_or_null("Head") as Node3D
 	var alive: bool = p.is_alive() if p.has_method("is_alive") else true
-	_self_body.set_pose(p.global_position, p.rotation.y, head.rotation.x if head else 0.0, null, alive)
+	_self_body.set_pose(p.global_position, p.rotation.y, head.rotation.x if head else 0.0, null, alive, _is_low(p))
 
 
 ## The look this machine's player has been dealt ("" before it's known).
@@ -378,10 +383,10 @@ func _puppet_for(id: int) -> PlayerPuppet:
 
 
 @rpc("any_peer", "unreliable_ordered")
-func _pose(pos: Vector3, yaw: float, pitch: float, weapon: int, alive: bool) -> void:
+func _pose(pos: Vector3, yaw: float, pitch: float, weapon: int, alive: bool, low: bool) -> void:
 	var p := _puppet_for(multiplayer.get_remote_sender_id())
 	if p:
-		p.set_pose(pos, yaw, pitch, _weapon(weapon), alive)
+		p.set_pose(pos, yaw, pitch, _weapon(weapon), alive, low)
 
 
 @rpc("any_peer", "reliable")

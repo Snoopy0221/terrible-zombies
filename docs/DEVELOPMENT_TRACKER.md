@@ -976,3 +976,11 @@ hotel 83 to 92, 24 zombies 78 to 91, 42 zombies 55 to 80, 64 zombies 25 to 61, c
 - **Zombies:** hair, teeth and an opening jaw, torn stumps, a clear wind-up and swing; baked bodies in `assets/models/zombies/bodies/` (`make_bodies.gd` there). Blood is cut from painted sheets (`make_blood.py`, `blood_mark()` in the map builders).
 - **Fps on High (no limit):** rooms 111, hotel 94, 24 zombies 86, 64 zombies 58: about the same as before. All checks pass, plus a host and guest on one PC.
 - **Still weak:** blocky pistol body, plastic-looking bar bottles, boxy money stacks and dumpster, very dark parts of the garage.
+
+## 2026-12-24: Sliding
+- **C while sprinting slides:** down low, a burst to 9.2 m/s that eases off over 0.8 s, then on in a sprint or a walk, whichever keys are held. You can look, aim, shoot, reload and switch guns in it, the keys bend it a little, and a jump out of it keeps up to 5% more than sprint speed. There's 1.1 s between slides. No stamina: sprinting doesn't use any yet either.
+- **Where:** `scripts/player/player_slide.gd`, with small hooks in `player.gd`; numbers are `Config.slide_*`; input action `slide`; sound from `tools/make_slide_sound.gd`.
+- **Against zombies:** sliding over and over averages 6.8 m/s, the same as sprinting (runners do 6.2). Slide-jumping over and over averages 7.05.
+- **Standing up:** the body is 1.1 m tall in a slide and only stands where a standing body fits. Stopped under something you creep until you're out. The windows' player-only panes count as something overhead.
+- **Co-op:** the pose message has one more value (`low`), and others see you sit into the slide and hear it. Everyone needs the same build.
+- **Check:** `slide_check.gd` (starting, speed, ending, cooldown, low ceilings, ramps, edges, walls, jumping, pills, going down, Rebuy, respawn, the lounge stairs). It also walks the whole casino on a grid for places only a slide can reach, and finds none: run it again after changing the map, such as when the room windows go in.

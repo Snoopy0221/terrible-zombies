@@ -1,5 +1,6 @@
 extends CharacterBody3D
-## First-person player: WASD to move, mouse to look, Shift to sprint, Space to jump.
+## First-person player: WASD to move, mouse to look, Shift to sprint, Space to jump,
+## C to slide out of a sprint (player_slide.gd).
 ## Guns: you start with the pistol and carry up to Config.gun_slots guns; more
 ## come from the mystery box (give_weapon). 1 and 2 pick the guns carried, the
 ## mouse wheel cycles through them. Left click fires (hold it for automatic guns like the Acid
@@ -245,6 +246,10 @@ var _gun_pitch := Vector2.ZERO
 var _gun_roll := Vector2.ZERO
 var _arms_vel := Vector3.ZERO             ## the body's ground speed as the arms have caught up with it
 
+const PlayerSlide := preload("res://scripts/player/player_slide.gd")
+const SLIDE_LEAN := Vector2(0.03, 0.11)   ## roll while sliding (rad): camera, gun
+var slide := PlayerSlide.new()
+
 
 func _ready() -> void:
 	_tick_prev = global_position
@@ -273,6 +278,9 @@ func _ready() -> void:
 	perks.name = "Perks"
 	perks.health = health
 	add_child(perks)
+	slide.name = "Slide"
+	add_child(slide)
+	slide.setup(self, head)
 	_pill = PillView.new()
 	_pill.name = "PillView"
 	camera.add_child(_pill)
@@ -382,11 +390,18 @@ func _physics_process(delta: float) -> void:
 	elif sprint_held:
 		speed = sprint_speed
 	speed *= Config.game_pace
-	_sprinting = sprint_held and (is_on_floor() or _sprinting)   # a jump doesn't break the run
+	if slide.is_squeezed():   # slid to a stop under something: creep out
+		sprint_held = false
+		speed = minf(speed, walk_speed * Config.game_pace * Config.slide_squeeze_speed)
+	slide.before_move(delta, sprint_held and is_on_floor())
+	_sprinting = sprint_held and (is_on_floor() or _sprinting) and not slide.active   # a jump doesn't break the run
 	_jump_and_fall(delta)
 	var flat := Vector2(velocity.x, velocity.z)
 	var way := Vector2(direction.x, direction.z)
-	flat = _ground_speed(flat, way, speed, delta) if is_on_floor() else _air_speed(flat, way, delta)
+	if slide.active:
+		flat = slide.speed(flat, way, delta)
+	else:
+		flat = _ground_speed(flat, way, speed, delta) if is_on_floor() else _air_speed(flat, way, delta)
 	velocity.x = flat.x
 	velocity.z = flat.y
 	var fall := -velocity.y
@@ -399,8 +414,9 @@ func _physics_process(delta: float) -> void:
 	else:
 		_off_floor += delta
 	_was_on_floor = is_on_floor()
+	slide.after_move(delta, is_airborne())
 	_tick_prev = _tick_now
-	_tick_now = global_position
+	_tick_now = global_position + Vector3.DOWN * slide.drop
 	if _tick_prev.distance_to(_tick_now) > CAMERA_SNAP:
 		_tick_prev = _tick_now   # teleported (respawn): don't glide across
 
@@ -415,7 +431,7 @@ func is_airborne() -> bool:
 ## Gravity, and jumping: a press counts a moment early (JUMP_BUFFER) or late (COYOTE_TIME).
 func _jump_and_fall(delta: float) -> void:
 	_jump_want = JUMP_BUFFER if Input.is_action_just_pressed("jump") else _jump_want - delta
-	if _jump_want > 0.0 and not _jumped and _off_floor <= COYOTE_TIME:
+	if _jump_want > 0.0 and not _jumped and _off_floor <= COYOTE_TIME and slide.let_jump():
 		velocity.y = jump_velocity
 		_jumped = true
 		_jump_want = 0.0
@@ -485,12 +501,13 @@ func _fall_while_down(delta: float) -> void:
 	velocity = Vector3(0.0, _down_fall, 0.0)
 	move_and_slide()
 	velocity = Vector3.ZERO
-	_tick_prev = global_position
-	_tick_now = global_position
+	_tick_prev = global_position + Vector3.DOWN * slide.drop
+	_tick_now = _tick_prev
 
 
 ## Standing still on the ground: after a respawn nothing carries over.
 func _reset_motion() -> void:
+	slide.reset()
 	velocity = Vector3.ZERO
 	_tick_prev = global_position
 	_tick_now = global_position
@@ -656,7 +673,7 @@ func _process(delta: float) -> void:
 	_ads = move_toward(_ads, 1.0 if is_aiming() else 0.0, delta / maxf(ads_time, 0.01))
 	var aim := smoothstep(0.0, 1.0, _ads)
 	var ads_fov := primary_weapon.ads_fov if primary_weapon else _base_fov
-	camera.fov = lerpf(_base_fov, ads_fov, aim) + SPRINT_FOV * smoothstep(0.0, 1.0, _sprint)
+	camera.fov = lerpf(_base_fov, ads_fov, aim) + SPRINT_FOV * maxf(smoothstep(0.0, 1.0, _sprint), slide.blend)
 	var sprint_pose := smoothstep(0.0, 1.0, _sprint)
 	# The pistol aims with its iron sights, so the dot goes; guns without usable
 	# sights keep it.
@@ -761,12 +778,12 @@ func _update_weight(delta: float) -> void:
 	var side := clampf((facing * ground).x / (walk_speed * Config.game_pace), -1.0, 1.0)
 	var air := clampf(velocity.y, -AIR_SPEED_MAX, AIR_SPEED_MAX) if is_airborne() else 0.0
 	_cam_y = _spring(_cam_y, -change.length() * WEIGHT_DIP, CAM_SPRING, delta)
-	_cam_roll = _spring(_cam_roll, -side * LEAN.x, CAM_SPRING, delta)
+	_cam_roll = _spring(_cam_roll, -side * LEAN.x + slide.blend * SLIDE_LEAN.x, CAM_SPRING, delta)
 	_gun_x = _spring(_gun_x, -change.x * WEIGHT_GUN.x, GUN_SPRING, delta)
 	_gun_y = _spring(_gun_y, -air * AIR_GUN_LIFT, GUN_SPRING, delta)
 	_gun_z = _spring(_gun_z, -change.z * WEIGHT_GUN.z, GUN_SPRING, delta)
 	_gun_pitch = _spring(_gun_pitch, -air * AIR_GUN_PITCH - change.z * WEIGHT_PITCH, GUN_SPRING, delta)
-	_gun_roll = _spring(_gun_roll, -side * LEAN.y - change.x * WEIGHT_PITCH, GUN_SPRING, delta)
+	_gun_roll = _spring(_gun_roll, -side * LEAN.y - change.x * WEIGHT_PITCH + slide.blend * SLIDE_LEAN.y, GUN_SPRING, delta)
 
 
 ## Camera bob, the sprint blend, look sway and the weight springs. Moves the
@@ -776,7 +793,7 @@ func _update_weight(delta: float) -> void:
 func _update_motion(delta: float) -> Array:
 	var flat := Vector2(velocity.x, velocity.z).length()
 	var walk_pace := walk_speed * Config.game_pace
-	var grounded := is_on_floor()
+	var grounded := is_on_floor() and not slide.active   # no footsteps in a slide
 	_move = lerpf(_move, clampf(flat / walk_pace, 0.0, 1.0) if grounded else 0.0, 1.0 - exp(-delta * 7.0))
 	_since_shot += delta
 	var sprint_goal := 1.0 if _sprinting and flat > walk_pace * 0.9 and _since_shot > SPRINT_SHOT_HOLD \
@@ -873,6 +890,11 @@ func is_aiming() -> bool:
 
 func is_alive() -> bool:
 	return not health.is_dead
+
+
+## Down low: sliding, or still under something (co-op shows others the pose).
+func is_low() -> bool:
+	return slide.is_low()
 
 
 # --- Weapon switching ----------------------------------------------------
@@ -1183,6 +1205,7 @@ func _on_died() -> void:
 	velocity = Vector3.ZERO
 	_sprinting = false
 	_jump_want = 0.0
+	slide.stop()
 	var rebuy := perks.has(&"rebuy")
 	perks.lose_all()
 	if rebuy:
@@ -1315,5 +1338,5 @@ func _update_down(delta: float) -> void:
 	_down = move_toward(_down, _down_goal, delta / 0.45)
 	if _down > 0.0:
 		var d := smoothstep(0.0, 1.0, _down)
-		camera.position.y -= DOWN_DROP * d
+		camera.position.y -= maxf(DOWN_DROP * d - slide.drop, 0.0)   # down in a slide: already low
 		camera.rotation.z += DOWN_ROLL * d
